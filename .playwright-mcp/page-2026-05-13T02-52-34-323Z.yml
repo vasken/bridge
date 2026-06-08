@@ -1,0 +1,199 @@
+- generic [active] [ref=e1]:
+  - main [ref=e2]:
+    - generic [ref=e3]:
+      - generic [ref=e4]:
+        - generic [ref=e5]:
+          - generic [ref=e6]: Bridge
+          - generic [ref=e7]: "Hand #1 · 1♦ · trick 1 · 4 HCP · 5-1-2-4"
+        - generic [ref=e8]:
+          - group "Engine mode" [ref=e9]:
+            - button "DDS" [pressed] [ref=e10] [cursor=pointer]
+            - button "BEN" [ref=e11] [cursor=pointer]
+          - button "New hand" [ref=e12] [cursor=pointer]
+      - generic [ref=e223]:
+        - generic [ref=e224]:
+          - button "‹" [ref=e225] [cursor=pointer]
+          - generic [ref=e226]:
+            - generic [ref=e227]: "1"
+            - generic [ref=e228]: ♦
+            - generic [ref=e230]: by E
+          - generic [ref=e231]:
+            - generic [ref=e232]: 0·0
+            - generic [ref=e233]: NS · EW
+        - generic [ref=e235]:
+          - generic [ref=e236]: Tricks
+          - button "Review ↗" [ref=e243] [cursor=pointer]
+        - generic [ref=e244]:
+          - generic [ref=e245]:
+            - generic [ref=e246]:
+              - generic [ref=e247]:
+                - generic [ref=e248]: A
+                - generic [ref=e249]: "N"
+              - generic [ref=e250]:
+                - generic [ref=e251]: North
+                - generic [ref=e252]: North
+            - generic [ref=e253]:
+              - generic [ref=e254]: Trump
+              - generic [ref=e255]: ♦
+          - generic [ref=e273]: "12"
+        - generic [ref=e274]:
+          - generic [ref=e275]:
+            - generic [ref=e276]:
+              - generic [ref=e277]: M
+              - generic [ref=e278]: W
+            - generic [ref=e443]:
+              - generic [ref=e444]:
+                - button "A ♠" [ref=e446] [cursor=pointer]:
+                  - generic [ref=e447]:
+                    - generic [ref=e448]: A
+                    - generic [ref=e450]: ♠
+                - button "Q ♠" [ref=e452] [cursor=pointer]:
+                  - generic [ref=e453]:
+                    - generic [ref=e454]: Q
+                    - generic [ref=e456]: ♠
+                - button "4 ♠" [ref=e458] [cursor=pointer]:
+                  - generic [ref=e459]:
+                    - generic [ref=e460]: "4"
+                    - generic [ref=e462]: ♠
+                - button "2 ♠" [ref=e464] [cursor=pointer]:
+                  - generic [ref=e465]:
+                    - generic [ref=e466]: "2"
+                    - generic [ref=e468]: ♠
+              - generic [ref=e469]:
+                - button "A ♥" [ref=e471] [cursor=pointer]:
+                  - generic [ref=e472]:
+                    - generic [ref=e473]: A
+                    - generic [ref=e475]: ♥
+                - button "Q ♥" [ref=e477] [cursor=pointer]:
+                  - generic [ref=e478]:
+                    - generic [ref=e479]: Q
+                    - generic [ref=e481]: ♥
+                - button "7 ♥" [ref=e483] [cursor=pointer]:
+                  - generic [ref=e484]:
+                    - generic [ref=e485]: "7"
+                    - generic [ref=e487]: ♥
+                - button "6 ♥" [ref=e489] [cursor=pointer]:
+                  - generic [ref=e490]:
+                    - generic [ref=e491]: "6"
+                    - generic [ref=e493]: ♥
+              - generic [ref=e494]:
+                - button "J ♦" [ref=e496] [cursor=pointer]:
+                  - generic [ref=e497]:
+                    - generic [ref=e498]: J
+                    - generic [ref=e500]: ♦
+                - button "10 ♦" [ref=e502] [cursor=pointer]:
+                  - generic [ref=e503]:
+                    - generic [ref=e504]: "10"
+                    - generic [ref=e506]: ♦
+              - generic [ref=e507]:
+                - button "Q ♣" [ref=e509] [cursor=pointer]:
+                  - generic [ref=e510]:
+                    - generic [ref=e511]: Q
+                    - generic [ref=e513]: ♣
+                - button "9 ♣" [ref=e515] [cursor=pointer]:
+                  - generic [ref=e516]:
+                    - generic [ref=e517]: "9"
+                    - generic [ref=e519]: ♣
+          - generic [ref=e297]:
+            - generic [ref=e298]:
+              - generic [ref=e299]: W
+              - generic [ref=e300]: E
+            - generic [ref=e318]: "12"
+          - generic [ref=e319]:
+            - generic [ref=e320]:
+              - button "5 ♦ ♦" [ref=e520] [cursor=pointer]:
+                - generic [ref=e521]:
+                  - generic [ref=e522]: "5"
+                  - generic [ref=e524]: ♦
+                - generic [ref=e526]: ♦
+              - generic [ref=e322]: "N"
+            - generic [ref=e323]:
+              - button "2 ♦ ♦" [ref=e527] [cursor=pointer]:
+                - generic [ref=e528]:
+                  - generic [ref=e529]: "2"
+                  - generic [ref=e531]: ♦
+                - generic [ref=e533]: ♦
+              - generic [ref=e325]: E
+            - generic [ref=e326]:
+              - button "Q ♦ ♦" [ref=e534] [cursor=pointer]:
+                - generic [ref=e535]:
+                  - generic [ref=e536]: Q
+                  - generic [ref=e538]: ♦
+                - generic [ref=e540]: ♦
+              - generic [ref=e328]: S ▸
+            - generic [ref=e329]:
+              - button "3 ♦ ♦" [ref=e541] [cursor=pointer]:
+                - generic [ref=e542]:
+                  - generic [ref=e543]: "3"
+                  - generic [ref=e545]: ♦
+                - generic [ref=e547]: ♦
+              - generic [ref=e331]: W
+          - generic [ref=e332]: —
+        - generic [ref=e333]:
+          - generic [ref=e334]:
+            - generic [ref=e336]: You · South · Defender
+            - button "↶ Undo" [ref=e337] [cursor=pointer]
+          - generic [ref=e338]:
+            - button "K ♠ ♠" [ref=e340] [cursor=pointer]:
+              - generic [ref=e341]:
+                - generic [ref=e342]: K
+                - generic [ref=e344]: ♠
+              - generic [ref=e346]: ♠
+            - button "J ♠ ♠" [ref=e348] [cursor=pointer]:
+              - generic [ref=e349]:
+                - generic [ref=e350]: J
+                - generic [ref=e352]: ♠
+              - generic [ref=e354]: ♠
+            - button "10 ♠ ♠" [ref=e356] [cursor=pointer]:
+              - generic [ref=e357]:
+                - generic [ref=e358]: "10"
+                - generic [ref=e360]: ♠
+              - generic [ref=e362]: ♠
+            - button "8 ♠ ♠" [ref=e364] [cursor=pointer]:
+              - generic [ref=e365]:
+                - generic [ref=e366]: "8"
+                - generic [ref=e368]: ♠
+              - generic [ref=e370]: ♠
+            - button "5 ♠ ♠" [ref=e372] [cursor=pointer]:
+              - generic [ref=e373]:
+                - generic [ref=e374]: "5"
+                - generic [ref=e376]: ♠
+              - generic [ref=e378]: ♠
+            - button "8 ♥ ♥" [ref=e380] [cursor=pointer]:
+              - generic [ref=e381]:
+                - generic [ref=e382]: "8"
+                - generic [ref=e384]: ♥
+              - generic [ref=e386]: ♥
+            - button "8 ♦ ♦" [ref=e396] [cursor=pointer]:
+              - generic [ref=e397]:
+                - generic [ref=e398]: "8"
+                - generic [ref=e400]: ♦
+              - generic [ref=e402]: ♦
+            - button "6 ♦ ♦" [ref=e404] [cursor=pointer]:
+              - generic [ref=e405]:
+                - generic [ref=e406]: "6"
+                - generic [ref=e408]: ♦
+              - generic [ref=e410]: ♦
+            - button "10 ♣ ♣" [ref=e412] [cursor=pointer]:
+              - generic [ref=e413]:
+                - generic [ref=e414]: "10"
+                - generic [ref=e416]: ♣
+              - generic [ref=e418]: ♣
+            - button "8 ♣ ♣" [ref=e420] [cursor=pointer]:
+              - generic [ref=e421]:
+                - generic [ref=e422]: "8"
+                - generic [ref=e424]: ♣
+              - generic [ref=e426]: ♣
+            - button "3 ♣ ♣" [ref=e428] [cursor=pointer]:
+              - generic [ref=e429]:
+                - generic [ref=e430]: "3"
+                - generic [ref=e432]: ♣
+              - generic [ref=e434]: ♣
+            - button "2 ♣ ♣" [ref=e436] [cursor=pointer]:
+              - generic [ref=e437]:
+                - generic [ref=e438]: "2"
+                - generic [ref=e440]: ♣
+              - generic [ref=e442]: ♣
+  - button "Open Next.js Dev Tools" [ref=e191] [cursor=pointer]:
+    - img [ref=e192]
+  - alert [ref=e195]

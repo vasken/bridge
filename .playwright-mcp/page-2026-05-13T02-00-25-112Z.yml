@@ -1,0 +1,135 @@
+- main [ref=e2]:
+  - generic [ref=e3]:
+    - generic [ref=e4]:
+      - generic [ref=e5]:
+        - generic [ref=e6]: Bridge
+        - generic [ref=e7]: "Hand #1 · 0 calls · 12 HCP · 3-5-3-2"
+      - generic [ref=e8]:
+        - group "Engine mode" [ref=e9]:
+          - button "DDS" [pressed] [ref=e10] [cursor=pointer]
+          - button "BEN" [ref=e11] [cursor=pointer]
+        - button "New hand" [ref=e12] [cursor=pointer]
+    - generic [ref=e15]:
+      - generic [ref=e16]:
+        - generic [ref=e17]:
+          - generic [ref=e18]:
+            - button "Back" [ref=e19] [cursor=pointer]:
+              - img [ref=e20]
+            - generic [ref=e22]:
+              - generic [ref=e23]: "Hand #1"
+              - generic [ref=e24]: Bidding · Casual
+          - generic [ref=e25]:
+            - generic [ref=e26]:
+              - text: NS
+              - generic [ref=e27]: "0"
+            - generic [ref=e28]:
+              - text: EW
+              - generic [ref=e29]: "0"
+        - generic [ref=e30]:
+          - generic [ref=e31]: None Vul
+          - generic [ref=e33]:
+            - generic [ref=e34]: Dealer
+            - text: W
+      - generic [ref=e35]:
+        - generic [ref=e36]:
+          - generic [ref=e38]:
+            - generic [ref=e39]: A
+            - generic [ref=e40]: "N"
+          - generic [ref=e42]:
+            - generic [ref=e43]:
+              - text: M
+              - generic [ref=e44]: D
+            - generic [ref=e45]: W
+          - generic [ref=e47]:
+            - generic [ref=e48]: W
+            - generic [ref=e49]: E
+          - generic [ref=e51]:
+            - generic [ref=e52]: "Y"
+            - generic [ref=e53]: S
+          - generic:
+            - generic:
+              - generic: West thinking...
+        - generic [ref=e54]:
+          - generic [ref=e55]:
+            - generic [ref=e56]: Auction
+            - button "Explain" [ref=e57] [cursor=pointer]:
+              - text: Explain
+              - img [ref=e58]
+          - generic [ref=e61]:
+            - generic [ref=e62]:
+              - text: W
+              - generic [ref=e63]: DEALER
+            - generic [ref=e64]: "N"
+            - generic [ref=e65]: E
+            - generic [ref=e66]: S
+      - generic [ref=e68]:
+        - generic [ref=e69]:
+          - generic [ref=e70]: Your hand
+          - generic [ref=e71]: 12 HCP · 3-5-3-2
+        - generic [ref=e72]:
+          - button "9 ♠ ♠" [ref=e74] [cursor=pointer]:
+            - generic [ref=e75]:
+              - generic [ref=e76]: "9"
+              - generic [ref=e78]: ♠
+            - generic [ref=e80]: ♠
+          - button "6 ♠ ♠" [ref=e82] [cursor=pointer]:
+            - generic [ref=e83]:
+              - generic [ref=e84]: "6"
+              - generic [ref=e86]: ♠
+            - generic [ref=e88]: ♠
+          - button "3 ♠ ♠" [ref=e90] [cursor=pointer]:
+            - generic [ref=e91]:
+              - generic [ref=e92]: "3"
+              - generic [ref=e94]: ♠
+            - generic [ref=e96]: ♠
+          - button "A ♥ ♥" [ref=e98] [cursor=pointer]:
+            - generic [ref=e99]:
+              - generic [ref=e100]: A
+              - generic [ref=e102]: ♥
+            - generic [ref=e104]: ♥
+          - button "K ♥ ♥" [ref=e106] [cursor=pointer]:
+            - generic [ref=e107]:
+              - generic [ref=e108]: K
+              - generic [ref=e110]: ♥
+            - generic [ref=e112]: ♥
+          - button "9 ♥ ♥" [ref=e114] [cursor=pointer]:
+            - generic [ref=e115]:
+              - generic [ref=e116]: "9"
+              - generic [ref=e118]: ♥
+            - generic [ref=e120]: ♥
+          - button "4 ♥ ♥" [ref=e122] [cursor=pointer]:
+            - generic [ref=e123]:
+              - generic [ref=e124]: "4"
+              - generic [ref=e126]: ♥
+            - generic [ref=e128]: ♥
+          - button "3 ♥ ♥" [ref=e130] [cursor=pointer]:
+            - generic [ref=e131]:
+              - generic [ref=e132]: "3"
+              - generic [ref=e134]: ♥
+            - generic [ref=e136]: ♥
+          - button "K ♦ ♦" [ref=e138] [cursor=pointer]:
+            - generic [ref=e139]:
+              - generic [ref=e140]: K
+              - generic [ref=e142]: ♦
+            - generic [ref=e144]: ♦
+          - button "10 ♦ ♦" [ref=e146] [cursor=pointer]:
+            - generic [ref=e147]:
+              - generic [ref=e148]: "10"
+              - generic [ref=e150]: ♦
+            - generic [ref=e152]: ♦
+          - button "7 ♦ ♦" [ref=e154] [cursor=pointer]:
+            - generic [ref=e155]:
+              - generic [ref=e156]: "7"
+              - generic [ref=e158]: ♦
+            - generic [ref=e160]: ♦
+          - button "Q ♣ ♣" [ref=e162] [cursor=pointer]:
+            - generic [ref=e163]:
+              - generic [ref=e164]: Q
+              - generic [ref=e166]: ♣
+            - generic [ref=e168]: ♣
+          - button "7 ♣ ♣" [ref=e170] [cursor=pointer]:
+            - generic [ref=e171]:
+              - generic [ref=e172]: "7"
+              - generic [ref=e174]: ♣
+            - generic [ref=e176]: ♣
+      - generic [ref=e179]: Waiting for West…

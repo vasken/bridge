@@ -1,0 +1,130 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --card-w: clamp(40px, 6.4vw, 64px);
+  --card-h: calc(var(--card-w) * 1.45);
+  --card-overlap: calc(var(--card-w) * 0.45);
+  --background: 42 43% 93%;
+  --foreground: 180 12% 12%;
+  --card: 44 52% 94%;
+  --card-foreground: 180 12% 12%;
+  --popover: 44 56% 95%;
+  --popover-foreground: 180 12% 12%;
+  --primary: 39 62% 49%;
+  --primary-foreground: 180 16% 10%;
+  --secondary: 190 22% 18%;
+  --secondary-foreground: 44 52% 92%;
+  --muted: 42 28% 86%;
+  --muted-foreground: 180 8% 38%;
+  --accent: 157 50% 22%;
+  --accent-foreground: 44 52% 94%;
+  --destructive: 0 65% 44%;
+  --destructive-foreground: 44 52% 94%;
+  --border: 40 22% 74%;
+  --input: 40 22% 74%;
+  --ring: 39 62% 49%;
+  --radius: 0.5rem;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  background: #f0eee9;
+}
+
+body {
+  font-family: "Inter Tight", Inter, ui-sans-serif, system-ui, sans-serif;
+  color: #2a251f;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+::selection {
+  background: rgb(212 168 79 / 0.35);
+}
+
+@keyframes pulse {
+  0%,
+  100% {
+    opacity: 0.4;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.2);
+  }
+}
+
+/* ── Pair Analysis — "Card-Room Broadsheet" ─────────────────────────── */
+
+/* Ivory paper ground: a felt-green wash up top, warm vignette, fine grain. */
+.cr-paper {
+  background-color: #f1efe8;
+  background-image:
+    radial-gradient(135% 90% at 50% -20%, rgba(15, 75, 56, 0.1), transparent 55%),
+    radial-gradient(120% 70% at 100% 0%, rgba(212, 168, 79, 0.08), transparent 45%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='0.035'/%3E%3C/svg%3E");
+  background-attachment: fixed, fixed, scroll;
+}
+
+/* Gold double hairline used under the masthead and as section rules. */
+.cr-rule {
+  border: 0;
+  height: 3px;
+  background:
+    linear-gradient(#0f4b38, #0f4b38) center/100% 1px no-repeat,
+    linear-gradient(#d4a84f, #d4a84f) top/100% 1px no-repeat,
+    linear-gradient(#d4a84f, #d4a84f) bottom/100% 1px no-repeat;
+}
+
+@keyframes cr-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.cr-rise {
+  animation: cr-rise 0.55s cubic-bezier(0.22, 0.68, 0.12, 1) both;
+}
+
+@keyframes cr-grow {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+.cr-bar > span {
+  transform-origin: left;
+  animation: cr-grow 0.7s cubic-bezier(0.22, 0.68, 0.12, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cr-rise,
+  .cr-bar > span {
+    animation: none;
+  }
+}
+
+@media print {
+  .cr-no-print {
+    display: none !important;
+  }
+  .cr-paper {
+    background: #fff;
+  }
+}
