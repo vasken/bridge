@@ -3,6 +3,7 @@
 // One hand as it looks to the player at South. Solo and shared games both draw
 // it from a GameView; they differ in where the view comes from.
 import * as React from "react";
+import { Undo2 } from "lucide-react";
 import { Auction, BiddingBox, callKey, callName } from "./Bidding";
 import { ClaimPicker, OpenClaim } from "./Claim";
 import { cardName, HandRow, HiddenHand, type CardPicker } from "./Cards";
@@ -24,6 +25,8 @@ import { useSeatLabels, type SeatLabels } from "./seat-labels";
 import { SUIT_BY_ID, type Bid, type CardModel, type Seat, type SuitId } from "./tokens";
 import css from "./Table.module.css";
 
+export const UNDO_HINT = "Go back to your last choice";
+
 const SYSTEMS: BridgeSystem[] = ["SAYC", "2/1"];
 
 const upperFirst = (text: string) => text[0].toUpperCase() + text.slice(1);
@@ -37,6 +40,7 @@ export function BridgeTable({
   alwaysPrompt = false,
   review,
   claimDue,
+  onUndo,
   onCall,
   onPlay,
   onClaim,
@@ -61,6 +65,8 @@ export function BridgeTable({
   };
   /** The people who still have to answer an open claim. */
   claimDue: Seat[];
+  /** Null while there is nothing to undo. Left out where moves cannot be undone. */
+  onUndo?: (() => void) | null;
   onCall: (bid: Bid) => void;
   onPlay: (seat: Seat, card: CardModel) => void;
   onClaim: (tricks: number) => void;
@@ -76,15 +82,20 @@ export function BridgeTable({
   const [tapped, setTapped] = React.useState({ moment: "", key: "" });
   const pending = tapped.moment === moment ? tapped.key : null;
   const confirmed = (key: string) => {
-    if (!coarse || pending === key) return true;
-    setTapped({ moment, key });
-    return false;
+    // Forget the first tap, or the card would still be raised after an undo.
+    const sure = !coarse || pending === key;
+    setTapped(sure ? { moment: "", key: "" } : { moment, key });
+    return sure;
   };
 
   // Claiming is part of a turn, so playing a card instead puts the question away.
   const [claimingAt, setClaimingAt] = React.useState("");
   const mayClaim = yourTurn && canClaim(game);
   const claiming = mayClaim && claimingAt === moment;
+  const sendClaim = (tricks: number) => {
+    setClaimingAt("");
+    onClaim(tricks);
+  };
 
   const call = (bid: Bid) => {
     if (!yourTurn) return;
@@ -182,7 +193,7 @@ export function BridgeTable({
                   <Trick trick={game.trick} winner={winner} />
                 )}
                 {claiming && contract && (
-                  <ClaimPicker game={game} contract={contract} onClaim={onClaim} />
+                  <ClaimPicker game={game} contract={contract} onClaim={sendClaim} />
                 )}
                 {claim?.status === "open" && contract && (
                   <OpenClaim
@@ -217,6 +228,19 @@ export function BridgeTable({
 
           <div className={css.south}>
             <div className={css.southBar}>
+              {onUndo !== undefined && (
+                <button
+                  type="button"
+                  className={`${css.quiet} ${css.undoButton}`}
+                  aria-label="Undo"
+                  title={UNDO_HINT}
+                  disabled={!onUndo}
+                  onClick={() => onUndo?.()}
+                >
+                  <Undo2 size={18} aria-hidden />
+                  <span>Undo</span>
+                </button>
+              )}
               {alert ?? (
                 // In play the table shows whose turn it is, so only screen readers
                 // need to be told about the other players' moves.

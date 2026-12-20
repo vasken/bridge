@@ -4,14 +4,13 @@ import { useRouter } from "next/navigation";
 import * as React from "react";
 import { Users } from "lucide-react";
 import { createTable } from "@/lib/table/create";
-import { AuctionResult, BridgeTable, SystemSwitch, TableAlert } from "./BridgeTable";
+import { AuctionResult, BridgeTable, SystemSwitch, TableAlert, UNDO_HINT } from "./BridgeTable";
 import { engines, resetBridgeEngines } from "./engines";
 import { dealRandomHands, deriveContract, isAuctionComplete, sideOf } from "./game-engine";
 import {
   auctionContext,
   claimAnswersDue,
   initGame,
-  reducer,
   trickIsFull,
   viewGame,
   type Action,
@@ -20,6 +19,7 @@ import { buildPlayerView } from "./player-view";
 import type { BridgeSystem } from "./rbb-core";
 import { load, save } from "./storage";
 import type { Seat } from "./tokens";
+import { undoReducer } from "./undo";
 import { useHandReview } from "./use-hand-review";
 import css from "./Table.module.css";
 
@@ -37,9 +37,11 @@ const isYou = (seat: Seat) => seat === "S";
 
 /** One person and three bots, all in this browser. Browser only: see app/page.tsx. */
 export function SoloGame() {
-  const [state, dispatch] = React.useReducer(reducer, null, () =>
-    initGame({ hands: dealRandomHands(), system: storedSystem() }),
-  );
+  const [{ now: state, past }, dispatch] = React.useReducer(undoReducer, null, () => ({
+    now: initGame({ hands: dealRandomHands(), system: storedSystem() }),
+    past: [],
+  }));
+  const choose = (action: Action) => dispatch({ type: "CHOOSE", action });
   const [system, setSystem] = React.useState(state.system);
   const [review, retryReview] = useHandReview(state.phase === "complete" ? state : null);
 
@@ -69,7 +71,7 @@ export function SoloGame() {
   React.useEffect(() => {
     if (!botSeat && !openClaim) return;
     let cancelled = false;
-    const choose = async (): Promise<Action> => {
+    const botAction = async (): Promise<Action> => {
       if (openClaim) {
         const view = buildPlayerView(state, openClaim.turnSeat);
         if (!view) throw new Error("No claim to judge");
@@ -86,7 +88,7 @@ export function SoloGame() {
       if (!view) throw new Error("No card to play");
       return { type: "PLAY_CARD", seat: botSeat, card: await engines.playCard({ context, view }) };
     };
-    Promise.all([choose(), pause(botPause)]).then(
+    Promise.all([botAction(), pause(botPause)]).then(
       ([action]) => {
         if (!cancelled) dispatch(action);
       },
@@ -104,6 +106,27 @@ export function SoloGame() {
     setBotFailed(false);
     setAttempt((n) => n + 1);
   };
+
+  // Back to the player's last choice, taking back what the bots did since.
+  const undoTo = past.at(-1);
+  const undo = () => {
+    if (!undoTo) return;
+    // Otherwise auto-bid would make the same call again at once.
+    if (autoBid && undoTo.phase === "bidding") chooseAutoBid(false);
+    setBotFailed(false);
+    dispatch({ type: "UNDO" });
+  };
+  const onUndoKey = React.useEffectEvent((event: KeyboardEvent) => {
+    if (event.key.toLowerCase() !== "z" || event.shiftKey || event.altKey) return;
+    if (!event.metaKey && !event.ctrlKey) return;
+    event.preventDefault();
+    undo();
+  });
+  React.useEffect(() => {
+    const onKey = (event: KeyboardEvent) => onUndoKey(event);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   // Load the card-play engine while the player looks at the final contract.
   React.useEffect(() => {
@@ -196,15 +219,23 @@ export function SoloGame() {
         state: review,
         onRetry: retryReview,
         actions: (
-          <button type="button" className={css.primary} onClick={newDeal}>
-            New deal
-          </button>
+          <>
+            <button type="button" className={css.primary} onClick={newDeal}>
+              New deal
+            </button>
+            {undoTo && (
+              <button type="button" className={css.quiet} title={UNDO_HINT} onClick={undo}>
+                Undo
+              </button>
+            )}
+          </>
         ),
       }}
-      onCall={(bid) => dispatch({ type: "SUBMIT_CALL", seat: "S", bid })}
-      onPlay={(seat, card) => dispatch({ type: "PLAY_CARD", seat, card })}
+      onUndo={undoTo ? undo : null}
+      onCall={(bid) => choose({ type: "SUBMIT_CALL", seat: "S", bid })}
+      onPlay={(seat, card) => choose({ type: "PLAY_CARD", seat, card })}
       claimDue={claimAnswersDue(state, isYou).people}
-      onClaim={(tricks) => dispatch({ type: "CLAIM", seat: "S", tricks })}
+      onClaim={(tricks) => choose({ type: "CLAIM", seat: "S", tricks })}
       onAnswerClaim={() => undefined}
     />
   );

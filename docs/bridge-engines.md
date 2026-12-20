@@ -46,6 +46,12 @@ with trying every deal of three-card endings.
 
 Bots never claim themselves.
 
+## Undo
+
+In a solo game, undo returns to the player's last choice and takes back what the
+bots did since; `undo.ts` keeps those positions. Cards that were the only legal
+one are skipped. The bots choose again, so they may play differently.
+
 ## Review
 
 After a hand, `play-review.ts` solves every position to find the cards that cost
