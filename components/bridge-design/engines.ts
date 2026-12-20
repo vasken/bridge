@@ -27,10 +27,13 @@ export type FinishedHand = Pick<
 /** What a bot is told: the auction, and either its hand or its view of the play. */
 export type BidRequest = { context: AuctionContext; hand: CardModel[] };
 export type PlayRequest = { context: AuctionContext; view: PlayerView };
+export type ClaimRequest = { view: PlayerView; tricks: number };
 
 export type BridgeEngine = {
   bid(request: BidRequest): Promise<Bid>;
   playCard(request: PlayRequest): Promise<CardModel>;
+  /** Whether bots accept a claim of `tricks` more, given the claimer's own view. */
+  judgeClaim(request: ClaimRequest): Promise<boolean>;
   /** Starts loading and reads the auction, so the first card is not delayed. */
   prepare(context: AuctionContext): void;
   review(hand: FinishedHand): Promise<HandReviewData>;
@@ -118,6 +121,8 @@ export const engines: BridgeEngine = {
     if (!card) throw new Error("The simulation chose a card that cannot be played");
     return card;
   },
+
+  judgeClaim: (request) => getSolvers()[0].call("claimHolds", request),
 
   prepare(context) {
     getSolvers();

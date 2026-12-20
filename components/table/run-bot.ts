@@ -11,6 +11,10 @@ async function choose(job: BotJob): Promise<ClientMessage> {
   const { turn, context } = job;
   if (job.kind === "bid")
     return { type: "botCall", turn, bid: await engines.bid({ context, hand: job.hand }) };
+  if (job.kind === "claim") {
+    const { view, tricks } = job;
+    return { type: "botClaim", turn, agree: await engines.judgeClaim({ view, tricks }) };
+  }
   return { type: "botPlay", turn, card: await engines.playCard({ context, view: job.view }) };
 }
 

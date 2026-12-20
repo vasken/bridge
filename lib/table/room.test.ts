@@ -281,6 +281,111 @@ test("nobody is ever sent a card they may not see", () => {
   }
 });
 
+/** Plays until it is `claimer`'s turn, with dummy down. */
+function claimable(people: readonly Seat[], calls: Bid[], claimer: Seat) {
+  const start = afterAuction(people, calls);
+  let room = act(start, legalCards(start.game!)[0]);
+  while (controller(room, room.game!.turnSeat!) !== claimer)
+    room = act(room, legalCards(room.game!)[0]);
+  return room;
+}
+const oneSpade = [bid(1, "S"), PASS, PASS, PASS]; // North declares, East leads
+
+test("declarer's claim needs both opponents, and scores the tricks left", () => {
+  const room = claimable(SEATS, oneSpade, "N");
+  const before = room.game!;
+  const left = 13 - before.tricks.length;
+  const claim = (tricks: number, seat: Seat = "N") =>
+    send(room, seat, { type: "claim", turn: room.turn, tricks });
+  assert.ok(claim(3, "E").refused, "it is not East's turn");
+  assert.ok(claim(left + 1).refused);
+
+  const open = claim(left - 1).room;
+  assert.equal(open.game!.turnSeat, null);
+  const { turn } = open;
+  assert.ok(send(open, "N", { type: "play", turn, card: before.hands.S[0] }).room === open);
+  assert.equal(send(open, "S", { type: "answerClaim", turn, agree: true }).room, open, "dummy");
+  assert.equal(send(open, "N", { type: "answerClaim", turn, agree: true }).room, open, "claimer");
+
+  // Both may agree at the same moment, so the first must not outdate the second.
+  const half = must(open, "E", { type: "answerClaim", turn, agree: true });
+  assert.equal(half.game!.phase, "play");
+  assert.equal(send(half, "E", { type: "answerClaim", turn, agree: true }).room, half);
+  const over = must(half, "W", { type: "answerClaim", turn, agree: true });
+  assert.equal(over.game!.phase, "complete");
+  assert.equal(over.game!.trickCount.NS, before.trickCount.NS + left - 1);
+  assert.equal(over.game!.trickCount.NS + over.game!.trickCount.EW, 13);
+  assert.ok(over.totals.NS > 0);
+});
+
+test("a refused claim goes back to the claimer, who must play before claiming again", () => {
+  const room = claimable(SEATS, oneSpade, "N");
+  const open = must(room, "N", { type: "claim", turn: room.turn, tricks: 5 });
+  const refused = must(open, "W", { type: "answerClaim", turn: open.turn, agree: false });
+  assert.equal(refused.game!.turnSeat, room.game!.turnSeat);
+  assert.equal(refused.game!.claim!.refusedBy, "W");
+  assert.equal(send(refused, "E", { type: "answerClaim", turn: open.turn, agree: true }).room, refused);
+  assert.ok(send(refused, "N", { type: "claim", turn: refused.turn, tricks: 4 }).refused);
+  assert.equal(act(refused, legalCards(refused.game!)[0]).game!.claim, null);
+});
+
+test("nobody claims before dummy is down", () => {
+  const room = afterAuction(SEATS, oneSpade);
+  assert.ok(send(room, "E", { type: "claim", turn: room.turn, tricks: 0 }).refused);
+});
+
+test("a defender's claim is put to declarer and to their partner", () => {
+  const room = claimable(SEATS, oneSpade, "W");
+  const open = must(room, "W", { type: "claim", turn: room.turn, tricks: 0 });
+  const answer: ClientMessage = { type: "answerClaim", turn: open.turn, agree: true };
+  assert.equal(send(open, "S", answer).room, open, "dummy is not asked");
+  assert.equal(must(must(open, "N", answer), "E", answer).game!.phase, "complete");
+});
+
+test("bots judge a claim only when no person opposes it", () => {
+  const room = claimable(["N", "S"], oneSpade, "N");
+  const open = must(room, "N", { type: "claim", turn: room.turn, tricks: 5 });
+  const job = nextBotJob(open);
+  assert.ok(job?.kind === "claim" && job.tricks === 5);
+  assert.equal(job.view.viewer, "N", "they are shown only what the claimer sees");
+  const answer: ClientMessage = { type: "botClaim", turn: open.turn, agree: true };
+  assert.equal(send(open, "S", answer).room, open, "South was not asked");
+  const { room: asked } = assignBot(open, [idOf("S")], 0);
+  assert.equal(must(asked, "S", answer).game!.phase, "complete");
+  const refused = must(asked, "S", { ...answer, agree: false });
+  assert.equal(refused.game!.claim!.refusedBy, null);
+
+  const mixed = claimable(["N", "E"], oneSpade, "N");
+  const toEast = must(mixed, "N", { type: "claim", turn: mixed.turn, tricks: 5 });
+  assert.equal(nextBotJob(toEast), null);
+  assert.equal(
+    must(toEast, "E", { type: "answerClaim", turn: toEast.turn, agree: true }).game!.phase,
+    "complete",
+  );
+});
+
+test("a claim does not wait for someone who has gone", () => {
+  const room = claimable(SEATS, oneSpade, "N");
+  const open = must(room, "N", { type: "claim", turn: room.turn, tricks: 5 });
+  const half = must(open, "E", { type: "answerClaim", turn: open.turn, agree: true });
+  const gone = { connected: new Set(["N", "E", "S"].map((seat) => idOf(seat as Seat))) };
+  const standIn: ClientMessage = { type: "standIn", seat: "W", on: true };
+  assert.equal(send(half, "N", standIn).room, half, "West is here and has only just been asked");
+  assert.equal(must(half, "N", standIn, gone).game!.phase, "complete", "East has agreed");
+  assert.equal(must(open, "N", standIn, { now: IDLE_MS }).game!.phase, "play", "East has not");
+});
+
+test("a claim shows the claimer's cards, but only while it is open", () => {
+  const shown = (room: Room, viewer: Seat) =>
+    Object.keys(viewRoom(room, idOf(viewer), { now: 0, connected: everyone }).game!.hands).sort().join("");
+  for (const [claimer, during] of [["N", "ENS"], ["W", "ESW"]] as const) {
+    const room = claimable(SEATS, oneSpade, claimer);
+    const open = must(room, claimer, { type: "claim", turn: room.turn, tricks: 1 });
+    const refused = must(open, "E", { type: "answerClaim", turn: open.turn, agree: false });
+    assert.deepEqual([room, open, refused].map((each) => shown(each, "E")), ["ES", during, "ES"]);
+  }
+});
+
 test("client messages are parsed strictly", () => {
   const parse = (value: unknown) => parseClientMessage(JSON.stringify(value));
   const card = { suit: "S", rank: "10" };
@@ -293,6 +398,8 @@ test("client messages are parsed strictly", () => {
     { type: "call", turn: 1, bid: { kind: "bid", level: 8, denom: "S" } },
     { type: "call", turn: 1, bid: { kind: "bid", level: 1.5, denom: "S" } },
     { type: "sit", seat: "N", name: "  " }, { type: "sit", seat: "Q", name: "A" },
+    { type: "claim", turn: 1, tricks: 14 }, { type: "claim", turn: 1, tricks: 1.5 },
+    { type: "claim", turn: 1, tricks: -1 }, { type: "answerClaim", turn: 1 },
     { type: "standIn", seat: "N" }, { type: "setSystem", system: "Acol" },
     { type: "sit", seat: "N", name: "A".repeat(2000) },
   ])

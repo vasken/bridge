@@ -65,6 +65,19 @@ test("your seat is at the bottom, with your side and vulnerability", () => {
   }
 });
 
+test("a claim turns with the table", () => {
+  const view = hand("E").find(({ game }) => game!.tricks.length === 6)!;
+  const claim = {
+    seat: "E", tricks: 2, status: "refused", agreed: ["N"], refusedBy: "S", turnSeat: "W",
+  } as const;
+  const claimed = { ...view, game: { ...view.game!, claim: { ...claim, agreed: [...claim.agreed] } } };
+  const turned = rotateTable(claimed, stepsToBottom("E"));
+  assert.deepEqual(turned.game!.claim, {
+    ...claim, seat: "S", agreed: ["E"], refusedBy: "W", turnSeat: "N",
+  });
+  assert.deepEqual(rotateTable(turned, 4 - stepsToBottom("E")), claimed);
+});
+
 test("a finished trick stays down until it has been seen", () => {
   const views = hand("S");
   let held = 0;

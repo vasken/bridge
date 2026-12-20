@@ -12,6 +12,7 @@ import { engines } from "@/components/bridge-design/engines";
 import { SEAT_ORDER } from "@/components/bridge-design/game-engine";
 import {
   auctionContext,
+  claimAnswersDue,
   controllerOf,
   type GameView,
 } from "@/components/bridge-design/game-state";
@@ -181,8 +182,10 @@ function SeatedGame({
   const [review, retryReview] = useHandReview(toReview);
 
   const isPerson = (each: Seat) => !!seats[each] && !seats[each].standIn;
-  const waitingFor =
-    turned.turnSeat && controllerOf(contract, turned.turnSeat, isPerson);
+  const claimDue = claimAnswersDue(turned, isPerson).people;
+  const waitingFor = turned.turnSeat
+    ? controllerOf(contract, turned.turnSeat, isPerson)
+    : claimDue.find((each) => each !== "S");
   const idle = useIdle(turn, real.idleInMs);
   const absent =
     waitingFor && waitingFor !== "S" && (seats[waitingFor]?.canStandIn || idle)
@@ -282,6 +285,9 @@ function SeatedGame({
         }}
         onCall={(bid) => send({ type: "call", turn, bid })}
         onPlay={(_, card) => send({ type: "play", turn, card })}
+        claimDue={claimDue}
+        onClaim={(tricks) => send({ type: "claim", turn, tricks })}
+        onAnswerClaim={(agree) => send({ type: "answerClaim", turn, agree })}
       />
     </SeatLabelsContext.Provider>
   );

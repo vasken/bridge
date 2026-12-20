@@ -4,6 +4,7 @@
 // it from a GameView; they differ in where the view comes from.
 import * as React from "react";
 import { Auction, BiddingBox, callKey, callName } from "./Bidding";
+import { ClaimPicker, OpenClaim } from "./Claim";
 import { cardName, HandRow, HiddenHand, type CardPicker } from "./Cards";
 import { cardKey, dummySeatForContract } from "./engine-serializers";
 import {
@@ -15,7 +16,7 @@ import {
   tricksNeeded,
   type DerivedContract,
 } from "./game-engine";
-import { boardNumber, type GameView } from "./game-state";
+import { boardNumber, canClaim, type GameView } from "./game-state";
 import { HandReview, type ReviewState } from "./HandReview";
 import { ContractLine, LastTrick, Score, Trick, trickWinner } from "./Playing";
 import type { BridgeSystem } from "./rbb-core";
@@ -35,8 +36,11 @@ export function BridgeTable({
   alert,
   alwaysPrompt = false,
   review,
+  claimDue,
   onCall,
   onPlay,
+  onClaim,
+  onAnswerClaim,
 }: {
   game: GameView;
   /** Header buttons, outside the play. */
@@ -55,11 +59,15 @@ export function BridgeTable({
     actions: React.ReactNode;
     note?: React.ReactNode;
   };
+  /** The people who still have to answer an open claim. */
+  claimDue: Seat[];
   onCall: (bid: Bid) => void;
   onPlay: (seat: Seat, card: CardModel) => void;
+  onClaim: (tricks: number) => void;
+  onAnswerClaim: (agree: boolean) => void;
 }) {
   const labels = useSeatLabels();
-  const { contract, hands, turnSeat, initialHands } = game;
+  const { contract, hands, turnSeat, initialHands, claim } = game;
   const yourTurn = turnSeat !== null && game.controls.includes(turnSeat);
 
   // Small targets on a touch screen need a second tap, so a slip costs nothing.
@@ -72,6 +80,11 @@ export function BridgeTable({
     setTapped({ moment, key });
     return false;
   };
+
+  // Claiming is part of a turn, so playing a card instead puts the question away.
+  const [claimingAt, setClaimingAt] = React.useState("");
+  const mayClaim = yourTurn && canClaim(game);
+  const claiming = mayClaim && claimingAt === moment;
 
   const call = (bid: Bid) => {
     if (!yourTurn) return;
@@ -164,7 +177,23 @@ export function BridgeTable({
           {side("W")}
           <div className={css.center}>
             {playing ? (
-              <Trick trick={game.trick} winner={winner} />
+              <>
+                {(game.leadSeat || (!claiming && claim?.status !== "open")) && (
+                  <Trick trick={game.trick} winner={winner} />
+                )}
+                {claiming && contract && (
+                  <ClaimPicker game={game} contract={contract} onClaim={onClaim} />
+                )}
+                {claim?.status === "open" && contract && (
+                  <OpenClaim
+                    game={game}
+                    contract={contract}
+                    claim={claim}
+                    due={claimDue}
+                    onAnswer={onAnswerClaim}
+                  />
+                )}
+              </>
             ) : (
               <>
                 <Auction
@@ -200,6 +229,16 @@ export function BridgeTable({
                   {prompt}
                 </p>
               )}
+              {mayClaim && (
+                <button
+                  type="button"
+                  className={`${css.quiet} ${css.claimButton}`}
+                  aria-expanded={claiming}
+                  onClick={() => setClaimingAt(claiming ? "" : moment)}
+                >
+                  {claiming ? "Cancel" : "Claim"}
+                </button>
+              )}
               {!playing && hands.S && (
                 <span className={css.points}>{countHCP(hands.S)} points</span>
               )}
@@ -224,7 +263,7 @@ function promptFor(
   pending: string | null,
   winner: Seat | null,
 ) {
-  const { turnSeat: seat, contract } = game;
+  const { turnSeat: seat, contract, claim } = game;
   if (!seat) return winner ? `${labels.name(winner)} won the trick` : "";
   if (game.phase === "bidding") {
     if (!yourTurn) return seat === "S" ? "Choosing your bid" : `${labels.name(seat)} is bidding`;
@@ -247,6 +286,10 @@ function promptFor(
   const hand = game.hands[seat] ?? [];
   const card = pending && hand.find((held) => cardKey(held) === pending);
   if (card) return `Tap the ${cardName(card).toLowerCase()} again`;
+  if (claim?.status === "refused")
+    return claim.refusedBy
+      ? `${labels.name(claim.refusedBy)} wants to play on`
+      : "Those tricks aren’t certain yet, so play on";
 
   const from = seat === "N" ? `${upperFirst(labels.inline("N"))}’s hand: ` : "";
   const say = (text: string) => from + (from ? text : upperFirst(text));

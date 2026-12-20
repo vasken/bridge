@@ -46,6 +46,13 @@ function rotateGame(game: GameView, steps: number): GameView {
       cards: trick.cards && rotateSeats(trick.cards, steps),
     })),
     trickCount: swapSides(game.trickCount, swap),
+    claim: game.claim && {
+      ...game.claim,
+      seat: seat(game.claim.seat),
+      agreed: game.claim.agreed.map(seat),
+      refusedBy: maybe(game.claim.refusedBy),
+      turnSeat: seat(game.claim.turnSeat),
+    },
     hands: rotateSeats(game.hands, steps),
     counts: rotateSeats(game.counts, steps),
     initialHands: game.initialHands && rotateSeats(game.initialHands, steps),

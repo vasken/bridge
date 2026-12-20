@@ -1,11 +1,12 @@
 "use client";
 
 import * as React from "react";
+import { claimText } from "./Claim";
 import { Auction, Board, CallCard } from "./Bidding";
 import { SuitPip } from "./Cards";
 import type { HandReviewData } from "./engines";
 import { countHCP, sideOf, type DerivedContract } from "./game-engine";
-import { declarerScore, type GameView } from "./game-state";
+import { declarerScore, tricksLeft, type GameView } from "./game-state";
 import { doubleDummyMakes, type CostlyPlay } from "./play-review";
 import { SUIT_IDS } from "./player-view";
 import { useSeatLabels } from "./seat-labels";
@@ -194,6 +195,8 @@ export function HandReview({
   actions: React.ReactNode;
   note?: React.ReactNode;
 }) {
+  const labels = useSeatLabels();
+  const { claim } = game;
   const { initialHands: hands, auction, dealer, vuln, contract, trickCount, controls } = game;
   const bothHands = controls.includes("N") && controls.includes("S");
   const side = contract ? sideOf(contract.declarer) : "NS";
@@ -225,7 +228,9 @@ export function HandReview({
                   review.status === "ready"
                     ? `, double dummy ${doubleDummyTricks(review.data, contract)}`
                     : ""
-                }. You score ${signed(yourScore)}.`
+                }. You score ${signed(yourScore)}.${
+                  claim ? ` ${claimText(claim, tricksLeft(game), labels)}.` : ""
+                }`
               : "There was no play, and nobody scores."}
           </p>
           {note}

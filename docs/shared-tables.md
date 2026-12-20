@@ -23,6 +23,11 @@ hands and checks every snapshot for cards that should not be there.
 Declarer plays dummy's cards. If declarer is a bot and dummy is a person, that
 person plays both hands.
 
+A claim shows the claimer's cards (and declarer's, if dummy's player claims) to
+everyone until it is answered. Both opponents must agree, and so must the partner
+of a defender who claims. The bots judge it only if no person opposes the claimer.
+After a refusal the claimer has to play a card before claiming again.
+
 Every move names the `turn` it was made for. The server ignores any other, so
 double taps and late answers are harmless.
 

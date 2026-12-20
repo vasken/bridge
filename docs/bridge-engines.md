@@ -32,6 +32,20 @@ most 1.2 seconds a card.
 With auto-bid on, the same engine makes South's calls too, seeing only South's
 hand, so the player can go straight to the play.
 
+## Claims
+
+On their turn, once dummy is down, a player can claim some of the tricks left, or
+concede them all. The bots accept only if those tricks are certain however the
+hidden cards lie. `claim-check.ts` works that out from the claimer's own view: the
+other hands may play any card they could still hold. So a claim that needs a
+finesse or a good break is refused, and neither answer says where the cards are.
+
+It gives up after 60,000 positions, about a second, and then the answer is no.
+That is rare after the eighth trick and usual in the first few. A test compares it
+with trying every deal of three-card endings.
+
+Bots never claim themselves.
+
 ## Review
 
 After a hand, `play-review.ts` solves every position to find the cards that cost

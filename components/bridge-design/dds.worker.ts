@@ -1,3 +1,4 @@
+import { claimHolds } from "./claim-check";
 import { loadDdsSolver, type DdsSolver } from "./dds-adapter";
 import { simulate } from "./monte-carlo";
 import { findCostlyPlays, type PlayedHand } from "./play-review";
@@ -26,6 +27,8 @@ const methods = {
       rng: Math.random,
     });
   },
+  claimHolds: ({ view, tricks }: { view: PlayerView; tricks: number }) =>
+    claimHolds(view, tricks),
   findCostlyPlays: (hand: PlayedHand) => findCostlyPlays(hand, solve),
 };
 export type CardPlayMethods = typeof methods;

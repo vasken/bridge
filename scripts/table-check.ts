@@ -4,7 +4,7 @@
 // Moves are random but legal, so it needs no bidding or card-play engine.
 import assert from "node:assert/strict";
 import { getLeadSuit, legalCardsForPlay, SEAT_ORDER } from "../components/bridge-design/game-engine";
-import { callIsLegal } from "../components/bridge-design/game-state";
+import { callIsLegal, canClaim, claimAnswersDue, tricksLeft } from "../components/bridge-design/game-state";
 import type { AuctionEntry, Bid, Seat } from "../components/bridge-design/tokens";
 import type { BotJob, ClientMessage, ServerMessage, TableView } from "../lib/table/protocol";
 
@@ -19,6 +19,9 @@ class Player {
   /** Whether to play, and to answer for bots, without being told to. */
   plays = true;
   runsBots = true;
+  /** Whether to claim when possible, and how to answer other players' claims. */
+  claims = false;
+  agrees = true;
   private socket!: WebSocket;
 
   constructor(private id: string, private name: string) {}
@@ -58,10 +61,14 @@ class Player {
     }
   }
   move() {
-    const { game, turn } = this.table!;
+    const { game, turn, seat } = this.table!;
+    if (game && seat && claimAnswersDue(game, () => true).people.includes(seat))
+      return this.send({ type: "answerClaim", turn, agree: this.agrees });
     if (!game?.turnSeat || !game.controls.includes(game.turnSeat)) return;
     if (game.phase === "bidding")
       return this.send({ type: "call", turn, bid: call(game.auction, game.turnSeat) });
+    if (this.claims && canClaim(game) && game.tricks.length >= 3)
+      return this.send({ type: "claim", turn, tricks: pick([0, 1, 2, tricksLeft(game)]) });
     const hand = game.hands[game.turnSeat]!;
     const card = pick(legalCardsForPlay(hand, getLeadSuit(game.trick, game.leadSeat)));
     this.send({ type: "play", turn, card });
@@ -117,6 +124,29 @@ async function fourPlayers() {
   }
   assert.deepEqual(players.flatMap((p) => p.errors), []);
   assert.deepEqual(players.flatMap((p) => p.jobs), []);
+  players.forEach((p) => p.leave());
+}
+
+/** Every hand ends in a claim, which is sometimes refused first. */
+async function claims() {
+  const id = await newTable();
+  const players = await Promise.all(SEAT_ORDER.map((seat) => new Player(id, `C-${seat}`).connect()));
+  for (const [i, player] of players.entries()) await player.sit(SEAT_ORDER[i]);
+  let dealt = 0;
+  for (let ended = 0; ended < 3; ) {
+    players.forEach((p) => (p.claims = p.agrees = true));
+    players[dealt % 4].agrees = dealt % 2 === 0;
+    players[0].send({ type: "deal", turn: players[0].table!.turn });
+    dealt++;
+    await until("the deal", () => players.every((p) => p.table?.game?.dealId === dealt));
+    await Promise.all(players.map(over));
+    const { contract, claim, trickCount, tricks } = players[0].table!.game!;
+    assert.equal(trickCount.NS + trickCount.EW, contract ? 13 : 0);
+    if (claim?.status !== "accepted") continue;
+    assert.ok(tricks.length < 13);
+    ended++;
+  }
+  assert.deepEqual(players.flatMap((p) => p.errors), []);
   players.forEach((p) => p.leave());
 }
 
@@ -177,7 +207,7 @@ async function badRequests() {
   assert.equal((await fetch(missing)).status, 404);
 }
 
-const checks = { fourPlayers, dropAndStandIn, botTimeout, badRequests };
+const checks = { fourPlayers, claims, dropAndStandIn, botTimeout, badRequests };
 let failed = false;
 await Promise.all(
   Object.entries(checks).map(async ([name, check]) => {

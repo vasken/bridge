@@ -33,12 +33,17 @@ export type ClientMessage =
   | { type: "play"; turn: number; card: CardModel }
   | { type: "botCall"; turn: number; bid: Bid }
   | { type: "botPlay"; turn: number; card: CardModel }
+  | { type: "claim"; turn: number; tricks: number }
+  | { type: "answerClaim"; turn: number; agree: boolean }
+  | { type: "botClaim"; turn: number; agree: boolean }
   | { type: "standIn"; seat: Seat; on: boolean }
   | { type: "retryBot" };
 
 export type BotJob = { turn: number; context: AuctionContext } & (
   | { kind: "bid"; hand: CardModel[] }
   | { kind: "play"; view: PlayerView }
+  /** Judge a claim, from what the claimer can see. */
+  | { kind: "claim"; view: PlayerView; tricks: number }
 );
 
 export type SeatView = {
@@ -61,7 +66,7 @@ export type TableView = {
   handInProgress: boolean;
   /** Only for people with a seat. */
   game: GameView | null;
-  /** When the player on turn can be replaced, if they are still thinking then. */
+  /** When a player who is being waited for can be replaced, if they still are then. */
   idleInMs: number | null;
   /** No browser managed to choose the bot's move. */
   botFailed: boolean;
@@ -157,6 +162,17 @@ export function parseClientMessage(text: string): ClientMessage | null {
       const card = parseCard(data.card);
       return isTurn(turn) && card ? { type, turn, card } : null;
     }
+    case "claim": {
+      const { tricks } = data;
+      return isTurn(turn) && Number.isInteger(tricks) && Number(tricks) >= 0 && Number(tricks) <= 13
+        ? { type, turn, tricks: Number(tricks) }
+        : null;
+    }
+    case "answerClaim":
+    case "botClaim":
+      return isTurn(turn) && typeof data.agree === "boolean"
+        ? { type, turn, agree: data.agree }
+        : null;
     default:
       return null;
   }

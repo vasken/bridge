@@ -3,18 +3,23 @@
 import {
   dealRandomHands,
   isAuctionComplete,
+  nextSeat,
   SEAT_ORDER,
   sideOf,
 } from "@/components/bridge-design/game-engine";
 import {
   auctionContext,
+  canClaim,
+  claimAnswersDue,
   controllerOf,
   declarerScore,
   initGame,
   isLegalMove,
   reducer,
+  tricksLeft,
   trickIsFull,
   viewGame,
+  type Claim,
   type GameState,
   type Move,
 } from "@/components/bridge-design/game-state";
@@ -85,18 +90,24 @@ export function controller(room: Room, seat: Seat): Seat | null {
   return controllerOf(room.game?.contract ?? null, seat, isPersonIn(room));
 }
 
+/** The people still to answer a claim, and whether the bots have to. */
+const answersDue = (room: Room) =>
+  room.game ? claimAnswersDue(room.game, isPersonIn(room)) : { people: [], bots: false };
+
+/** The people who are holding up the table. */
+function waitingFor(room: Room): Seat[] {
+  const turnSeat = room.game?.turnSeat;
+  const player = turnSeat ? controller(room, turnSeat) : null;
+  return player ? [player] : answersDue(room).people;
+}
+
 function canStandInFor(room: Room, seat: Seat, { now, connected }: Omit<Surroundings, "rng">) {
   const occupant = room.seats[seat];
   if (!occupant || occupant.standIn || !handInProgress(room)) return false;
   // Nobody waits for a dummy whose partner is playing.
   if (!SEAT_ORDER.some((other) => controller(room, other) === seat)) return false;
   if (!connected.has(occupant.playerId)) return true;
-  const turnSeat = room.game?.turnSeat;
-  return (
-    !!turnSeat &&
-    controller(room, turnSeat) === seat &&
-    now - room.turnStartedAt >= IDLE_MS
-  );
+  return waitingFor(room).includes(seat) && now - room.turnStartedAt >= IDLE_MS;
 }
 
 function setSeat(room: Room, seat: Seat, occupant: Occupant | null): Room {
@@ -117,7 +128,11 @@ function applyMove(room: Room, game: GameState, move: Move, now: number): Room {
   if (next.phase === "bidding" && isAuctionComplete(next.auction))
     next = reducer(next, { type: "BEGIN_PLAY" });
   if (trickIsFull(next.trick)) next = reducer(next, { type: "SETTLE_TRICK" });
+  return advance(room, next, now);
+}
 
+/** Starts the next turn, adding up the score if the hand is over. */
+function advance(room: Room, next: GameState, now: number): Room {
   let { totals } = room;
   if (next.phase === "complete" && next.contract) {
     const side = sideOf(next.contract.declarer);
@@ -126,6 +141,29 @@ function applyMove(room: Room, game: GameState, move: Move, now: number): Room {
     totals = { ...totals, [winners]: totals[winners] + Math.abs(score) };
   }
   return nextTurn({ ...room, totals }, next, now);
+}
+
+/** Ends the hand once nobody is left to answer the claim. */
+function settleClaim(room: Room, now: number): Room {
+  const { people, bots } = answersDue(room);
+  if (room.game?.claim?.status !== "open" || people.length > 0 || bots) return room;
+  return advance(room, reducer(room.game, { type: "SETTLE_CLAIM" }), now);
+}
+
+/** Records one answer to the claim; `seat` is null for the bots. */
+function answerClaim(
+  room: Room,
+  game: GameState,
+  claim: Claim,
+  seat: Seat | null,
+  agree: boolean,
+  now: number,
+): Room {
+  if (!agree) return nextTurn(room, reducer(game, { type: "REFUSE_CLAIM", seat }), now);
+  // The bots answer for the whole side. The turn stays the same, so that two
+  // people can agree at the same moment.
+  const agreed = reducer(game, { type: "AGREE_TO_CLAIM", seat: seat ?? nextSeat(claim.seat) });
+  return settleClaim({ ...room, game: agreed }, now);
 }
 
 /** A player has connected. It ends any stand-in for them. */
@@ -206,13 +244,39 @@ export function applyMessage(
       return { room: applyMove(room, game, move, now) };
     }
 
+    case "claim": {
+      const { game } = room;
+      if (message.turn !== room.turn || !game?.turnSeat) return unchanged;
+      if (controller(room, game.turnSeat) !== seat) return refuse("It is not your turn.");
+      if (!canClaim(game) || message.tricks > tricksLeft(game))
+        return refuse("You can’t claim now.");
+      const claimed = reducer(game, { type: "CLAIM", seat, tricks: message.tricks });
+      return { room: nextTurn(room, claimed, now) };
+    }
+
+    case "answerClaim":
+    case "botClaim": {
+      const { game } = room;
+      const claim = game?.claim;
+      if (message.turn !== room.turn || !game || claim?.status !== "open") return unchanged;
+      const due = answersDue(room);
+      if (message.type === "answerClaim")
+        return due.people.includes(seat)
+          ? { room: answerClaim(room, game, claim, seat, message.agree, now) }
+          : unchanged;
+      const asked = room.bot?.turn === room.turn && room.bot.asked.includes(playerId);
+      return due.bots && asked
+        ? { room: answerClaim(room, game, claim, null, message.agree, now) }
+        : unchanged;
+    }
+
     case "standIn": {
       if (!message.on)
         return message.seat === seat
           ? { room: { ...setStandIn(room, seat, false), bot: null } }
           : refuse("Only they can take over again.");
       if (!canStandInFor(room, message.seat, around)) return unchanged;
-      return { room: { ...setStandIn(room, message.seat, true), bot: null } };
+      return { room: settleClaim({ ...setStandIn(room, message.seat, true), bot: null }, now) };
     }
 
     case "retryBot":
@@ -228,6 +292,11 @@ export function applyMessage(
 /** The move a bot has to make now, with only what that bot may know. */
 export function nextBotJob(room: Room): BotJob | null {
   const { game, turn } = room;
+  if (game?.claim?.status === "open") {
+    const view = answersDue(room).bots ? buildPlayerView(game, game.claim.turnSeat) : null;
+    const { tricks } = game.claim;
+    return view && { kind: "claim", turn, context: auctionContext(game), view, tricks };
+  }
   if (!game?.turnSeat || controller(room, game.turnSeat) !== null) return null;
   const context = auctionContext(game);
   if (game.phase === "bidding")
@@ -298,7 +367,7 @@ export function viewRoom(
     handInProgress: handInProgress(room),
     game: game && seat ? viewGame(game, seat, isPersonIn(room)) : null,
     idleInMs:
-      game?.turnSeat && controller(room, game.turnSeat) !== null
+      waitingFor(room).length > 0
         ? Math.max(0, IDLE_MS - (now - room.turnStartedAt))
         : null,
     botFailed: room.bot?.turn === room.turn && room.bot.deadline === null,

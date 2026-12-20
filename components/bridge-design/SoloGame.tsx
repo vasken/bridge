@@ -9,6 +9,7 @@ import { engines, resetBridgeEngines } from "./engines";
 import { dealRandomHands, deriveContract, isAuctionComplete, sideOf } from "./game-engine";
 import {
   auctionContext,
+  claimAnswersDue,
   initGame,
   reducer,
   trickIsFull,
@@ -63,11 +64,19 @@ export function SoloGame() {
   const [attempt, setAttempt] = React.useState(0);
   const yourTurn = state.turnSeat !== null && game.controls.includes(state.turnSeat);
   const botSeat = yourTurn ? null : state.turnSeat;
+  const openClaim = state.claim?.status === "open" ? state.claim : null;
   const botPause = autoBid && state.phase === "bidding" ? AUTO_BID_PAUSE_MS : BOT_PAUSE_MS;
   React.useEffect(() => {
-    if (!botSeat) return;
+    if (!botSeat && !openClaim) return;
     let cancelled = false;
     const choose = async (): Promise<Action> => {
+      if (openClaim) {
+        const view = buildPlayerView(state, openClaim.turnSeat);
+        if (!view) throw new Error("No claim to judge");
+        const agree = await engines.judgeClaim({ view, tricks: openClaim.tricks });
+        return agree ? { type: "SETTLE_CLAIM" } : { type: "REFUSE_CLAIM", seat: null };
+      }
+      if (!botSeat) throw new Error("Nobody is on turn");
       const context = auctionContext(state);
       if (state.phase === "bidding") {
         const bid = await engines.bid({ context, hand: state.hands[botSeat] });
@@ -89,7 +98,7 @@ export function SoloGame() {
     return () => {
       cancelled = true;
     };
-  }, [state, botSeat, botPause, attempt]);
+  }, [state, botSeat, openClaim, botPause, attempt]);
   const retryBot = () => {
     resetBridgeEngines();
     setBotFailed(false);
@@ -194,6 +203,9 @@ export function SoloGame() {
       }}
       onCall={(bid) => dispatch({ type: "SUBMIT_CALL", seat: "S", bid })}
       onPlay={(seat, card) => dispatch({ type: "PLAY_CARD", seat, card })}
+      claimDue={claimAnswersDue(state, isYou).people}
+      onClaim={(tricks) => dispatch({ type: "CLAIM", seat: "S", tricks })}
+      onAnswerClaim={() => undefined}
     />
   );
 }

@@ -28,6 +28,22 @@ export type Phase = "bidding" | "play" | "complete";
 export type TrickMap = EngineTrickMap;
 export type PastTrick = EngineCompletedTrick;
 
+/** A player's offer to end the play: "this many of the tricks left are ours". */
+export type Claim = {
+  /** The person claiming. */
+  seat: Seat;
+  /** Tricks for their side, of those not yet finished. None is a concession. */
+  tricks: number;
+  /** A refused claim is kept until the next card, so it can be explained. */
+  status: "open" | "accepted" | "refused";
+  /** Seats that have agreed so far. */
+  agreed: Seat[];
+  /** The person who refused; null if the bots did. */
+  refusedBy: Seat | null;
+  /** The seat to play if the claim is refused. */
+  turnSeat: Seat;
+};
+
 export type GameState = {
   dealId: number;
   system: BridgeSystem;
@@ -42,6 +58,7 @@ export type GameState = {
   leadSeat: Seat | null;
   tricks: PastTrick[];
   trickCount: { NS: number; EW: number };
+  claim: Claim | null;
   initialHands: Record<Seat, CardModel[]>;
 };
 
@@ -55,6 +72,10 @@ export type Action =
   | Move
   | { type: "BEGIN_PLAY" }
   | { type: "SETTLE_TRICK" }
+  | { type: "CLAIM"; seat: Seat; tricks: number }
+  | { type: "AGREE_TO_CLAIM"; seat: Seat }
+  | { type: "REFUSE_CLAIM"; seat: Seat | null }
+  | { type: "SETTLE_CLAIM" }
   | { type: "NEW_HAND"; deal: NewDeal };
 
 // Duplicate bridge's 16-board cycle: the dealer rotates every board, and the
@@ -84,6 +105,7 @@ export function initGame({ hands, system }: NewDeal, dealId = 1): GameState {
     leadSeat: null,
     tricks: [],
     trickCount: { NS: 0, EW: 0 },
+    claim: null,
     initialHands: hands,
   };
 }
@@ -135,6 +157,7 @@ export function reducer(state: GameState, action: Action): GameState {
           ),
         },
         trick,
+        claim: null,
         leadSeat: state.leadSeat ?? seat,
         turnSeat: trickIsFull(trick) ? null : nextSeat(seat),
       };
@@ -160,6 +183,55 @@ export function reducer(state: GameState, action: Action): GameState {
         trick: emptyTrick(),
         leadSeat: null,
         turnSeat: handDone ? null : winner,
+      };
+    }
+
+    // With no seat on turn, nothing can be played until the claim is answered.
+    case "CLAIM":
+      if (!state.turnSeat) return state;
+      return {
+        ...state,
+        turnSeat: null,
+        claim: {
+          seat: action.seat,
+          tricks: action.tricks,
+          status: "open",
+          agreed: [],
+          refusedBy: null,
+          turnSeat: state.turnSeat,
+        },
+      };
+
+    case "AGREE_TO_CLAIM": {
+      const { claim } = state;
+      if (claim?.status !== "open") return state;
+      return { ...state, claim: { ...claim, agreed: [...claim.agreed, action.seat] } };
+    }
+
+    case "REFUSE_CLAIM": {
+      const { claim } = state;
+      if (claim?.status !== "open") return state;
+      return {
+        ...state,
+        turnSeat: claim.turnSeat,
+        claim: { ...claim, status: "refused", refusedBy: action.seat },
+      };
+    }
+
+    case "SETTLE_CLAIM": {
+      const { claim, trickCount } = state;
+      if (claim?.status !== "open") return state;
+      const side = sideOf(claim.seat);
+      const other = side === "NS" ? "EW" : "NS";
+      return {
+        ...state,
+        phase: "complete",
+        trickCount: {
+          ...trickCount,
+          [side]: trickCount[side] + claim.tricks,
+          [other]: trickCount[other] + tricksLeft(state) - claim.tricks,
+        },
+        claim: { ...claim, status: "accepted" },
       };
     }
 
@@ -191,6 +263,28 @@ export function isLegalMove(state: GameState, move: Move) {
   return state.phase === "play" && findMatchingCard(legal, move.card) !== null;
 }
 
+/** Tricks not yet finished, counting the one on the table. */
+export function tricksLeft({ tricks }: Pick<GameState, "tricks">) {
+  return 13 - tricks.length;
+}
+
+/**
+ * Whether the player on turn may claim: not before dummy is down, nor for a last
+ * trick that plays itself, and only once between cards.
+ */
+export function canClaim(
+  state: Pick<GameState, "phase" | "turnSeat" | "leadSeat" | "tricks" | "claim">,
+) {
+  const dummyDown = state.leadSeat !== null || state.tricks.length > 0;
+  return (
+    state.phase === "play" &&
+    state.turnSeat !== null &&
+    dummyDown &&
+    tricksLeft(state) > 1 &&
+    !state.claim
+  );
+}
+
 export function declarerScore(contract: DerivedContract, vuln: Vuln, tricks: number) {
   return scoreContract(
     contract.level,
@@ -217,6 +311,30 @@ export function controllerOf(
   return pair.find(isPerson) ?? null;
 }
 
+/**
+ * Who still has to answer an open claim. Everyone else with cards to play is
+ * asked; the bots judge it only if the claimer has no person to play against.
+ */
+export function claimAnswersDue(
+  { claim, contract }: Pick<GameState, "claim" | "contract">,
+  isPerson: (seat: Seat) => boolean,
+): { people: Seat[]; bots: boolean } {
+  if (!contract || claim?.status !== "open") return { people: [], bots: false };
+  const side = sideOf(claim.seat);
+  const asked = SEAT_ORDER.filter(
+    (seat) =>
+      seat !== claim.seat &&
+      // Declarer speaks for dummy too, so their side is never asked about its own claim.
+      (sideOf(seat) !== side || side !== sideOf(contract.declarer)) &&
+      SEAT_ORDER.some((hand) => controllerOf(contract, hand, isPerson) === seat),
+  );
+  const opposes = (seat: Seat) => sideOf(seat) !== side;
+  return {
+    people: asked.filter((seat) => !claim.agreed.includes(seat)),
+    bots: !asked.some(opposes) && !claim.agreed.some(opposes),
+  };
+}
+
 /** A hand as one seat may see it. */
 export type GameView = Omit<GameState, "hands" | "initialHands"> & {
   /** The cards still held, for the hands this seat can see. */
@@ -234,6 +352,8 @@ export function viewGame(
   isPerson: (seat: Seat) => boolean,
 ): GameView {
   const { contract, phase } = state;
+  // A table stored before claims existed has no such field.
+  const claim = state.claim ?? null;
   const controls = SEAT_ORDER.filter(
     (seat) => controllerOf(contract, seat, isPerson) === viewer,
   );
@@ -243,11 +363,17 @@ export function viewGame(
       visible.add(dummySeatForContract(contract));
     // Dummy playing for a bot declarer. Declarer waits for the opening lead.
     if (controls.includes(contract.declarer)) visible.add(contract.declarer);
+    // Claiming means showing your cards, until the claim is answered.
+    if (claim?.status === "open") {
+      visible.add(claim.seat);
+      if (sideOf(claim.seat) === sideOf(contract.declarer)) visible.add(contract.declarer);
+    }
   }
   const hands: GameView["hands"] = {};
   for (const seat of visible) hands[seat] = state.hands[seat];
   return {
     ...state,
+    claim,
     hands,
     counts: {
       N: state.hands.N.length,

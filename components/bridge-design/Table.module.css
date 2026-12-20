@@ -920,6 +920,108 @@
   }
 }
 
+/* ── Claiming ────────────────────────────────────────── */
+
+.claimButton {
+  grid-column: 3;
+  justify-self: start;
+}
+.claim {
+  flex: none;
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  width: 344px;
+  max-width: 100%;
+  padding: 18px;
+  border-radius: 10px;
+  background: var(--tray);
+  text-align: center;
+}
+.claim h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+.claim p {
+  margin: 0;
+}
+/* Tricks face down, as players keep them: upright if won, sideways if lost. */
+.tally {
+  display: flex;
+  align-items: center;
+  height: 28px;
+}
+.tallyTrick {
+  flex: none;
+  width: 15px;
+  height: 21px;
+  margin: 0 3.5px;
+  border: 1.5px solid #fff;
+  border-radius: 3px;
+  background: var(--back);
+  transition: transform 0.18s ease-out;
+}
+.tallyLost {
+  transform: rotate(90deg);
+}
+.tallyPlayed {
+  opacity: 0.4;
+}
+.tallyPlayed + .tallyTrick:not(.tallyPlayed) {
+  margin-left: 14px;
+}
+.claimCount {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+}
+.claimCount .quiet {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  padding: 0;
+  border-radius: 8px;
+  touch-action: manipulation;
+}
+.claimCount p,
+.claimSplit {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+}
+.claimCount strong,
+.claimSplit strong {
+  font-size: 17px;
+}
+.claimOutcome {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--on-cloth);
+  white-space: nowrap;
+}
+.claimOutcome .callCard {
+  min-width: 40px;
+  height: 26px;
+  font-size: 15px;
+}
+.claim > .primary {
+  width: 100%;
+}
+.claimWait {
+  color: var(--on-cloth);
+}
+
 .board {
   --edge: 27%;
   position: relative;
@@ -1304,6 +1406,10 @@
 }
 
 @media (max-width: 1100px) and (orientation: portrait) {
+  .center:has(.claim) {
+    flex-direction: column;
+    gap: 12px;
+  }
   .app {
     --card-w: clamp(60px, min(14.5vw, 17dvh), 150px);
     --partner-w: clamp(50px, min(13vw, 12dvh), 130px);
@@ -1444,11 +1550,49 @@
   }
   .southBar {
     display: flex;
+    justify-content: center;
+    padding: 0 8px;
   }
   .prompt {
     justify-content: center;
     margin: 0 auto;
     font-size: 16px;
+  }
+  .prompt:has(+ .claimButton) {
+    margin: 0;
+  }
+  .claimButton {
+    flex: none;
+    height: 38px;
+  }
+  /* Between the hands at the sides, which a player has to see to claim. */
+  .claim {
+    gap: 12px;
+    width: min(344px, 100vw - 2 * var(--side-in) - 14px);
+    padding: 14px;
+  }
+  .claim h2 {
+    font-size: 16px;
+  }
+  .tallyTrick {
+    width: 12px;
+    height: 17px;
+    margin: 0 2.5px;
+  }
+  .tallyPlayed + .tallyTrick:not(.tallyPlayed) {
+    margin-left: 9px;
+  }
+  .claimCount .quiet {
+    width: 42px;
+    height: 42px;
+  }
+  .claimOutcome {
+    gap: 5px;
+    font-size: 14px;
+  }
+  .claim .choices .primary,
+  .claim .choices .quiet {
+    padding: 0 18px;
   }
   .sheet {
     grid-template-columns: minmax(0, 1fr);
@@ -1466,6 +1610,13 @@
   }
   .dealSuit {
     font-size: 16px;
+  }
+}
+
+/* A short phone held upright has less room for the trick above a claim. */
+@media (max-width: 800px) and (max-height: 720px) and (orientation: portrait) {
+  .center:has(.claim) .trick {
+    --card-w: 50px;
   }
 }
 
@@ -1531,6 +1682,44 @@
   .southBar {
     min-height: 32px;
   }
+  .claimButton {
+    height: 30px;
+  }
+  .center:has(.claim) {
+    gap: 14px;
+  }
+  .claim {
+    display: grid;
+    grid-template-columns: auto auto;
+    align-items: center;
+    justify-items: center;
+    gap: 4px 16px;
+    width: auto;
+    padding: 8px 12px;
+  }
+  .claim h2 {
+    font-size: 16px;
+  }
+  .claim > :last-child {
+    grid-area: 1 / 2 / 4 / 3;
+    width: 128px;
+  }
+  .claim > .primary {
+    padding: 0 8px;
+  }
+  .claim .choices {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+  .claimCount p,
+  .claimSplit {
+    gap: 2px;
+  }
+  .claimCount .quiet {
+    width: 42px;
+    height: 42px;
+  }
   .prompt {
     min-height: 30px;
     font-size: 15px;
@@ -1567,6 +1756,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .switchTrack::after,
+  .tallyTrick,
   .card,
   .played,
   .latestCall {
