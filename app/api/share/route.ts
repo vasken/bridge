@@ -1,5 +1,6 @@
 import { getCloudflareContext } from "@opennextjs/cloudflare";
 import { NextRequest, NextResponse } from "next/server";
+import { randomId } from "@/lib/random-id";
 
 export const dynamic = "force-dynamic";
 
@@ -7,16 +8,6 @@ export const dynamic = "force-dynamic";
 // endpoint against abuse (KV values can be far larger).
 const MAX_FRAGMENT = 512 * 1024;
 const TTL_SECONDS = 90 * 24 * 60 * 60; // links expire after 90 days
-
-const ALPHABET = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
-
-function randomId(length = 10): string {
-  const bytes = new Uint8Array(length);
-  crypto.getRandomValues(bytes);
-  let id = "";
-  for (const b of bytes) id += ALPHABET[b % ALPHABET.length];
-  return id;
-}
 
 /** Store a session fragment and return a short id pointing at it. */
 export async function POST(request: NextRequest) {

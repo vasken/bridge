@@ -1,0 +1,12 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["esnext"],
+    "types": ["@cloudflare/workers-types"],
+    "plugins": [],
+    "incremental": false
+  },
+  "include": ["./**/*.ts"],
+  "exclude": []
+}

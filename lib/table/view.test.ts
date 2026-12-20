@@ -1,0 +1,83 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { legalCardsForPlay, getLeadSuit, sideOf } from "@/components/bridge-design/game-engine";
+import { initGame, reducer, trickIsFull, viewGame } from "@/components/bridge-design/game-state";
+import { seededRng } from "@/components/bridge-design/test-helpers";
+import { dealRandomHands } from "@/components/bridge-design/game-engine";
+import type { Seat } from "@/components/bridge-design/tokens";
+import type { TableView } from "./protocol";
+import { createRoom, viewRoom } from "./room";
+import { rotateTable, stepsToBottom, turnSeatBy, withLastTrickDown } from "./view";
+
+const SEATS = ["N", "E", "S", "W"] as const;
+
+/** Every table view of one hand, as `viewer` sees it. East declares 1NT. */
+function hand(viewer: Seat): TableView[] {
+  let game = initGame({ hands: dealRandomHands(seededRng(4)), system: "SAYC" }, 2);
+  const empty = viewRoom(createRoom(0), "x", { now: 0, connected: new Set() });
+  const views: TableView[] = [];
+  const show = () =>
+    views.push({
+      ...empty,
+      seat: viewer,
+      totals: { NS: 100, EW: 40 },
+      game: viewGame(game, viewer, () => true),
+    });
+  show();
+  for (const kind of ["bid", "pass", "pass", "pass"] as const) {
+    const bid = kind === "bid" ? { kind, level: 1, denom: "N" as const } : { kind };
+    game = reducer(game, { type: "SUBMIT_CALL", seat: game.turnSeat!, bid });
+  }
+  game = reducer(game, { type: "BEGIN_PLAY" });
+  show();
+  while (game.phase === "play") {
+    const seat = game.turnSeat!;
+    const [card] = legalCardsForPlay(game.hands[seat], getLeadSuit(game.trick, game.leadSeat));
+    game = reducer(game, { type: "PLAY_CARD", seat, card });
+    if (trickIsFull(game.trick)) game = reducer(game, { type: "SETTLE_TRICK" });
+    show();
+  }
+  return views;
+}
+
+test("turning the table and back changes nothing", () => {
+  for (const seat of SEATS) {
+    const steps = stepsToBottom(seat);
+    assert.equal(turnSeatBy(seat, steps), "S");
+    for (const view of hand(seat))
+      assert.deepEqual(rotateTable(rotateTable(view, steps), 4 - steps), view);
+  }
+});
+
+test("your seat is at the bottom, with your side and vulnerability", () => {
+  for (const seat of SEATS) {
+    const steps = stepsToBottom(seat);
+    const [first, opened] = hand(seat);
+    const turned = rotateTable(opened, steps);
+    assert.equal(turned.seat, "S");
+    assert.deepEqual(turned.game!.hands.S, opened.game!.hands[seat]);
+    // Board 2: North/South are vulnerable, East deals and declares.
+    const mySide = sideOf(seat);
+    assert.equal(turned.game!.vuln, mySide === "NS" ? "NS" : "EW");
+    assert.equal(turned.totals.NS, first.totals[mySide]);
+    assert.equal(turned.game!.contract!.declarer, turnSeatBy("E", steps));
+    assert.equal(sideOf(turned.game!.contract!.declarer) === "NS", mySide === "EW");
+  }
+});
+
+test("a finished trick stays down until it has been seen", () => {
+  const views = hand("S");
+  let held = 0;
+  for (let i = 1; i < views.length; i++) {
+    const shown = withLastTrickDown(views[i - 1], views[i]);
+    const finished = views[i].game!.tricks.length > views[i - 1].game!.tricks.length;
+    assert.equal(shown !== null, finished);
+    if (!shown) continue;
+    held++;
+    assert.ok(trickIsFull(shown.game!.trick));
+    assert.equal(shown.game!.turnSeat, null);
+    assert.deepEqual(shown.game!.trickCount, views[i - 1].game!.trickCount);
+    assert.deepEqual(shown.game!.tricks, views[i - 1].game!.tricks);
+  }
+  assert.equal(held, 13);
+});

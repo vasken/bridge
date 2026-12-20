@@ -1,0 +1,288 @@
+"use client";
+
+import Link from "next/link";
+import * as React from "react";
+import {
+  AuctionResult,
+  BridgeTable,
+  SystemSwitch,
+  TableAlert,
+} from "@/components/bridge-design/BridgeTable";
+import { engines } from "@/components/bridge-design/engines";
+import { SEAT_ORDER } from "@/components/bridge-design/game-engine";
+import {
+  auctionContext,
+  controllerOf,
+  type GameView,
+} from "@/components/bridge-design/game-state";
+import { SeatLabelsContext, type SeatLabels } from "@/components/bridge-design/seat-labels";
+import css from "@/components/bridge-design/Table.module.css";
+import { SEAT_NAMES, type Seat } from "@/components/bridge-design/tokens";
+import { useHandReview } from "@/components/bridge-design/use-hand-review";
+import type { TableView } from "@/lib/table/protocol";
+import { useTable, type TableConnection } from "@/lib/table/use-table";
+import { rotateTable, stepsToBottom, turnSeatBy } from "@/lib/table/view";
+import { runBot } from "./run-bot";
+import { TableLobby } from "./TableLobby";
+
+/** A table shared with other people. Browser only: see app/t/[id]/page.tsx. */
+export function MultiplayerGame({ id }: { id: string }) {
+  const connection = useTable(id, runBot);
+  const { status, table, refusal, send } = connection;
+  // The finished hand whose result was left to look at the seats.
+  const [leftResult, setLeftResult] = React.useState<number | null>(null);
+
+  if (status === "missing")
+    return (
+      <Page>
+        <div className={css.lobby}>
+          <div className={css.lobbyHead}>
+            <h2>This table is gone</h2>
+            <p>The link may be wrong, or nobody has played here for 30 days.</p>
+          </div>
+          <Link href="/" className={css.textButton}>
+            Go to the main page
+          </Link>
+        </div>
+      </Page>
+    );
+  if (!table)
+    return (
+      <Page>
+        <div className={css.lobby} role="status">
+          {status === "lost" ? "Can’t reach the table. Trying again…" : "Joining the table…"}
+        </div>
+      </Page>
+    );
+
+  const { game, seat } = table;
+  const atResult = game?.phase === "complete";
+  if (!game || !seat || (atResult && leftResult === game.dealId))
+    return (
+      <Page
+        controls={
+          seat && (
+            <SystemSwitch
+              labelled
+              value={table.system}
+              current={table.system}
+              onChange={(system) => send({ type: "setSystem", system })}
+            />
+          )
+        }
+      >
+        {status === "lost" && <Reconnecting />}
+        <TableLobby
+          table={table}
+          refusal={refusal}
+          send={send}
+          onBack={atResult ? () => setLeftResult(null) : null}
+        />
+      </Page>
+    );
+  return (
+    <SeatedGame
+      connection={connection}
+      table={table}
+      game={game}
+      seat={seat}
+      onSeats={() => setLeftResult(game.dealId)}
+    />
+  );
+}
+
+function Page({ controls, children }: { controls?: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <main className={css.app}>
+      <header className={css.topbar}>
+        <h1>Bridge</h1>
+        <span className={css.boardName} />
+        {controls}
+      </header>
+      {children}
+    </main>
+  );
+}
+
+const Reconnecting = () => <TableAlert>Connection lost. Reconnecting…</TableAlert>;
+
+/** Names for the seats of a table that has been turned by `steps`. */
+function labelsFor(seats: TableView["seats"], steps: number): SeatLabels {
+  const compass = (seat: Seat) => turnSeatBy(seat, 4 - steps);
+  const name = (seat: Seat) => {
+    const player = seats[seat];
+    if (!player) return SEAT_NAMES[compass(seat)];
+    return player.standIn ? `Bot for ${player.name}` : player.name;
+  };
+  return {
+    compass,
+    name: (seat) => (seat === "S" ? "You" : name(seat)),
+    inline: (seat) => (seat === "S" ? "you" : name(seat)),
+  };
+}
+
+/** True once `ms` have passed without a new `turn`. */
+function useIdle(turn: number, ms: number | null) {
+  const [idleTurn, setIdleTurn] = React.useState<number | null>(null);
+  React.useEffect(() => {
+    if (ms === null) return;
+    const id = setTimeout(() => setIdleTurn(turn), ms);
+    return () => clearTimeout(id);
+  }, [turn, ms]);
+  return idleTurn === turn;
+}
+
+function SeatedGame({
+  connection: { status, refusal, send },
+  table: real,
+  game: realGame,
+  seat,
+  onSeats,
+}: {
+  connection: TableConnection;
+  table: TableView;
+  game: GameView;
+  seat: Seat;
+  onSeats: () => void;
+}) {
+  const steps = stepsToBottom(seat);
+  const { seats, totals, turn, game: rotated } = rotateTable(real, steps);
+  const turned = rotated!;
+  const labels = labelsFor(seats, steps);
+  const { contract, dealId, phase } = turned;
+  const you = seats.S;
+
+  // After the auction, show the contract until this player is ready. Someone who
+  // arrives during the play goes straight to the cards.
+  const [auctionSeen, setAuctionSeen] = React.useState<number | null>(null);
+  const [started, setStarted] = React.useState<number | null>(null);
+  if (phase === "bidding" && auctionSeen !== dealId) setAuctionSeen(dealId);
+  const showContract =
+    phase === "play" && contract !== null && auctionSeen === dealId && started !== dealId;
+
+  // Load the card-play engine in time, as this browser may be asked to run a bot.
+  const hasBots = SEAT_ORDER.some((each) => !seats[each] || seats[each].standIn);
+  React.useEffect(() => {
+    if (hasBots && realGame.phase === "play" && realGame.tricks.length === 0)
+      engines.prepare(auctionContext(realGame));
+  }, [hasBots, realGame]);
+
+  // Every message brings a new view, so hold on to one to review the hand once.
+  const handKey = turned.initialHands ? `${dealId}.${seat}` : null;
+  const [finished, setFinished] = React.useState<{ key: string; game: GameView } | null>(null);
+  if (handKey && finished?.key !== handKey) setFinished({ key: handKey, game: turned });
+  const toReview = React.useMemo(
+    () =>
+      finished?.key === handKey && finished?.game.initialHands
+        ? { ...finished.game, initialHands: finished.game.initialHands }
+        : null,
+    [finished, handKey],
+  );
+  const [review, retryReview] = useHandReview(toReview);
+
+  const isPerson = (each: Seat) => !!seats[each] && !seats[each].standIn;
+  const waitingFor =
+    turned.turnSeat && controllerOf(contract, turned.turnSeat, isPerson);
+  const idle = useIdle(turn, real.idleInMs);
+  const absent =
+    waitingFor && waitingFor !== "S" && (seats[waitingFor]?.canStandIn || idle)
+      ? waitingFor
+      : SEAT_ORDER.find((each) => each !== "S" && seats[each]?.canStandIn);
+
+  const game: GameView = showContract
+    ? { ...turned, phase: "bidding", turnSeat: null, contract: null }
+    : status === "open"
+      ? turned
+      : { ...turned, controls: [] };
+  const yourTurn = game.turnSeat !== null && game.controls.includes(game.turnSeat);
+  const realSeat = labels.compass;
+
+  const alert = () => {
+    if (status !== "open") return <Reconnecting />;
+    if (you?.standIn)
+      return (
+        <TableAlert
+          action="Take over again"
+          onAction={() => send({ type: "standIn", seat, on: false })}
+        >
+          A bot is playing for you.
+        </TableAlert>
+      );
+    if (refusal) return <TableAlert>{refusal}</TableAlert>;
+    if (yourTurn) return null;
+    if (real.botFailed)
+      return (
+        <TableAlert action="Try again" onAction={() => send({ type: "retryBot" })}>
+          The computer players stopped responding.
+        </TableAlert>
+      );
+    if (absent)
+      return (
+        <TableAlert
+          action="Let a bot play"
+          onAction={() => send({ type: "standIn", seat: realSeat(absent), on: true })}
+        >
+          {seats[absent]?.connected
+            ? `Still waiting for ${labels.inline(absent)}.`
+            : `${labels.name(absent)} has lost connection.`}
+        </TableAlert>
+      );
+    return null;
+  };
+
+  const score = (
+    <p className={css.totals}>
+      Running total: your side <strong>{totals.NS}</strong>, opponents{" "}
+      <strong>{totals.EW}</strong>
+    </p>
+  );
+
+  return (
+    <SeatLabelsContext.Provider value={labels}>
+      <BridgeTable
+        game={game}
+        controls={
+          <SystemSwitch
+            labelled
+            value={real.system}
+            current={turned.system}
+            onChange={(system) => send({ type: "setSystem", system })}
+          />
+        }
+        menu={score}
+        auctionPanel={
+          showContract ? (
+            <AuctionResult
+              contract={contract}
+              bothHands={turned.controls.includes("N")}
+              onStart={() => setStarted(dealId)}
+            />
+          ) : null
+        }
+        alert={alert()}
+        alwaysPrompt
+        review={{
+          state: review,
+          onRetry: retryReview,
+          note: score,
+          actions: (
+            <>
+              <button
+                type="button"
+                className={css.primary}
+                onClick={() => send({ type: "deal", turn })}
+              >
+                Next hand
+              </button>
+              <button type="button" className={css.quiet} onClick={onSeats}>
+                Change seats
+              </button>
+            </>
+          ),
+        }}
+        onCall={(bid) => send({ type: "call", turn, bid })}
+        onPlay={(_, card) => send({ type: "play", turn, card })}
+      />
+    </SeatLabelsContext.Provider>
+  );
+}

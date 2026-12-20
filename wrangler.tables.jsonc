@@ -1,0 +1,16 @@
+{
+  // Local development only: `npm run dev:tables`. The deployed Worker is
+  // described by wrangler.jsonc.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "main": "worker/dev.ts",
+  "name": "play-tables-dev",
+  "compatibility_date": "2025-03-25",
+  "compatibility_flags": ["nodejs_compat"],
+  "vars": { "ANY_ORIGIN": "1" },
+  "durable_objects": {
+    "bindings": [{ "name": "TABLES", "class_name": "TableRoom" }]
+  },
+  "exports": {
+    "TableRoom": { "type": "durable-object", "storage": "sqlite" }
+  }
+}

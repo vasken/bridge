@@ -1,12 +1,19 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "main": ".open-next/worker.js",
+  "main": "worker/index.ts",
   "name": "play",
   "compatibility_date": "2025-03-25",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "assets": {
     "directory": ".open-next/assets",
     "binding": "ASSETS"
+  },
+  // One object per shared table; see worker/table-room.ts.
+  "durable_objects": {
+    "bindings": [{ "name": "TABLES", "class_name": "TableRoom" }]
+  },
+  "exports": {
+    "TableRoom": { "type": "durable-object", "storage": "sqlite" }
   },
   // Backs the /s/<id> short links: stores the compressed session blob keyed by
   // a random id, with a TTL set when each link is created.

@@ -1,7 +1,8 @@
 # Bridge Engines
 
 The computer players run entirely in the browser, in web workers. There is no
-engine server.
+engine server. At a shared table the server asks one player's browser to choose
+each bot's move; see `shared-tables.md`.
 
 ## Bidding
 

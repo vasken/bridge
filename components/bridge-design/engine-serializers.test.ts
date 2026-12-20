@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { dummySeatForContract, handToPbn } from "./engine-serializers";
-import { deriveContract, humanControlsSeat, primaryHumanSeat } from "./game-engine";
+import { deriveContract, primaryHumanSeat } from "./game-engine";
+import { controllerOf } from "./game-state";
 import type { CardModel } from "./tokens";
 
 test("serializes a hand to PBN suit groups", () => {
@@ -33,6 +34,8 @@ test("derives declarer and dummy from the first strain bidder on winning side", 
   assert.equal(contract && dummySeatForContract(contract), "W");
 });
 
+const southIsPerson = (seat: string) => seat === "S";
+
 test("human controls North declarer when South is dummy", () => {
   const contract = {
     level: 1,
@@ -43,10 +46,10 @@ test("human controls North declarer when South is dummy", () => {
   };
 
   assert.equal(primaryHumanSeat(contract), "N");
-  assert.equal(humanControlsSeat("N", contract), true);
-  assert.equal(humanControlsSeat("S", contract), true);
-  assert.equal(humanControlsSeat("E", contract), false);
-  assert.equal(humanControlsSeat("W", contract), false);
+  assert.equal(controllerOf(contract, "N", southIsPerson), "S");
+  assert.equal(controllerOf(contract, "S", southIsPerson), "S");
+  assert.equal(controllerOf(contract, "E", southIsPerson), null);
+  assert.equal(controllerOf(contract, "W", southIsPerson), null);
 });
 
 test("human controls South only against opponent contracts", () => {
@@ -59,8 +62,8 @@ test("human controls South only against opponent contracts", () => {
   };
 
   assert.equal(primaryHumanSeat(contract), "S");
-  assert.equal(humanControlsSeat("S", contract), true);
-  assert.equal(humanControlsSeat("N", contract), false);
-  assert.equal(humanControlsSeat("E", contract), false);
-  assert.equal(humanControlsSeat("W", contract), false);
+  assert.equal(controllerOf(contract, "S", southIsPerson), "S");
+  assert.equal(controllerOf(contract, "N", southIsPerson), null);
+  assert.equal(controllerOf(contract, "E", southIsPerson), null);
+  assert.equal(controllerOf(contract, "W", southIsPerson), null);
 });

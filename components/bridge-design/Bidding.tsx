@@ -7,9 +7,9 @@ import {
   canDouble,
   canRedouble,
   isVulnerable,
-  seatLabel,
   SEAT_ORDER,
 } from "./game-engine";
+import { useSeatLabels } from "./seat-labels";
 import {
   SUIT_BY_ID,
   SUITS,
@@ -69,6 +69,7 @@ export function Auction({
   vuln: Vuln;
   turnSeat?: Seat | null;
 }) {
+  const labels = useSeatLabels();
   const scroller = React.useRef<HTMLDivElement>(null);
   React.useEffect(() => {
     scroller.current?.scrollTo({ top: scroller.current.scrollHeight });
@@ -83,7 +84,7 @@ export function Auction({
             key={seat}
             className={`${css.auctionSeat} ${isVulnerable(seat, vuln) ? css.vulnerable : ""}`}
           >
-            {seatLabel(seat)}
+            <span className={css.name}>{labels.name(seat)}</span>
             {seat === dealer && <span className={css.deals}>deals</span>}
           </div>
         ))}
@@ -171,6 +172,7 @@ export function BiddingBox({
 
 /** The duplicate board, with vulnerable sides in red. */
 export function Board({ number, vuln }: { number: number; vuln: Vuln }) {
+  const { compass } = useSeatLabels();
   return (
     <div className={css.board} role="img" aria-label={`Board ${number}. ${VULN_TEXT[vuln]}`}>
       {SEAT_ORDER.map((seat) => (
@@ -182,7 +184,7 @@ export function Board({ number, vuln }: { number: number; vuln: Vuln }) {
             isVulnerable(seat, vuln) ? css.vulnerable : "",
           ].join(" ")}
         >
-          {seat}
+          {compass(seat)}
         </span>
       ))}
       <span className={css.boardNumber}>{number}</span>

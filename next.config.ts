@@ -4,6 +4,15 @@ const nextConfig: NextConfig = {
   // (init for Cloudflare bindings during `next dev` is wired below)
   reactStrictMode: true,
   output: "standalone",
+  // Deployed, worker/index.ts answers these before Next sees them. Locally they
+  // go to `npm run dev:tables`.
+  async rewrites() {
+    if (process.env.NODE_ENV !== "development") return [];
+    return [
+      { source: "/api/tables", destination: "http://localhost:8787/api/tables" },
+      { source: "/api/tables/:path*", destination: "http://localhost:8787/api/tables/:path*" },
+    ];
+  },
   webpack(config, { isServer }) {
     if (!isServer) {
       config.resolve.fallback = {

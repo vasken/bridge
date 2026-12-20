@@ -1,0 +1,26 @@
+"use client";
+
+import * as React from "react";
+import { seatLabel } from "./game-engine";
+import type { Seat } from "./tokens";
+
+/**
+ * What to call each seat as drawn, with you at the bottom (South). At a shared
+ * table these are players' names, and the compass shows the real directions.
+ */
+export type SeatLabels = {
+  name(seat: Seat): string;
+  /** The same, in the middle of a sentence. */
+  inline(seat: Seat): string;
+  compass(seat: Seat): Seat;
+};
+
+const SOLO: SeatLabels = {
+  name: seatLabel,
+  inline: (seat) =>
+    seat === "S" || seat === "N" ? seatLabel(seat).toLowerCase() : seatLabel(seat),
+  compass: (seat) => seat,
+};
+
+export const SeatLabelsContext = React.createContext(SOLO);
+export const useSeatLabels = () => React.useContext(SeatLabelsContext);

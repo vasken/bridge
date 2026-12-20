@@ -5,21 +5,15 @@ import { CallCard } from "./Bidding";
 import { PlayingCard } from "./Cards";
 import {
   determineTrickWinner,
-  seatLabel,
   SEAT_ORDER,
   sideOf,
   tricksNeeded,
   type DerivedContract,
 } from "./game-engine";
-import type { CardModel, Seat } from "./tokens";
+import type { PastTrick, TrickMap } from "./game-state";
+import { useSeatLabels } from "./seat-labels";
+import type { Seat } from "./tokens";
 import css from "./Table.module.css";
-
-export type TrickMap = Partial<Record<Seat, CardModel | null>>;
-export type PastTrick = {
-  winner: Seat;
-  leadSeat?: Seat;
-  cards?: TrickMap;
-};
 
 export function trumpOf(contract: DerivedContract) {
   return contract.denom === "N" ? null : contract.denom;
@@ -36,10 +30,16 @@ export function trickWinner(
 
 /** "You play 4♥ doubled" */
 export function ContractLine({ contract }: { contract: DerivedContract }) {
-  const plays = contract.declarer === "S" ? "You play" : `${seatLabel(contract.declarer)} plays`;
+  const labels = useSeatLabels();
   return (
     <span className={css.contractLine}>
-      {plays}
+      {contract.declarer === "S" ? (
+        "You play"
+      ) : (
+        <span>
+          <span className={css.name}>{labels.name(contract.declarer)}</span> plays
+        </span>
+      )}
       <CallCard bid={{ kind: "bid", level: contract.level, denom: contract.denom }} />
       {contract.redoubled ? "redoubled" : contract.doubled ? "doubled" : null}
     </span>
@@ -101,6 +101,7 @@ export function Trick({
 }
 
 export function LastTrick({ trick }: { trick: PastTrick }) {
+  const labels = useSeatLabels();
   return (
     <div className={css.lastTrick}>
       {SEAT_ORDER.map((seat) => {
@@ -114,9 +115,9 @@ export function LastTrick({ trick }: { trick: PastTrick }) {
         );
       })}
       <p className={css.lastTrickNote}>
-        {seatLabel(trick.winner)} won it
+        {labels.name(trick.winner)} won it
         {trick.leadSeat && trick.leadSeat !== trick.winner
-          ? `; ${trick.leadSeat === "S" || trick.leadSeat === "N" ? seatLabel(trick.leadSeat).toLowerCase() : seatLabel(trick.leadSeat)} led`
+          ? `; ${labels.inline(trick.leadSeat)} led`
           : ""}
         .
       </p>

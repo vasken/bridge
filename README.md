@@ -1,6 +1,8 @@
 # Bridge
 
-Contract bridge table built with Next.js. You play South with three computer players, who bid SAYC or 2/1 and play by simulating the hands they can't see. Everything runs in the browser, so there is no engine server to host.
+Contract bridge table built with Next.js. You play South with three computer players, who bid SAYC or 2/1 and play by simulating the hands they can't see. Solo games run entirely in the browser.
+
+**Play with friends** opens a shared table. Anyone with its link can take a seat, and computer players fill the empty ones. See `docs/shared-tables.md`.
 
 ## Run Locally
 
@@ -13,12 +15,22 @@ npm run dev
 
 Open `http://localhost:3000`.
 
+Shared tables need their own local server, in a second terminal:
+
+```bash
+npm run dev:tables
+```
+
+To be two players on one computer, use a private window for the second: windows that share storage share a seat.
+
 ## Checks
 
 ```bash
 npm run test
 npm run lint
 npm run build
+npm run check:worker    # types of the shared-table server
+npm run check:tables    # plays whole hands through `npm run dev:tables`
 ```
 
 See `docs/bridge-engines.md` for how the computer players work.

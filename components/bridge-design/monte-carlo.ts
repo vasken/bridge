@@ -1,9 +1,9 @@
 // Chooses a card the way NeuralPlay describes: deal the unseen cards many times,
 // solve every deal, and play the card with the best average result.
-import { scoreContract } from "@/lib/analysis/scoring";
 import type { DdsSolver } from "./dds-adapter";
-import { cardKey, type EngineVulnerability } from "./engine-serializers";
-import { sideOf, type DerivedContract } from "./game-engine";
+import { cardKey } from "./engine-serializers";
+import { sideOf } from "./game-engine";
+import { declarerScore } from "./game-state";
 import type { PlayerView } from "./player-view";
 import { sampleHands, type AuctionKnowledge } from "./sampler";
 import { RANK_VALUE, type CardModel, type Seat } from "./tokens";
@@ -23,20 +23,6 @@ const NEAR_TIE = 5;
 const LEAD_TOLERANCE = 20;
 
 const valueOf = (card: CardModel) => RANK_VALUE[card.rank];
-
-export function declarerScore(
-  contract: DerivedContract,
-  vuln: EngineVulnerability,
-  tricks: number,
-) {
-  return scoreContract(
-    contract.level,
-    contract.denom === "N" ? "NT" : contract.denom,
-    contract.redoubled ? 2 : contract.doubled ? 1 : 0,
-    tricks,
-    vuln === "both" || vuln === sideOf(contract.declarer),
-  );
-}
 
 export function simulate(
   view: PlayerView,

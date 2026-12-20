@@ -1,0 +1,234 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import * as React from "react";
+import { Users } from "lucide-react";
+import { createTable } from "@/lib/table/create";
+import { AuctionResult, BridgeTable, SystemSwitch, TableAlert } from "./BridgeTable";
+import { engines, resetBridgeEngines } from "./engines";
+import { dealRandomHands, deriveContract, isAuctionComplete, sideOf } from "./game-engine";
+import {
+  auctionContext,
+  initGame,
+  reducer,
+  trickIsFull,
+  viewGame,
+  type Action,
+} from "./game-state";
+import { buildPlayerView } from "./player-view";
+import type { BridgeSystem } from "./rbb-core";
+import { load, save } from "./storage";
+import type { Seat } from "./tokens";
+import { useHandReview } from "./use-hand-review";
+import css from "./Table.module.css";
+
+const SYSTEM_KEY = "bridge.system";
+const AUTO_BID_KEY = "bridge.autoBid";
+
+const storedSystem = (): BridgeSystem => (load(SYSTEM_KEY) === "2/1" ? "2/1" : "SAYC");
+
+// How long a bot's move takes at least, so it can be followed.
+const BOT_PAUSE_MS = 600;
+const AUTO_BID_PAUSE_MS = 250;
+
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+const isYou = (seat: Seat) => seat === "S";
+
+/** One person and three bots, all in this browser. Browser only: see app/page.tsx. */
+export function SoloGame() {
+  const [state, dispatch] = React.useReducer(reducer, null, () =>
+    initGame({ hands: dealRandomHands(), system: storedSystem() }),
+  );
+  const [system, setSystem] = React.useState(state.system);
+  const [review, retryReview] = useHandReview(state.phase === "complete" ? state : null);
+
+  const chooseSystem = (next: BridgeSystem) => {
+    setSystem(next);
+    save(SYSTEM_KEY, next);
+  };
+  const [autoBid, setAutoBid] = React.useState(() => load(AUTO_BID_KEY) === "on");
+  const chooseAutoBid = (on: boolean) => {
+    setAutoBid(on);
+    save(AUTO_BID_KEY, on ? "on" : "off");
+  };
+  const newDeal = () =>
+    dispatch({ type: "NEW_HAND", deal: { hands: dealRandomHands(), system } });
+
+  const seen = viewGame(state, "S", isYou);
+  const game = autoBid && state.phase === "bidding" ? { ...seen, controls: [] } : seen;
+
+  // Bots act when it is their turn, and auto-bid makes the player's calls too.
+  // `attempt` re-runs a turn that failed.
+  const [botFailed, setBotFailed] = React.useState(false);
+  const [attempt, setAttempt] = React.useState(0);
+  const yourTurn = state.turnSeat !== null && game.controls.includes(state.turnSeat);
+  const botSeat = yourTurn ? null : state.turnSeat;
+  const botPause = autoBid && state.phase === "bidding" ? AUTO_BID_PAUSE_MS : BOT_PAUSE_MS;
+  React.useEffect(() => {
+    if (!botSeat) return;
+    let cancelled = false;
+    const choose = async (): Promise<Action> => {
+      const context = auctionContext(state);
+      if (state.phase === "bidding") {
+        const bid = await engines.bid({ context, hand: state.hands[botSeat] });
+        return { type: "SUBMIT_CALL", seat: botSeat, bid };
+      }
+      const view = buildPlayerView(state, botSeat);
+      if (!view) throw new Error("No card to play");
+      return { type: "PLAY_CARD", seat: botSeat, card: await engines.playCard({ context, view }) };
+    };
+    Promise.all([choose(), pause(botPause)]).then(
+      ([action]) => {
+        if (!cancelled) dispatch(action);
+      },
+      (error) => {
+        console.error(error);
+        if (!cancelled) setBotFailed(true);
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [state, botSeat, botPause, attempt]);
+  const retryBot = () => {
+    resetBridgeEngines();
+    setBotFailed(false);
+    setAttempt((n) => n + 1);
+  };
+
+  // Load the card-play engine while the player looks at the final contract.
+  React.useEffect(() => {
+    if (state.phase === "bidding" && state.turnSeat === null)
+      engines.prepare(auctionContext(state));
+  }, [state]);
+
+  // Settle trick when 4 cards are down
+  React.useEffect(() => {
+    if (state.phase !== "play" || !trickIsFull(state.trick)) return;
+    const id = window.setTimeout(() => dispatch({ type: "SETTLE_TRICK" }), 1100);
+    return () => window.clearTimeout(id);
+  }, [state.phase, state.trick]);
+
+  const auctionPanel = () => {
+    if (state.phase === "bidding" && isAuctionComplete(state.auction)) {
+      const contract = deriveContract(state.auction);
+      const start = () => dispatch({ type: "BEGIN_PLAY" });
+      if (contract)
+        return (
+          <AuctionResult
+            contract={contract}
+            bothHands={sideOf(contract.declarer) === "NS"}
+            onStart={start}
+          />
+        );
+      return (
+        <section className={css.auctionResult}>
+          <p className={css.resultLine}>Everyone passed, so there is no play.</p>
+          <div className={css.choices}>
+            <button type="button" className={css.primary} onClick={newDeal}>
+              New deal
+            </button>
+            <button type="button" className={css.quiet} onClick={start}>
+              Show all hands
+            </button>
+          </div>
+        </section>
+      );
+    }
+    if (!autoBid) return null;
+    return (
+      <section className={css.auctionResult}>
+        <p className={css.resultLine}>Bidding your hand for you</p>
+        <button type="button" className={css.quiet} onClick={() => chooseAutoBid(false)}>
+          Bid it myself
+        </button>
+      </section>
+    );
+  };
+
+  return (
+    <BridgeTable
+      game={game}
+      controls={
+        <>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={autoBid}
+            className={css.switch}
+            onClick={() => chooseAutoBid(!autoBid)}
+          >
+            Auto-bid
+            <span className={css.switchTrack} />
+          </button>
+          <SystemSwitch value={system} current={state.system} onChange={chooseSystem} />
+          <PlayWithFriends />
+          {state.phase !== "complete" && (
+            <button type="button" className={css.quiet} onClick={newDeal}>
+              New deal
+            </button>
+          )}
+        </>
+      }
+      menu={
+        <button type="button" className={css.quiet} onClick={newDeal}>
+          New deal
+        </button>
+      }
+      auctionPanel={auctionPanel()}
+      alert={
+        botFailed ? (
+          <TableAlert action="Try again" onAction={retryBot}>
+            The other players stopped responding.
+          </TableAlert>
+        ) : null
+      }
+      review={{
+        state: review,
+        onRetry: retryReview,
+        actions: (
+          <button type="button" className={css.primary} onClick={newDeal}>
+            New deal
+          </button>
+        ),
+      }}
+      onCall={(bid) => dispatch({ type: "SUBMIT_CALL", seat: "S", bid })}
+      onPlay={(seat, card) => dispatch({ type: "PLAY_CARD", seat, card })}
+    />
+  );
+}
+
+/** Opens a new shared table. */
+function PlayWithFriends() {
+  const router = useRouter();
+  const [status, setStatus] = React.useState<"idle" | "busy" | "failed">("idle");
+  const open = async () => {
+    setStatus("busy");
+    try {
+      router.push(`/t/${await createTable()}`);
+    } catch (error) {
+      console.error(error);
+      setStatus("failed");
+    }
+  };
+  return (
+    <div className={css.system}>
+      <button
+        type="button"
+        className={`${css.quiet} ${css.friends}`}
+        aria-label="Play with friends"
+        title="Play with friends"
+        disabled={status === "busy"}
+        onClick={open}
+      >
+        <Users size={18} aria-hidden />
+        <span>Play with friends</span>
+      </button>
+      {status === "failed" && (
+        <span role="alert" className={css.headerNote}>
+          Couldn’t open a table. Try again.
+        </span>
+      )}
+    </div>
+  );
+}

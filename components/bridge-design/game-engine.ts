@@ -108,16 +108,6 @@ export function deriveContract(
   };
 }
 
-export function humanControlsSeat(
-  seat: Seat | null,
-  contract: DerivedContract | null,
-) {
-  if (!seat) return false;
-  if (!contract) return seat === "S";
-  if (sideOf(contract.declarer) === "NS") return sideOf(seat) === "NS";
-  return seat === "S";
-}
-
 export function primaryHumanSeat(contract: DerivedContract | null): Seat {
   return contract?.declarer === "N" ? "N" : "S";
 }
