@@ -1,0 +1,19 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "main": ".open-next/worker.js",
+  "name": "play",
+  "compatibility_date": "2025-03-25",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS"
+  },
+  // Backs the /s/<id> short links: stores the compressed session blob keyed by
+  // a random id, with a TTL set when each link is created.
+  "kv_namespaces": [
+    {
+      "binding": "SHARE_LINKS",
+      "id": "775fcd276c1f4fbdb41d88a77dc51f88"
+    }
+  ]
+}

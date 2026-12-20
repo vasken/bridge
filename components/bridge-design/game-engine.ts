@@ -1,6 +1,5 @@
 import {
   AuctionEntry,
-  Bid,
   CardModel,
   RANK_VALUE,
   RANKS,
@@ -8,6 +7,7 @@ import {
   SUIT_BY_ID,
   SuitId,
   type Rank,
+  type Vuln,
 } from "./tokens";
 
 export type Side = "NS" | "EW";
@@ -177,31 +177,6 @@ export function determineTrickWinner(
   return winner;
 }
 
-export function chooseAutoBid(
-  history: AuctionEntry[],
-  seat: Seat,
-  hand: CardModel[],
-): Bid {
-  // Simple bot: bid 1 of longest suit at HCP >= 13 with no current contract;
-  // otherwise pass.
-  const last = lastContractBid(history);
-  const hcp = hand.reduce((s, c) => {
-    const v: Record<string, number> = { A: 4, K: 3, Q: 2, J: 1 };
-    return s + (v[c.rank] || 0);
-  }, 0);
-  if (last) return { kind: "pass" };
-  if (hcp < 13) return { kind: "pass" };
-  const counts = (["S", "H", "D", "C"] as const).map((suit) => ({
-    suit,
-    count: hand.filter((c) => c.suit === suit).length,
-  }));
-  counts.sort((a, b) => b.count - a.count);
-  const top = counts[0];
-  if (top.count < 5 && (top.suit === "H" || top.suit === "S"))
-    return { kind: "pass" };
-  return { kind: "bid", level: 1, denom: top.suit };
-}
-
 export function dealRandomHands(
   rng: () => number = Math.random,
 ): Record<Seat, CardModel[]> {
@@ -221,4 +196,24 @@ export function dealRandomHands(
     S: deck.slice(26, 39),
     W: deck.slice(39, 52),
   };
+}
+
+const HIGH_CARD_POINTS: Partial<Record<Rank, number>> = { A: 4, K: 3, Q: 2, J: 1 };
+
+export function countHCP(hand: CardModel[]) {
+  return hand.reduce((sum, card) => sum + (HIGH_CARD_POINTS[card.rank] ?? 0), 0);
+}
+
+export function isVulnerable(seat: Seat, vuln: Vuln) {
+  return vuln === "both" || vuln === sideOf(seat);
+}
+
+/** What the player at South calls each seat. */
+export function seatLabel(seat: Seat) {
+  return { N: "Partner", E: "East", S: "You", W: "West" }[seat];
+}
+
+/** Tricks the player's side needs: to make the contract, or to beat it. */
+export function tricksNeeded(contract: DerivedContract) {
+  return sideOf(contract.declarer) === "NS" ? contract.level + 6 : 8 - contract.level;
 }

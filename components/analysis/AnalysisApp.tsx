@@ -4,11 +4,15 @@ import * as React from "react";
 import {
   ArrowLeft,
   Check,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   Club,
   Diamond,
   FileUp,
   Heart,
   Info,
+  Link2,
   Printer,
   Search,
   Spade,
@@ -17,6 +21,12 @@ import {
 import { cn } from "@/lib/utils";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import {
+  Drawer,
+  DrawerClose,
+  DrawerContent,
+  DrawerTitle,
+} from "@/components/ui/drawer";
+import {
   Tooltip,
   TooltipContent,
   TooltipProvider,
@@ -24,12 +34,13 @@ import {
 } from "@/components/ui/tooltip";
 import { parseDeal, parsePbn } from "@/lib/analysis/pbn";
 import { isVulnerable } from "@/lib/analysis/scoring";
-import { readBws } from "@/lib/analysis/bws";
+import { distinctPairs, readBws } from "@/lib/analysis/bws";
 import {
   analyzePair,
   buildLeaderboard,
   scoreResults,
 } from "@/lib/analysis/analyze";
+import { decodeSession, encodeSession } from "@/lib/analysis/share";
 import type {
   Board,
   BoardOutcome,
@@ -37,6 +48,7 @@ import type {
   LeaderboardRow,
   PairId,
   PairReport,
+  RawResult,
   Recommendation,
   ScoredResult,
   Seat,
@@ -51,6 +63,27 @@ interface Analysis {
   directory: PairDirectory;
   pairs: PairId[];
   leaderboard: LeaderboardRow[];
+}
+
+/** Score + matchpoint a session and build everything the UI reads. */
+function buildAnalysis(
+  boards: Map<number, Board>,
+  results: RawResult[],
+  directory: PairDirectory,
+): Analysis {
+  const scored = scoreResults(boards, results);
+  const pairs = distinctPairs(results);
+  const leaderboard = buildLeaderboard(boards, scored, directory, pairs);
+  return { boards, scored, directory, pairs, leaderboard };
+}
+
+function pairParam(pair: PairId | null): string {
+  return pair ? `${pair.side}${pair.number}` : "";
+}
+
+function parsePairParam(value: string | null): PairId | null {
+  const m = (value ?? "").match(/^(NS|EW)(\d+)$/);
+  return m ? { side: m[1] as Side, number: Number(m[2]) } : null;
 }
 
 const FELT = "#0f4b38";
@@ -89,6 +122,11 @@ export function AnalysisApp() {
   const [analysis, setAnalysis] = React.useState<Analysis | null>(null);
   const [selected, setSelected] = React.useState<PairId | null>(null);
   const [error, setError] = React.useState<string | null>(null);
+  // True while we hydrate a shared session from the URL hash, so the upload
+  // panel doesn't flash before the analysis renders.
+  const [importing, setImporting] = React.useState(false);
+  // Mobile: the roster lives in a bottom sheet instead of always-on sidebar.
+  const [rosterOpen, setRosterOpen] = React.useState(false);
 
   React.useEffect(() => {
     if (pbnText === null || bwsBytes === null) return;
@@ -98,35 +136,131 @@ export function AnalysisApp() {
       const bws = readBws(bwsBytes);
       if (bws.results.length === 0)
         throw new Error("No results found in the BWS file.");
-      const scored = scoreResults(boards, bws.results);
-      const leaderboard = buildLeaderboard(boards, scored, bws.directory, bws.pairs);
-      setAnalysis({
-        boards,
-        scored,
-        directory: bws.directory,
-        pairs: bws.pairs,
-        leaderboard,
-      });
-      setSelected(leaderboard[0]?.pair ?? null);
+      const built = buildAnalysis(boards, bws.results, bws.directory);
+      setAnalysis(built);
+      setSelected(built.leaderboard[0]?.pair ?? null);
       setError(null);
+      // Drop any stale shared-session hash from a previously opened link.
+      if (window.location.hash) {
+        window.history.replaceState(null, "", window.location.pathname);
+      }
     } catch (err) {
       setAnalysis(null);
       setError(err instanceof Error ? err.message : "Failed to analyze files.");
     }
   }, [pbnText, bwsBytes]);
 
+  // Hydrate from a shared link on first load — either a full self-contained
+  // link (`#d=…&p=NS3`) or a short link (`?s=<id>`, fetched from KV).
+  React.useEffect(() => {
+    const shortId = new URLSearchParams(window.location.search).get("s");
+    const hashFragment = window.location.hash.slice(1);
+    const hasHashData = new URLSearchParams(hashFragment).has("d");
+    if (!shortId && !hasHashData) return;
+
+    setImporting(true);
+    const fetchFragment = async (): Promise<string> => {
+      if (hasHashData) return hashFragment; // "d=…&p=NS3" lives in the URL
+      const res = await fetch(`/api/share?id=${encodeURIComponent(shortId!)}`);
+      if (res.status === 404) throw new Error("missing");
+      if (!res.ok) throw new Error("invalid");
+      return (await res.json()).fragment as string;
+    };
+
+    fetchFragment()
+      .then(async (fragment) => {
+        const params = new URLSearchParams(fragment);
+        const data = params.get("d");
+        if (!data) throw new Error("invalid");
+        const session = await decodeSession(data);
+        const built = buildAnalysis(session.boards, session.results, session.directory);
+        setAnalysis(built);
+        setSelected(
+          parsePairParam(params.get("p")) ?? built.leaderboard[0]?.pair ?? null,
+        );
+        setError(null);
+      })
+      .catch((err) =>
+        setError(
+          err instanceof Error && err.message === "missing"
+            ? "That short link has expired or doesn’t exist."
+            : "This share link is invalid or corrupted.",
+        ),
+      )
+      .finally(() => setImporting(false));
+  }, []);
+
+  // Keep the hash's pair param in sync while viewing a shared session, so the
+  // recipient can copy a link to whichever pair they're looking at.
+  React.useEffect(() => {
+    if (!analysis || !selected) return;
+    const params = new URLSearchParams(window.location.hash.slice(1));
+    if (!params.has("d")) return;
+    params.set("p", pairParam(selected));
+    window.history.replaceState(null, "", `${window.location.pathname}#${params}`);
+  }, [analysis, selected]);
+
+  // Encode-once cache so copying / changing pairs doesn't re-gzip the session.
+  const shareCache = React.useRef<{ analysis: Analysis; blob: string } | null>(null);
+  // The bit that goes after the `#`, e.g. `d=<blob>&p=NS3`.
+  const getFragment = React.useCallback(async (): Promise<string | null> => {
+    if (!analysis) return null;
+    let blob = shareCache.current?.analysis === analysis ? shareCache.current.blob : null;
+    if (!blob) {
+      blob = await encodeSession({
+        boards: analysis.boards,
+        results: analysis.scored,
+        directory: analysis.directory,
+      });
+      shareCache.current = { analysis, blob };
+    }
+    return `d=${blob}${selected ? `&p=${pairParam(selected)}` : ""}`;
+  }, [analysis, selected]);
+
+  // Long, self-contained link — the whole session lives in the URL; no storage.
+  const getLongUrl = React.useCallback(async (): Promise<string | null> => {
+    const fragment = await getFragment();
+    if (!fragment) return null;
+    return `${window.location.origin}${window.location.pathname}#${fragment}`;
+  }, [getFragment]);
+
+  // Short link — stores the session in KV and returns play…/s/<id>.
+  const getShortUrl = React.useCallback(async (): Promise<string | null> => {
+    const fragment = await getFragment();
+    if (!fragment) return null;
+    const res = await fetch("/api/share", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ fragment }),
+    });
+    if (!res.ok) throw new Error("Short link service unavailable.");
+    const { id } = (await res.json()) as { id: string };
+    return `${window.location.origin}/s/${id}`;
+  }, [getFragment]);
+
   const report: PairReport | null = React.useMemo(() => {
     if (!analysis || !selected) return null;
     return analyzePair(analysis.boards, analysis.scored, analysis.directory, selected);
   }, [analysis, selected]);
 
-  const rank = React.useMemo(() => {
-    if (!analysis || !selected) return null;
-    const i = analysis.leaderboard.findIndex(
-      (r) => r.pair.side === selected.side && r.pair.number === selected.number,
-    );
-    return i < 0 ? null : i + 1;
-  }, [analysis, selected]);
+  // Index of the selected pair in leaderboard order (-1 if none).
+  const order = React.useMemo(() => analysis?.leaderboard ?? [], [analysis]);
+  const selectedIndex = selected
+    ? order.findIndex(
+        (r) => r.pair.side === selected.side && r.pair.number === selected.number,
+      )
+    : -1;
+  const rank = selectedIndex < 0 ? null : selectedIndex + 1;
+
+  const stepPair = React.useCallback(
+    (dir: -1 | 1) => {
+      const next = selectedIndex + dir;
+      if (selectedIndex >= 0 && next >= 0 && next < order.length) {
+        setSelected(order[next].pair);
+      }
+    },
+    [order, selectedIndex],
+  );
 
   // Keyboard navigation between pairs (←/→), ignoring text fields.
   React.useEffect(() => {
@@ -135,20 +269,12 @@ export function AnalysisApp() {
       if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
       const tag = (document.activeElement?.tagName ?? "").toLowerCase();
       if (tag === "input" || tag === "textarea") return;
-      const order = analysis.leaderboard;
-      const i = order.findIndex(
-        (r) => r.pair.side === selected?.side && r.pair.number === selected?.number,
-      );
-      if (i < 0) return;
-      const next = e.key === "ArrowLeft" ? i - 1 : i + 1;
-      if (next >= 0 && next < order.length) {
-        e.preventDefault();
-        setSelected(order[next].pair);
-      }
+      e.preventDefault();
+      stepPair(e.key === "ArrowLeft" ? -1 : 1);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [analysis, selected]);
+  }, [analysis, stepPair]);
 
   const reset = () => {
     setPbnText(null);
@@ -172,7 +298,19 @@ export function AnalysisApp() {
             }
             actions={
               analysis && (
-                <div className="cr-no-print flex items-center gap-2">
+                <div className="cr-no-print flex flex-wrap items-center justify-end gap-2">
+                  <CopyLinkButton
+                    resolve={getShortUrl}
+                    fallback={getLongUrl}
+                    label="Copy link"
+                    fallbackLabel="Copied full link"
+                    tooltip="Creates a short link (play…/s/abc) that opens this pair. The session is stored on this site for 90 days, then expires."
+                  />
+                  <CopyLinkButton
+                    resolve={getLongUrl}
+                    label="Full link"
+                    tooltip="Copies one long link with the whole session embedded in it. Nothing is stored on any server."
+                  />
                   <GhostButton onClick={() => window.print()}>
                     <Printer className="size-3.5" /> Print
                   </GhostButton>
@@ -185,41 +323,74 @@ export function AnalysisApp() {
           />
 
           {!analysis ? (
-            <UploadPanel
-              pbnName={pbnName}
-              bwsName={bwsName}
-              error={error}
-              onPbn={async (file) => {
-                setError(null);
-                setPbnName(file.name);
-                setPbnText(await file.text());
-              }}
-              onBws={async (file) => {
-                setError(null);
-                setBwsName(file.name);
-                setBwsBytes(await file.arrayBuffer());
-              }}
-            />
+            importing ? (
+              <ImportingPanel />
+            ) : (
+              <UploadPanel
+                pbnName={pbnName}
+                bwsName={bwsName}
+                error={error}
+                onPbn={async (file) => {
+                  setError(null);
+                  setPbnName(file.name);
+                  setPbnText(await file.text());
+                }}
+                onBws={async (file) => {
+                  setError(null);
+                  setBwsName(file.name);
+                  setBwsBytes(await file.arrayBuffer());
+                }}
+              />
+            )
           ) : (
-            <div className="mt-8 grid gap-8 lg:grid-cols-[19rem_1fr]">
+            <div className="mt-8 lg:grid lg:gap-8 lg:grid-cols-[19rem_1fr]">
+              {/* Desktop: always-on sidebar */}
               <Roster
+                className="hidden lg:block"
                 rows={analysis.leaderboard}
                 selected={selected}
                 onSelect={setSelected}
               />
-              {report ? (
-                <ReportView
-                  report={report}
-                  rank={rank}
-                  total={analysis.leaderboard.length}
-                  boards={analysis.boards}
-                  scored={analysis.scored}
-                />
-              ) : (
-                <p className="text-sm text-muted-foreground">Select a pair.</p>
-              )}
+              <div className="min-w-0">
+                {/* Mobile: sticky pair bar + bottom-sheet roster */}
+                {report && (
+                  <MobilePairBar
+                    pair={report.pair}
+                    names={report.names}
+                    avgPct={report.avgPct}
+                    rank={rank}
+                    total={analysis.leaderboard.length}
+                    canPrev={selectedIndex > 0}
+                    canNext={selectedIndex >= 0 && selectedIndex < order.length - 1}
+                    onStep={stepPair}
+                    onOpenRoster={() => setRosterOpen(true)}
+                  />
+                )}
+                {report ? (
+                  <ReportView
+                    report={report}
+                    rank={rank}
+                    total={analysis.leaderboard.length}
+                    boards={analysis.boards}
+                    scored={analysis.scored}
+                  />
+                ) : (
+                  <p className="text-sm text-muted-foreground">Select a pair.</p>
+                )}
+              </div>
             </div>
           )}
+
+          <RosterSheet
+            open={rosterOpen}
+            onOpenChange={setRosterOpen}
+            rows={analysis?.leaderboard ?? []}
+            selected={selected}
+            onSelect={(pair) => {
+              setSelected(pair);
+              setRosterOpen(false);
+            }}
+          />
         </div>
       </TooltipProvider>
     </main>
@@ -279,6 +450,102 @@ function GhostButton({
     >
       {children}
     </button>
+  );
+}
+
+function CopyLinkButton({
+  resolve,
+  fallback,
+  label,
+  fallbackLabel,
+  tooltip,
+}: {
+  /** Produces the URL to copy. May throw to trigger the fallback. */
+  resolve: () => Promise<string | null>;
+  /** Used if `resolve` throws (e.g. the short-link service is unreachable). */
+  fallback?: () => Promise<string | null>;
+  label: string;
+  /** Done label shown when the fallback produced the link instead. */
+  fallbackLabel?: string;
+  tooltip: string;
+}) {
+  const [state, setState] = React.useState<"idle" | "busy" | "done" | "fell-back" | "error">("idle");
+  const timer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  React.useEffect(() => () => {
+    if (timer.current) clearTimeout(timer.current);
+  }, []);
+
+  const onClick = async () => {
+    if (state === "busy") return;
+    setState("busy");
+    let outcome: "done" | "fell-back" | "error" = "error";
+    try {
+      let url: string | null = null;
+      try {
+        url = await resolve();
+        outcome = "done";
+      } catch (err) {
+        if (!fallback) throw err;
+        url = await fallback();
+        outcome = "fell-back";
+      }
+      if (!url) throw new Error("no url");
+      await navigator.clipboard.writeText(url);
+    } catch {
+      outcome = "error";
+    }
+    setState(outcome);
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => setState("idle"), 2600);
+  };
+
+  const text =
+    state === "done"
+      ? "Link copied"
+      : state === "fell-back"
+        ? fallbackLabel ?? "Link copied"
+        : state === "error"
+          ? "Copy failed"
+          : state === "busy"
+            ? "Copying…"
+            : label;
+  const copied = state === "done" || state === "fell-back";
+
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <button
+          type="button"
+          onClick={onClick}
+          disabled={state === "busy"}
+          className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 font-mono text-xs uppercase tracking-wider transition-colors hover:bg-[#0f4b38] hover:text-[#fff8e7] disabled:opacity-60"
+          style={{ borderColor: "rgba(15,75,56,0.35)", color: FELT }}
+        >
+          {copied ? <Check className="size-3.5" /> : <Link2 className="size-3.5" />}
+          {text}
+        </button>
+      </TooltipTrigger>
+      <TooltipContent className="max-w-64 border-[rgba(15,75,56,0.25)] bg-[#fff8e7] font-sans text-[11px] leading-relaxed text-[#2a251f]">
+        {tooltip}
+      </TooltipContent>
+    </Tooltip>
+  );
+}
+
+function ImportingPanel() {
+  return (
+    <section className="cr-rise mx-auto mt-12 max-w-2xl rounded-2xl border p-12 text-center" style={{ borderColor: "rgba(15,75,56,0.25)", background: "rgba(255,255,255,0.5)" }}>
+      <p className="font-mono text-[11px] uppercase tracking-[0.3em]" style={{ color: GOLD }}>
+        Opening shared session
+      </p>
+      <h2 className="mt-3 font-display text-3xl font-medium" style={{ color: INK }}>
+        Loading the analysis…
+      </h2>
+      <p className="mx-auto mt-3 max-w-md text-sm leading-relaxed text-muted-foreground">
+        Unpacking the session from the link. Everything stays in your browser.
+      </p>
+    </section>
   );
 }
 
@@ -469,10 +736,16 @@ function Roster({
   rows,
   selected,
   onSelect,
+  className,
+  hideTitle = false,
+  listMax = "max-h-[64vh]",
 }: {
   rows: LeaderboardRow[];
   selected: PairId | null;
   onSelect: (pair: PairId) => void;
+  className?: string;
+  hideTitle?: boolean;
+  listMax?: string;
 }) {
   const [query, setQuery] = React.useState("");
   const [side, setSide] = React.useState<"ALL" | Side>("ALL");
@@ -490,15 +763,20 @@ function Roster({
     });
 
   return (
-    <aside className="cr-rise lg:sticky lg:top-6 lg:self-start" style={{ animationDelay: "60ms" }}>
-      <div className="mb-3 flex items-baseline justify-between">
-        <h2 className="font-display text-xl font-medium" style={{ color: INK }}>
-          All Pairs
-        </h2>
-        <span className="font-mono text-xs text-muted-foreground">
-          {rows.length} pairs
-        </span>
-      </div>
+    <aside
+      className={cn("cr-rise lg:sticky lg:top-6 lg:self-start", className)}
+      style={{ animationDelay: "60ms" }}
+    >
+      {!hideTitle && (
+        <div className="mb-3 flex items-baseline justify-between">
+          <h2 className="font-display text-xl font-medium" style={{ color: INK }}>
+            All Pairs
+          </h2>
+          <span className="font-mono text-xs text-muted-foreground">
+            {rows.length} pairs
+          </span>
+        </div>
+      )}
 
       <div className="cr-no-print mb-3 space-y-2">
         <div className="relative">
@@ -530,7 +808,7 @@ function Roster({
         </div>
       </div>
 
-      <ul className="max-h-[64vh] space-y-px overflow-y-auto pr-1">
+      <ul className={cn("space-y-px overflow-y-auto pr-1", listMax)}>
         {filtered.map(({ row, rank }) => {
           const isSel =
             selected?.side === row.pair.side && selected?.number === row.pair.number;
@@ -595,10 +873,154 @@ function Roster({
           </li>
         )}
       </ul>
-      <p className="cr-no-print mt-3 text-center font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+      <p className="cr-no-print mt-3 hidden text-center font-mono text-[10px] uppercase tracking-wider text-muted-foreground lg:block">
         ← / → to step through pairs
       </p>
     </aside>
+  );
+}
+
+/* ── Mobile: sticky pair bar + bottom-sheet roster ───────────────────── */
+
+function MobilePairBar({
+  pair,
+  names,
+  avgPct,
+  rank,
+  total,
+  canPrev,
+  canNext,
+  onStep,
+  onOpenRoster,
+}: {
+  pair: PairId;
+  names: string;
+  avgPct: number;
+  rank: number | null;
+  total: number;
+  canPrev: boolean;
+  canNext: boolean;
+  onStep: (dir: -1 | 1) => void;
+  onOpenRoster: () => void;
+}) {
+  return (
+    <div
+      className="cr-no-print sticky top-0 z-30 -mx-4 mb-6 flex items-center gap-2 border-b px-4 py-2.5 sm:-mx-8 sm:px-8 lg:hidden"
+      style={{
+        background: "rgba(243,241,234,0.92)",
+        backdropFilter: "blur(10px)",
+        WebkitBackdropFilter: "blur(10px)",
+        borderColor: "rgba(15,75,56,0.16)",
+      }}
+    >
+      <button
+        type="button"
+        onClick={onOpenRoster}
+        aria-label="Choose a different pair"
+        className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg py-1 pr-1 text-left transition-colors active:bg-[#0f4b38]/[0.06]"
+      >
+        <span
+          className="grid size-8 shrink-0 place-items-center rounded-full font-mono text-xs font-semibold tabular-nums"
+          style={{ background: FELT, color: GOLD }}
+        >
+          {rank ?? "–"}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+            <span style={{ color: FELT }}>
+              {pair.side}
+              {pair.number}
+            </span>
+            {rank && <span>· {ordinal(rank)} of {total}</span>}
+            <ChevronDown className="size-3 opacity-60" />
+          </span>
+          <span className="block truncate font-display text-base leading-tight" style={{ color: INK }}>
+            {names}
+          </span>
+        </span>
+        <span
+          className="shrink-0 rounded px-1.5 py-0.5 font-mono text-sm font-semibold tabular-nums"
+          style={{ background: heat(avgPct), color: heatText(avgPct) }}
+        >
+          {avgPct.toFixed(1)}%
+        </span>
+      </button>
+      <div className="flex shrink-0 items-center overflow-hidden rounded-full border" style={{ borderColor: "rgba(15,75,56,0.25)" }}>
+        <Stepper label="Higher-ranked pair" disabled={!canPrev} onClick={() => onStep(-1)}>
+          <ChevronLeft className="size-4" />
+        </Stepper>
+        <span className="h-5 w-px" style={{ background: "rgba(15,75,56,0.2)" }} />
+        <Stepper label="Lower-ranked pair" disabled={!canNext} onClick={() => onStep(1)}>
+          <ChevronRight className="size-4" />
+        </Stepper>
+      </div>
+    </div>
+  );
+}
+
+function Stepper({
+  children,
+  label,
+  disabled,
+  onClick,
+}: {
+  children: React.ReactNode;
+  label: string;
+  disabled: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      disabled={disabled}
+      onClick={onClick}
+      className="grid size-9 place-items-center transition-colors active:bg-[#0f4b38]/10 disabled:opacity-30"
+      style={{ color: FELT }}
+    >
+      {children}
+    </button>
+  );
+}
+
+function RosterSheet({
+  open,
+  onOpenChange,
+  rows,
+  selected,
+  onSelect,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  rows: LeaderboardRow[];
+  selected: PairId | null;
+  onSelect: (pair: PairId) => void;
+}) {
+  return (
+    <Drawer open={open} onOpenChange={onOpenChange} shouldScaleBackground={false}>
+      <DrawerContent className="border-[rgba(15,75,56,0.25)] bg-[#f3f1ea] lg:hidden" style={{ color: INK }}>
+        <div className="flex items-baseline justify-between px-4 pb-1 pt-3">
+          <DrawerTitle className="font-display text-2xl font-medium" style={{ color: INK }}>
+            All Pairs
+          </DrawerTitle>
+          <DrawerClose
+            className="font-mono text-[11px] uppercase tracking-wider"
+            style={{ color: FELT }}
+          >
+            {rows.length} pairs · Close
+          </DrawerClose>
+        </div>
+        <div className="overflow-hidden px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
+          <Roster
+            rows={rows}
+            selected={selected}
+            onSelect={onSelect}
+            hideTitle
+            listMax="max-h-[62vh]"
+          />
+        </div>
+      </DrawerContent>
+    </Drawer>
   );
 }
 

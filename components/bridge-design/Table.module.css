@@ -1,0 +1,1373 @@
+/* The card table. Amber always means "your move"; red on a seat means vulnerable. */
+
+.app {
+  --cloth: #17505a;
+  --tray: #0f3a43;
+  --on-cloth: #bfd6d8;
+  --stock: #ffffff;
+  --ink: #17191f;
+  --ink-soft: #565c66;
+  --pip-red: #c4202e;
+  --amber: #f4b740;
+  --pass: #1c7c45;
+  --redouble: #2c5fb8;
+  --back: #8b2231;
+
+  --card-w: clamp(60px, min(10vw, 17.5dvh), 176px);
+  --partner-w: clamp(50px, min(9vw, 15dvh), 150px);
+  --trick-w: clamp(54px, min(11.5vw, 21.5dvh - 32px), 190px);
+  /* How far the hands at the sides reach in from the edge of the screen. */
+  --side-in: calc(var(--partner-w) * 0.7);
+  --avail: min(100vw - 2 * var(--side-in) - 28px, 1500px);
+
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--cloth);
+  color: #fff;
+  font-size: 15px;
+  line-height: 1.4;
+}
+
+.app button {
+  cursor: pointer;
+  border: 0;
+  color: inherit;
+}
+.app button:disabled {
+  cursor: default;
+}
+.app :focus-visible {
+  outline: 3px solid var(--amber);
+  outline-offset: 2px;
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+/* ── Top bar ─────────────────────────────────────────── */
+
+.topbar {
+  position: relative;
+  z-index: 2;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  height: 52px;
+  padding: 0 20px;
+  background: var(--tray);
+}
+.topbar h1 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+  font-stretch: 112%;
+}
+.boardName {
+  margin-right: auto;
+  color: var(--on-cloth);
+}
+
+.quiet {
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 6px;
+  background: rgb(255 255 255 / 0.12);
+  font-weight: 600;
+  font-size: 14px;
+  white-space: nowrap;
+}
+.quiet:hover:not(:disabled),
+.quiet[aria-expanded="true"] {
+  background: rgb(255 255 255 / 0.22);
+}
+.quiet:disabled {
+  opacity: 0.45;
+}
+
+.primary {
+  flex: none;
+  height: 46px;
+  padding: 0 24px;
+  border-radius: 8px;
+  background: var(--amber);
+  font-weight: 700;
+  font-size: 16px;
+}
+.app .primary {
+  color: var(--ink);
+}
+.primary:hover {
+  background: #ffcb62;
+}
+
+.switch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0;
+  background: none;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.switchTrack {
+  position: relative;
+  width: 36px;
+  height: 20px;
+  border-radius: 10px;
+  background: rgb(0 0 0 / 0.35);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.4);
+}
+.switchTrack::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 0.14s ease-out;
+}
+.switch[aria-checked="true"] .switchTrack {
+  background: #fff;
+}
+.switch[aria-checked="true"] .switchTrack::after {
+  background: var(--cloth);
+  transform: translateX(16px);
+}
+
+.choices {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.choices .quiet {
+  height: 46px;
+  border-radius: 8px;
+}
+
+.system {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.systemNote,
+.systemLabel {
+  color: var(--on-cloth);
+  font-size: 14px;
+}
+.segmented {
+  display: flex;
+  padding: 3px;
+  border-radius: 8px;
+  background: rgb(0 0 0 / 0.25);
+}
+.segmented button {
+  height: 28px;
+  padding: 0 11px;
+  border-radius: 5px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--on-cloth);
+}
+.segmented button[aria-pressed="true"] {
+  background: #fff;
+  color: var(--ink);
+}
+
+/* ── Cards ───────────────────────────────────────────── */
+
+.pip {
+  display: inline-block;
+  width: 0.86em;
+  height: 0.86em;
+  flex: none;
+}
+.redPip {
+  fill: var(--pip-red);
+}
+.blackPip {
+  fill: var(--ink);
+}
+.nt {
+  font-size: 0.8em;
+}
+
+.card {
+  position: relative;
+  flex: none;
+  display: block;
+  width: var(--card-w);
+  height: calc(var(--card-w) * 1.4);
+  padding: 0;
+  border-radius: calc(var(--card-w) * 0.08);
+  background: var(--stock);
+  box-shadow:
+    0 0 0 1px rgb(10 30 36 / 0.28),
+    0 2px 5px rgb(6 24 29 / 0.3);
+  color: var(--ink);
+  text-align: left;
+  user-select: none;
+  touch-action: manipulation;
+  transition: transform 0.14s ease-out;
+}
+.app .card {
+  color: var(--ink);
+}
+.card:has(.index .redPip) .index {
+  color: var(--pip-red);
+}
+.index {
+  position: absolute;
+  top: calc(var(--card-w) * 0.05);
+  left: min(var(--card-w) * 0.05, var(--strip, 100px) * 0.08);
+  width: calc(var(--index-size, var(--card-w) * 0.36) * 0.84);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  font-size: var(--index-size, calc(var(--card-w) * 0.36));
+  font-weight: 700;
+  font-stretch: 72%;
+  line-height: 0.95;
+  letter-spacing: -0.04em;
+}
+.index .pip {
+  width: 0.68em;
+  height: 0.68em;
+  margin-top: 0.08em;
+}
+.bigPip {
+  position: absolute;
+  right: calc(var(--card-w) * 0.06);
+  bottom: calc(var(--card-w) * 0.08);
+  font-size: calc(var(--card-w) * 0.42);
+  line-height: 0;
+}
+.unplayable::after,
+.beaten .card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: rgb(12 52 61 / 0.46);
+}
+/* Playable cards move towards the middle of the table. */
+.playable {
+  transform: translateY(calc(var(--card-w) * var(--in, -1) * 0.1));
+}
+.playable:hover,
+.playable:focus-visible {
+  transform: translateY(calc(var(--card-w) * var(--in, -1) * 0.22));
+}
+.card.lifted {
+  transform: translateY(calc(var(--card-w) * var(--in, -1) * 0.36));
+  box-shadow: 0 0 0 3px var(--amber);
+}
+
+/* The player's own hand runs off the bottom of the screen: only the top of a card
+   says anything, so the height saved goes into larger cards. */
+.hand {
+  --shown: 1.12;
+  --gap: 6px;
+  --strip: min(
+    var(--card-w) * 0.62,
+    (var(--avail) - var(--card-w) - 3 * var(--gap)) / var(--gaps)
+  );
+  /* When cards are packed tightly the corner index fills the strip that shows. */
+  --index-size: min(var(--card-w) * 0.36, var(--strip));
+  display: flex;
+  justify-content: center;
+  min-height: calc(var(--card-w) * 1.4);
+}
+.hand > .card {
+  margin-left: calc(var(--strip) - var(--card-w));
+}
+.hand > .newSuit {
+  margin-left: calc(var(--strip) - var(--card-w) + var(--gap));
+}
+.hand > .card:first-child {
+  margin-left: 0;
+}
+.hand > .card:not(:last-child) .bigPip {
+  display: none;
+}
+.hand .bigPip {
+  bottom: calc(var(--card-w) * 0.5);
+}
+.ownCards {
+  margin-bottom: calc(var(--card-w) * (var(--shown) - 1.4));
+}
+.smallCards {
+  --card-w: var(--partner-w);
+  --in: 1;
+}
+.smallCards > .card {
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+
+/* Down the side: cards run off the edge of the screen, so the rank sits on the
+   inner corner. The container is .side, whose height sets the spacing. */
+.sideCards {
+  --card-w: var(--partner-w);
+  --strip: min(
+    var(--card-w) * 0.5,
+    (100cqh - var(--label, 0px) - var(--card-w) * 1.4 - 3 * var(--gap)) / var(--gaps)
+  );
+  --index-size: min(var(--card-w) * 0.34, var(--strip) * 0.82);
+  flex-direction: column;
+  min-height: 0;
+}
+.sideCards > .card {
+  margin: calc(var(--strip) - var(--card-w) * 1.4) 0 0;
+}
+.sideCards > .newSuit {
+  margin: calc(var(--strip) - var(--card-w) * 1.4 + var(--gap)) 0 0;
+}
+.sideCards > .card:first-child {
+  margin: 0;
+}
+.sideCards .index {
+  flex-direction: row;
+  gap: 0.1em;
+  top: calc(var(--strip) * 0.1);
+  left: calc(var(--card-w) * 0.07);
+  width: auto;
+}
+.west .sideCards .index {
+  left: auto;
+  right: calc(var(--card-w) * 0.07);
+}
+.sideCards .index .pip {
+  margin-top: 0;
+}
+.sideCards .bigPip {
+  right: auto;
+  left: calc(var(--card-w) * 0.1);
+  bottom: calc(var(--card-w) * 0.1);
+}
+.west .sideCards .bigPip {
+  left: auto;
+  right: calc(var(--card-w) * 0.1);
+}
+
+/* Hidden hands show only half of each card. */
+.back {
+  flex: none;
+  width: var(--partner-w);
+  height: calc(var(--partner-w) * 1.4);
+  border: 3px solid #fff;
+  border-radius: calc(var(--partner-w) * 0.08);
+  background:
+    repeating-linear-gradient(45deg, rgb(255 255 255 / 0.2) 0 1px, transparent 1px 6px),
+    repeating-linear-gradient(-45deg, rgb(255 255 255 / 0.2) 0 1px, transparent 1px 6px),
+    var(--back);
+  box-shadow: 0 1px 3px rgb(6 24 29 / 0.4);
+}
+.backsRow {
+  --strip: min(
+    var(--partner-w) * 0.45,
+    (100vw - 2 * var(--side-in) - 24px - var(--partner-w)) / var(--gaps)
+  );
+  display: flex;
+  margin-top: calc(var(--partner-w) * -0.9);
+}
+.backsRow .back + .back {
+  margin-left: calc(var(--strip) - var(--partner-w));
+}
+.backsSide {
+  --strip: min(var(--partner-w) * 0.45, (100cqh - var(--label, 0px) - var(--partner-w)) / var(--gaps));
+  display: flex;
+  flex-direction: column;
+}
+.backsSide .back {
+  width: calc(var(--partner-w) * 1.4);
+  height: var(--partner-w);
+}
+.backsSide .back + .back {
+  margin-top: calc(var(--strip) - var(--partner-w));
+}
+
+/* ── Seats ───────────────────────────────────────────── */
+
+.seat {
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 6px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.seatTurn {
+  background: #fff;
+  color: var(--ink);
+}
+
+/* ── Table layout ────────────────────────────────────── */
+
+.table {
+  --row: clamp(30px, 4.5dvh, 42px);
+  --box-h: calc(8 * var(--row) + 7 * 5px + 28px + 8px);
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template:
+    "north" auto
+    "center" minmax(0, 1fr)
+    "south" auto / minmax(0, 1fr);
+  gap: 10px;
+}
+.north {
+  grid-area: north;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+/* Room for partner's cards, so the table does not jump when they go down. */
+.partnerOpen {
+  --trick-w: clamp(54px, min(10vw, 19dvh - 41px), 160px);
+}
+.partnerOpen .north {
+  min-height: calc(var(--partner-w) * 1.4);
+}
+.side {
+  position: absolute;
+  z-index: 1;
+  top: 10px;
+  bottom: 10px;
+  width: var(--side-in);
+  container-type: size;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+.west {
+  left: 0;
+  align-items: flex-end;
+}
+.east {
+  right: 0;
+  align-items: flex-start;
+}
+/* A hidden hand reaches in less far than a face-up one. */
+.west .backsSide {
+  margin-right: calc(var(--partner-w) * 0.15);
+}
+.east .backsSide {
+  margin-left: calc(var(--partner-w) * 0.15);
+}
+.side .seat {
+  position: absolute;
+  top: 50%;
+  margin-top: -14px;
+}
+.west .seat {
+  left: calc(100% + 6px);
+}
+.east .seat {
+  right: calc(100% + 6px);
+}
+.center {
+  grid-area: center;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 36px;
+}
+.inAuction .auction {
+  height: var(--box-h);
+}
+.south {
+  grid-area: south;
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--card-w) * 0.24);
+}
+.southBar {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 12px;
+  width: min(100%, 860px);
+  min-height: 40px;
+  margin: 0 auto;
+}
+.southBar .prompt {
+  grid-column: 2;
+}
+.prompt {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 38px;
+  padding: 0 18px;
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--on-cloth);
+}
+.yourMove {
+  border-radius: 8px;
+  background: var(--amber);
+  color: var(--ink);
+}
+.points {
+  justify-self: end;
+  color: var(--on-cloth);
+}
+
+/* ── Bidding ─────────────────────────────────────────── */
+
+.callCard {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.1em;
+  min-width: 52px;
+  height: 32px;
+  padding: 0 8px;
+  border-radius: 4px;
+  background: var(--stock);
+  color: var(--ink);
+  font-size: 18px;
+  font-weight: 700;
+  font-stretch: 85%;
+}
+.passCard {
+  background: var(--pass);
+}
+.doubleCard {
+  background: var(--pip-red);
+}
+.redoubleCard {
+  background: var(--redouble);
+}
+.callCard.passCard,
+.callCard.doubleCard,
+.callCard.redoubleCard {
+  color: #fff;
+  font-size: 15px;
+}
+
+.auction {
+  display: flex;
+  flex-direction: column;
+  width: 412px;
+  max-width: 100%;
+  min-height: 0;
+}
+.auctionHead,
+.auctionCalls {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+.auctionSeat {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  column-gap: 5px;
+  min-height: 30px;
+  border-radius: 5px;
+  background: var(--tray);
+  color: #fff;
+  font-weight: 600;
+  font-size: 14px;
+  line-height: 1.15;
+}
+.vulnerable {
+  background: var(--pip-red);
+}
+.deals {
+  font-weight: 400;
+  font-size: 13px;
+}
+.auctionCalls {
+  flex: 0 1 auto;
+  align-content: start;
+  justify-items: center;
+  overflow-y: auto;
+  padding: 8px 0;
+}
+.auctionCalls .callCard {
+  width: 64px;
+}
+.latestCall {
+  animation: laid 0.2s ease-out;
+}
+@keyframes laid {
+  from {
+    transform: translateY(-10px) scale(1.12);
+    opacity: 0;
+  }
+}
+.callSlot {
+  display: block;
+  width: 64px;
+  height: 32px;
+  border: 2px dashed rgb(255 255 255 / 0.35);
+  border-radius: 4px;
+}
+.yourSlot {
+  border-color: var(--amber);
+}
+.auctionNote {
+  margin: 4px 0 0;
+  text-align: center;
+  color: var(--on-cloth);
+  font-size: 14px;
+}
+
+.box {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  width: 372px;
+  max-width: 100%;
+  min-height: var(--box-h);
+}
+.boxBids,
+.boxCalls {
+  display: grid;
+  gap: 5px;
+  background: var(--tray);
+}
+.boxBids {
+  grid-template-columns: repeat(5, 1fr);
+  grid-auto-rows: var(--row);
+  padding: 10px 10px 0;
+  border-radius: 10px 10px 0 0;
+}
+.boxCalls {
+  grid-template-columns: 1fr 1fr;
+  grid-auto-rows: calc(var(--row) + 8px);
+  padding: 8px 10px 10px;
+  border-radius: 0 0 10px 10px;
+}
+.boxBid {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  border-radius: 4px;
+  background: var(--stock);
+  font-size: 19px;
+  font-weight: 700;
+  font-stretch: 85%;
+  touch-action: manipulation;
+}
+.app .boxBid {
+  color: var(--ink);
+}
+.boxBid:hover:not(:disabled) {
+  background: #ffe7b3;
+}
+.app .pendingBid:not(:disabled) {
+  background: var(--amber);
+}
+.boxCall {
+  border-radius: 4px;
+  font-size: 16px;
+  font-weight: 700;
+  touch-action: manipulation;
+}
+.boxCall:hover:not(:disabled) {
+  filter: brightness(1.15);
+}
+.boxBid:disabled,
+.boxCall:disabled {
+  opacity: 0.4;
+}
+
+.auctionResult {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 16px;
+  width: 372px;
+  max-width: 100%;
+  font-size: 17px;
+}
+.auctionResult p {
+  margin: 0;
+}
+.contractLine {
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+}
+.resultLine {
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+.resultLine .callCard {
+  height: 46px;
+  min-width: 70px;
+  font-size: 28px;
+}
+
+/* ── Play ────────────────────────────────────────────── */
+
+.topbar .contractLine {
+  font-size: 18px;
+}
+.topbar .callCard {
+  min-width: 48px;
+}
+.score {
+  display: flex;
+  align-items: baseline;
+  gap: 0.3em;
+  margin: 0 auto 0 12px;
+  color: var(--on-cloth);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.score strong {
+  color: #fff;
+  font-size: 18px;
+}
+.menu {
+  position: fixed;
+  inset: 60px 12px auto auto;
+  width: min(340px, 100vw - 24px);
+  max-height: calc(100dvh - 72px);
+  overflow-y: auto;
+  padding: 16px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--tray);
+  box-shadow: 0 10px 28px rgb(4 18 22 / 0.5);
+  color: #fff;
+}
+.menu h2 {
+  margin: 0 0 10px;
+  font-size: 15px;
+  font-weight: 700;
+}
+.menu .lastTrick {
+  margin-bottom: 22px;
+}
+.menu .auctionSeat:not(.vulnerable) {
+  background: rgb(255 255 255 / 0.14);
+}
+.menu .auctionCalls .callCard {
+  width: 54px;
+  min-width: 0;
+}
+.menu > .quiet {
+  width: 100%;
+  margin-top: 16px;
+}
+.lastTrick {
+  --card-w: 54px;
+  display: grid;
+  grid-template-areas: "w n e" "w s e" "t t t";
+  justify-content: center;
+  align-items: center;
+  gap: 8px 12px;
+}
+.lastN {
+  grid-area: n;
+}
+.lastE {
+  grid-area: e;
+}
+.lastS {
+  grid-area: s;
+}
+.lastW {
+  grid-area: w;
+}
+.lastTrickNote {
+  grid-area: t;
+  margin: 0;
+  text-align: center;
+}
+
+.trick {
+  --reach: 1.08;
+  --card-w: var(--trick-w);
+  position: relative;
+  width: calc(var(--card-w) * 3.2);
+  height: calc(var(--card-w) * 2.9);
+  max-height: 100%;
+}
+.trickCards {
+  position: absolute;
+  inset: 0;
+}
+.played {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  margin: calc(var(--card-w) * -0.7) 0 0 calc(var(--card-w) * -0.5);
+}
+.fromN {
+  --dy: -140px;
+  translate: 0 calc(var(--card-w) * -0.74);
+}
+.fromS {
+  --dy: 140px;
+  translate: 0 calc(var(--card-w) * 0.74);
+}
+.fromW {
+  --dx: -140px;
+  translate: calc(var(--card-w) * var(--reach) * -1) 0;
+}
+.fromE {
+  --dx: 140px;
+  translate: calc(var(--card-w) * var(--reach)) 0;
+}
+.played {
+  animation: play 0.22s cubic-bezier(0.2, 0.7, 0.3, 1);
+}
+@keyframes play {
+  from {
+    transform: translate(var(--dx, 0), var(--dy, 0));
+    opacity: 0;
+  }
+}
+.wonN,
+.wonE,
+.wonS,
+.wonW {
+  animation: collect 0.3s 0.8s ease-in forwards;
+}
+.wonN {
+  --cy: -180px;
+}
+.wonS {
+  --cy: 180px;
+}
+.wonW {
+  --cx: -220px;
+}
+.wonE {
+  --cx: 220px;
+}
+@keyframes collect {
+  to {
+    transform: translate(var(--cx, 0), var(--cy, 0)) scale(0.6);
+    opacity: 0;
+  }
+}
+
+.board {
+  --edge: 27%;
+  position: relative;
+  width: var(--board, 92px);
+  aspect-ratio: 1;
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--tray);
+  color: #fff;
+}
+.boardSide {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  font-size: calc(var(--board, 92px) * 0.17);
+  font-weight: 700;
+  line-height: 1;
+}
+.sideN,
+.sideS {
+  left: 0;
+  right: 0;
+  height: var(--edge);
+}
+.sideN {
+  top: 0;
+  clip-path: polygon(0 0, 100% 0, 73% 100%, 27% 100%);
+}
+.sideS {
+  bottom: 0;
+  clip-path: polygon(27% 0, 73% 0, 100% 100%, 0 100%);
+}
+.sideW,
+.sideE {
+  top: 0;
+  bottom: 0;
+  width: var(--edge);
+}
+.sideW {
+  left: 0;
+  clip-path: polygon(0 0, 100% 27%, 100% 73%, 0 100%);
+}
+.sideE {
+  right: 0;
+  clip-path: polygon(100% 0, 100% 100%, 0 73%, 0 27%);
+}
+.boardNumber {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: calc(var(--board, 92px) * 0.26);
+  font-weight: 700;
+}
+
+/* ── Review ──────────────────────────────────────────── */
+
+.review {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 28px 20px 40px;
+}
+.reviewHead,
+.sheet {
+  width: min(100%, 1040px);
+  margin: 0 auto;
+}
+.reviewHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  margin-bottom: 24px;
+}
+.reviewHead h2 {
+  margin: 0;
+  font-size: clamp(28px, 4vw, 42px);
+  font-weight: 700;
+  font-stretch: 108%;
+  line-height: 1.15;
+}
+.reviewHead h2 .callCard {
+  height: 1.25em;
+  padding: 0 0.35em;
+  font-size: 0.9em;
+  vertical-align: 0.02em;
+}
+.reviewScore {
+  margin: 8px 0 0;
+  font-size: 18px;
+}
+.sheet {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 40px 56px;
+  padding: 32px 36px;
+  border-radius: 10px;
+  background: var(--stock);
+  color: var(--ink);
+}
+.sheet h3 {
+  margin: 0 0 14px;
+  font-size: 18px;
+  font-weight: 700;
+}
+.sheet p {
+  margin: 0 0 14px;
+}
+.sheet .auctionNote,
+.sheet .fine {
+  color: var(--ink-soft);
+}
+.sheet .fine {
+  margin: 14px 0 0;
+  font-size: 14px;
+}
+.sheet .auctionCalls {
+  min-height: 0;
+}
+.sheet .callCard:not(.passCard, .doubleCard, .redoubleCard) {
+  box-shadow: inset 0 0 0 1px #c9cdd3;
+}
+.deal {
+  display: grid;
+  grid-template:
+    ". north ." auto
+    "west board east" auto
+    ". south ." auto / 1fr auto 1fr;
+  gap: 14px 18px;
+}
+.dealN {
+  grid-area: north;
+}
+.dealW {
+  grid-area: west;
+}
+.dealE {
+  grid-area: east;
+}
+.dealS {
+  grid-area: south;
+}
+.dealBoard {
+  grid-area: board;
+  place-self: center;
+  --board: 104px;
+}
+.dealBoard .boardSide:not(.vulnerable) {
+  background: #2c6570;
+}
+.dealSeat {
+  margin: 0 0 2px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.dealSeat span {
+  color: var(--ink-soft);
+  font-weight: 400;
+  font-size: 14px;
+}
+.dealSuit {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 17px;
+  font-weight: 600;
+  font-stretch: 88%;
+  line-height: 1.45;
+  white-space: nowrap;
+}
+.column {
+  display: flex;
+  flex-direction: column;
+  gap: 36px;
+  min-width: 0;
+}
+.makes {
+  margin-top: 24px;
+  padding-top: 18px;
+  border-top: 1px solid #e1e4e8;
+}
+.makes h4 {
+  margin: 0 0 8px;
+  font-weight: 700;
+}
+.sheet .makesLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  margin: 0 0 6px;
+  font-size: 17px;
+}
+.makesLine .pip {
+  margin: 0 1px;
+  vertical-align: -0.06em;
+}
+.makesLine > span:first-child {
+  min-width: 34px;
+}
+.makesLine > span:nth-child(2):last-child {
+  flex: 1;
+}
+.fails {
+  padding: 0 5px;
+  border-radius: 4px;
+  background: #d5e5e8;
+}
+.costly {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.costly li {
+  display: grid;
+  grid-template-columns: 58px 1fr auto;
+  gap: 12px;
+  padding: 9px 0;
+  border-top: 1px solid #e1e4e8;
+}
+.costlyTrick {
+  color: var(--ink-soft);
+}
+.cardText {
+  white-space: nowrap;
+}
+.cardText .pip {
+  margin-right: 1px;
+  vertical-align: -0.06em;
+}
+.textButton {
+  padding: 0;
+  background: none;
+  font-weight: 700;
+  text-decoration: underline;
+}
+
+/* ── Tablets and phones ──────────────────────────────── */
+
+@media (max-width: 1100px) {
+  .inAuction {
+    grid-template: "north" auto "center" minmax(0, 1fr) "south" auto / minmax(0, 1fr);
+  }
+  .inAuction .center {
+    gap: 24px;
+  }
+  .inAuction .side {
+    display: none;
+  }
+}
+
+@media (max-width: 1100px) and (orientation: portrait) {
+  .app {
+    --card-w: clamp(60px, min(14.5vw, 17dvh), 150px);
+    --partner-w: clamp(50px, min(13vw, 12dvh), 130px);
+    --trick-w: clamp(54px, min(19vw, 15dvh), 170px);
+    --avail: calc(100vw - 10px);
+  }
+  /* Tall screens: the side hands fit between the top and bottom hands. */
+  .side {
+    bottom: calc(var(--card-w) * 1.4);
+  }
+  .partnerOpen .side {
+    top: calc(var(--partner-w) * 1.4 + 14px);
+  }
+  .partnerOpen {
+    --trick-w: clamp(54px, min(19vw, 15dvh), 170px);
+  }
+  .side {
+    --label: 32px;
+  }
+  .side .seat {
+    position: static;
+    order: -1;
+    flex: none;
+    margin: 0 0 4px;
+  }
+  .west .seat {
+    align-self: flex-start;
+  }
+  .east .seat {
+    align-self: flex-end;
+  }
+}
+
+@media (max-width: 800px) {
+  .app {
+    --card-w: clamp(64px, min(20vw, 12dvh), 112px);
+    --partner-w: min(68px, 17vw);
+    --trick-w: min(78px, 20vw);
+  }
+  .topbar {
+    gap: 10px;
+    height: 48px;
+    padding: 0 10px;
+  }
+  .topbar h1 {
+    display: none;
+  }
+  .boardName {
+    color: #fff;
+    font-weight: 700;
+  }
+  .systemNote {
+    position: absolute;
+    z-index: 4;
+    top: 44px;
+    right: 0;
+    padding: 4px 10px;
+    border-radius: 0 0 6px 6px;
+    background: var(--tray);
+    white-space: nowrap;
+  }
+  .table {
+    gap: 8px;
+  }
+  .inAuction {
+    padding: 10px 10px 0;
+  }
+  .topbar .contractLine {
+    gap: 6px;
+    font-size: 15px;
+  }
+  .topbar .callCard {
+    min-width: 42px;
+    height: 28px;
+    font-size: 16px;
+  }
+  .score {
+    flex-direction: column;
+    gap: 0;
+    margin-left: auto;
+    font-size: 13px;
+    line-height: 1.3;
+  }
+  .score strong {
+    font-size: 14px;
+  }
+  .inAuction {
+    grid-template: "center" minmax(0, 1fr) "south" auto / minmax(0, 1fr);
+  }
+  .inAuction .north {
+    display: none;
+  }
+  .inAuction .center {
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .auction,
+  .box,
+  .auctionResult {
+    width: min(100%, 460px);
+  }
+  .inAuction .auction {
+    flex: 0 1 auto;
+    height: auto;
+  }
+  .box {
+    min-height: 0;
+  }
+  .auctionResult {
+    margin: auto;
+  }
+  .systemLabel {
+    display: none;
+  }
+  .trick {
+    --reach: 0.92;
+    width: calc(var(--card-w) * 2.84);
+  }
+  .hand {
+    --gap: 3px;
+  }
+  .south {
+    gap: calc(var(--card-w) * 0.38);
+  }
+  .southBar {
+    display: flex;
+  }
+  .prompt {
+    justify-content: center;
+    margin: 0 auto;
+    font-size: 16px;
+  }
+  .sheet {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 32px;
+    padding: 22px 16px;
+  }
+  .review {
+    padding: 20px 10px 32px;
+  }
+  .deal {
+    gap: 12px 8px;
+  }
+  .dealBoard {
+    --board: 76px;
+  }
+  .dealSuit {
+    font-size: 16px;
+  }
+}
+
+/* A phone on its side: everything shrinks, and the box lays two levels per row. */
+@media (max-height: 500px) and (min-width: 560px) {
+  .app {
+    --card-w: 74px;
+    --partner-w: 58px;
+    --trick-w: 54px;
+  }
+  .ownCards {
+    --shown: 0.95;
+  }
+  .topbar {
+    height: 40px;
+  }
+  .quiet {
+    height: 30px;
+  }
+  .table {
+    --row: 30px;
+    --box-h: 190px;
+    gap: 4px;
+  }
+  .inAuction {
+    padding: 6px 10px 0;
+  }
+  .inAuction {
+    grid-template: "center" minmax(0, 1fr) "south" auto / minmax(0, 1fr);
+  }
+  .inAuction .north {
+    display: none;
+  }
+  .inAuction .center {
+    flex-direction: row;
+    justify-content: center;
+    gap: 16px;
+  }
+  .inAuction .auction {
+    flex: 0 1 320px;
+    height: var(--box-h);
+  }
+  .inAuction .box {
+    flex: 0 1 480px;
+  }
+  .boxBids {
+    grid-template-columns: repeat(10, 1fr);
+  }
+  .boxBid {
+    font-size: 16px;
+  }
+  .menu {
+    top: 46px;
+    max-height: calc(100dvh - 54px);
+  }
+  .trick {
+    --reach: 1.08;
+    width: calc(var(--card-w) * 3.2);
+  }
+  .south {
+    gap: 10px;
+  }
+  .southBar {
+    min-height: 32px;
+  }
+  .prompt {
+    min-height: 30px;
+    font-size: 15px;
+  }
+}
+
+/* Narrow phones: no room for the board number, which the results sheet shows. */
+@media (max-width: 430px) {
+  .topbar {
+    justify-content: space-between;
+  }
+  .boardName {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .switchTrack::after,
+  .card,
+  .played,
+  .latestCall {
+    animation: none;
+    transition: none;
+  }
+  .wonN,
+  .wonE,
+  .wonS,
+  .wonW {
+    animation: none;
+  }
+}

@@ -1,6 +1,7 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // (init for Cloudflare bindings during `next dev` is wired below)
   reactStrictMode: true,
   output: "standalone",
   webpack(config, { isServer }) {
@@ -16,3 +17,9 @@ const nextConfig: NextConfig = {
 };
 
 export default nextConfig;
+
+// Makes Cloudflare bindings (e.g. SHARE_LINKS KV) available to
+// `getCloudflareContext()` while running the local `next dev` server. This is a
+// no-op for `next build` / production.
+import { initOpenNextCloudflareForDev } from "@opennextjs/cloudflare";
+void initOpenNextCloudflareForDev();

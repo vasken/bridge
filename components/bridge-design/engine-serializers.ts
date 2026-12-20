@@ -1,9 +1,9 @@
 import type { Types } from "@bridge-tools/core";
 import type { DerivedContract } from "./game-engine";
 import { nextSeat, sideOf } from "./game-engine";
-import type { AuctionEntry, Bid, CardModel, Rank, Seat, SuitId } from "./tokens";
+import type { AuctionEntry, CardModel, Rank, Seat, Vuln } from "./tokens";
 
-export type EngineVulnerability = "none" | "NS" | "EW" | "both";
+export type EngineVulnerability = Vuln;
 
 export type EngineTrickMap = Partial<Record<Seat, CardModel | null>>;
 
@@ -95,58 +95,6 @@ export function handToPbn(hand: CardModel[]) {
   ).join(".");
 }
 
-export function bidToBenCtx(bid: Bid) {
-  if (bid.kind === "pass") return "--";
-  if (bid.kind === "X") return "Db";
-  if (bid.kind === "XX") return "Rd";
-  return `${bid.level}${bid.denom === "N" ? "N" : bid.denom}`;
-}
-
-export function auctionToBenCtx(auction: AuctionEntry[]) {
-  return auction.map((entry) => bidToBenCtx(entry.bid)).join("");
-}
-
-export function toBenVulnerability(vuln: EngineVulnerability, seat: Seat) {
-  if (vuln === "none") return "";
-  if (vuln === "both") return "@v@V";
-  return vuln === sideOf(seat) ? "@v" : "@V";
-}
-
-export function parseBenBid(value: unknown): Bid | null {
-  if (typeof value !== "string") return null;
-  const normalized = value.trim().toUpperCase().replace(/\s+/g, "");
-  if (!normalized) return null;
-  if (normalized === "PASS" || normalized === "P" || normalized === "--" || normalized === "PA") {
-    return { kind: "pass" };
-  }
-  if (normalized === "X" || normalized === "DB" || normalized === "DBL" || normalized === "DOUBLE") {
-    return { kind: "X" };
-  }
-  if (normalized === "XX" || normalized === "RD" || normalized === "RDBL" || normalized === "REDOUBLE") {
-    return { kind: "XX" };
-  }
-  const match = normalized.match(/^([1-7])(C|D|H|S|N|NT)$/);
-  if (!match) return null;
-  return {
-    kind: "bid",
-    level: Number(match[1]),
-    denom: match[2] === "NT" ? "N" : (match[2] as SuitId),
-  };
-}
-
-export function cardToBenCard(card: CardModel) {
-  return `${card.suit}${RANK_TO_ENGINE[card.rank]}`;
-}
-
-export function parseBenCard(value: unknown): CardModel | null {
-  if (typeof value !== "string") return null;
-  const normalized = value.trim().toUpperCase().replace(/\s+/g, "");
-  const match = normalized.match(/^(S|H|D|C)(A|K|Q|J|T|10|9|8|7|6|5|4|3|2)$/);
-  if (!match) return null;
-  const rank = match[2] === "10" ? "10" : ENGINE_TO_RANK[match[2] as Types.Rank];
-  return { suit: match[1] as CardModel["suit"], rank };
-}
-
 export function trickCardsInOrder(
   trick: EngineTrickMap,
   leadSeat: Seat | null | undefined,
@@ -169,10 +117,6 @@ export function playedCardsInOrder(state: BridgeEngineState) {
   return completed.concat(trickCardsInOrder(state.trick, state.leadSeat));
 }
 
-export function playedCardsToBen(state: BridgeEngineState) {
-  return playedCardsInOrder(state).map(cardToBenCard).join("");
-}
-
 export function toBridgeToolsCard(card: CardModel): Types.Card {
   return {
     suit: card.suit,
@@ -185,28 +129,6 @@ export function fromBridgeToolsCard(card: Types.Card): CardModel {
     suit: card.suit,
     rank: ENGINE_TO_RANK[card.rank],
   };
-}
-
-export function toBridgeToolsDeal(
-  hands: Record<Seat, CardModel[]>,
-): Types.Deal {
-  return {
-    N: hands.N.map(toBridgeToolsCard),
-    E: hands.E.map(toBridgeToolsCard),
-    S: hands.S.map(toBridgeToolsCard),
-    W: hands.W.map(toBridgeToolsCard),
-  };
-}
-
-export function toBridgeToolsTrick(
-  trick: EngineTrickMap,
-  leadSeat: Seat | null,
-): Types.Trick {
-  return trickCardsInOrder(trick, leadSeat).map(toBridgeToolsCard);
-}
-
-export function toBridgeToolsTrump(denom: SuitId): Types.SuitOrNT {
-  return denom === "N" ? "NT" : denom;
 }
 
 export function dummySeatForContract(contract: DerivedContract) {

@@ -1,50 +1,67 @@
 # Bridge Engines
 
-The game uses fixed engine routing:
+The computer players run entirely in the browser, in web workers. There is no
+engine server.
 
-- Bidding uses BEN through the same-origin `/api/ben` proxy.
-- Opening leads and card play use the in-app `@bridge-tools/dd` adapter.
-- The UI does not expose engine selection.
+## Bidding
 
-If BEN is unavailable or returns an illegal bid, bidding falls back to the local heuristic. If DDS cannot solve a play, the existing safe card-play fallback behavior is preserved. BEN is not called for opening leads or card play after the auction.
+`vendor/rbb-wasm` is a pinned WASM build of
+[rusty-bidding-bot](https://github.com/bridge-craftwork/rusty-bidding-bot), a
+rule-based bidder (MIT or Apache-2.0). The player picks SAYC or 2/1 in the
+header; the choice applies to both partnerships from the next hand.
 
-## Production on AWS App Runner
+The engine also reports what each auction showed about every hand, which the
+card play uses. Read `vendor/rbb-wasm/README.md` before changing its version.
 
-Use the single Docker image as the production artifact. The image runs BEN and the Next.js standalone server in one container:
+## Card play
 
-- Next.js listens on App Runner's `$PORT`.
-- BEN listens only on `127.0.0.1:8085`.
-- `/api/ben/...` proxies allowed routes to BEN internally.
-- BEN's port is not exposed publicly.
+This is the method [NeuralPlay documents](https://www.neuralplay.com/bridge_help.html):
 
-Build and push the image to ECR, then create an App Runner service from that ECR image. Pin BEN at build time with `BEN_REF`:
+1. `player-view.ts` works out what the player may know: their own hand, dummy,
+   the cards played, and suits others have shown out of. Nothing else reaches
+   the simulation.
+2. `sampler.ts` deals the unseen cards at random to fit that and the auction.
+3. `dds-adapter.ts` solves each deal with every card visible (double dummy).
+4. `monte-carlo.ts` plays the card with the best average score, and uses
+   customary leads and cheapest cards to settle near-ties.
+
+`engines.ts` spreads this over up to four workers (two on touch devices) for at
+most 1.2 seconds a card.
+
+With auto-bid on, the same engine makes South's calls too, seeing only South's
+hand, so the player can go straight to the play.
+
+## Review
+
+After a hand, `play-review.ts` solves every position to find the cards that cost
+a trick. The bidding engine supplies par and the table of makeable tricks.
+
+The results page lists double dummy makes the way ACBL hand records do; a test
+checks this against a real one.
+
+## If an engine fails
+
+The table shows a message with a retry. It never switches to a weaker player
+without saying so.
+
+## Measuring strength
+
+Run these before and after changing an engine. Each takes about a minute.
 
 ```bash
-docker build --build-arg BEN_REF=<pinned-ben-ref> -t bridge-app .
+npx tsx scripts/bidding-check.ts     # final contracts against par
+npx tsx scripts/card-play-check.ts   # tricks given away against perfect play
 ```
 
-After deployment, check the App Runner logs for BEN readiness and verify:
+Results in December 2026:
 
-```bash
-curl "https://<service-domain>/api/ben/bids?ctx="
-```
+| Bidding, 500 deals | IMPs per deal from par | Misses of 10+ IMPs |
+|---|---|---|
+| SAYC | 4.66 | 22.4% |
+| 2/1 | 4.49 | 19.8% |
+| Previous fallback bidder | 6.85 | 33.4% |
 
-## Local Docker
-
-Docker Compose runs the same combined container locally:
-
-```bash
-docker compose up --build
-```
-
-Open `http://localhost:3000`. Browser requests should go only to same-origin `/api/ben/...`; nothing should call `localhost:8085` directly from the browser.
-
-## Local Development
-
-`npm run dev` remains usable without BEN. The app will try same-origin `/api/ben` for bidding, and failed BEN requests fall back to the local bidding heuristic. To run BEN separately for development, start BEN on port 8085 and run Next with:
-
-```bash
-BEN_API_URL=http://127.0.0.1:8085 npm run dev
-```
-
-No BEN GPL-3.0 code is copied into this repository; the Docker image fetches BEN source at build time from the configured `BEN_REPO` and pinned `BEN_REF`.
+| Card play, 27 deals, 40 samples | Tricks given away declaring | Defending |
+|---|---|---|
+| Simulated | 0.19 | 0.44 |
+| Random legal cards | 2.70 | 1.89 |

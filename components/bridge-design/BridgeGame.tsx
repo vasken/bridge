@@ -1,126 +1,132 @@
 "use client";
 
 import * as React from "react";
-import {
-  BiddingHistory,
-  BiddingKeypad,
-  BiddingView,
-  Chip,
-  ContractPreview,
-  SeatPlate,
-  Selection,
-  Vuln,
-  VulnPill,
-  countHCP,
-  distString,
-  lastContractBid,
-} from "./Bidding";
-import {
-  CardBackStack,
-  ContractBar,
-  PastTrick,
-  PlayingView,
-  StatusToast,
-  TrickCenter,
-  TrickHistoryStrip,
-  type Contract,
-  type TrickMap,
-} from "./Playing";
-import { Hand, DummyHand } from "./Cards";
-import {
-  AuctionEntry,
-  Bid,
-  BridgeTheme,
-  BRIDGE_FONTS,
-  BRIDGE_THEMES,
-  CardModel,
-  CardStyleName,
-  SEAT_FULL,
-  SEAT_NAMES,
-  Seat,
-  SUIT_BY_ID,
-  SuitId,
-} from "./tokens";
-import {
-  bidIsLegal,
-  dealRandomHands,
-  determineTrickWinner,
-  deriveContract,
-  humanControlsSeat,
-  isAuctionComplete,
-  nextSeat,
-  primaryHumanSeat,
-  sideOf,
-} from "./game-engine";
+import { Auction, BiddingBox, callKey, callName } from "./Bidding";
+import { cardName, HandRow, HiddenHand, type CardPicker } from "./Cards";
+import { cardKey, dummySeatForContract } from "./engine-serializers";
 import {
   createBridgeEngines,
+  resetBridgeEngines,
+  type BridgeEngine,
+  type BridgeSystem,
 } from "./engines";
-import { dummySeatForContract } from "./engine-serializers";
-
-const THEME: BridgeTheme = BRIDGE_THEMES.ivory;
-const CARD_STYLE: CardStyleName = "classic";
+import {
+  countHCP,
+  dealRandomHands,
+  deriveContract,
+  determineTrickWinner,
+  getLeadSuit,
+  humanControlsSeat,
+  isAuctionComplete,
+  legalCardsForPlay,
+  nextSeat,
+  seatLabel,
+  SEAT_ORDER,
+  sideOf,
+  tricksNeeded,
+} from "./game-engine";
+import { HandReview, type ReviewState } from "./HandReview";
+import {
+  ContractLine,
+  LastTrick,
+  Score,
+  Trick,
+  trickWinner,
+  type PastTrick,
+  type TrickMap,
+} from "./Playing";
+import {
+  SUIT_BY_ID,
+  type AuctionEntry,
+  type Bid,
+  type CardModel,
+  type Seat,
+  type SuitId,
+  type Vuln,
+} from "./tokens";
+import css from "./Table.module.css";
 
 type Phase = "bidding" | "play" | "complete";
 
 type GameState = {
   dealId: number;
+  system: BridgeSystem;
   phase: Phase;
   dealer: Seat;
   vuln: Vuln;
   turnSeat: Seat | null;
   hands: Record<Seat, CardModel[]>;
   auction: AuctionEntry[];
-  selected: Selection;
   contract: ReturnType<typeof deriveContract> | null;
   trick: TrickMap;
   leadSeat: Seat | null;
   tricks: PastTrick[];
   trickCount: { NS: number; EW: number };
-  finalResult: string | null;
   initialHands: Record<Seat, CardModel[]>;
 };
 
-function seededRng(seed: number) {
-  let state = seed >>> 0;
-  return () => {
-    state = (state * 1664525 + 1013904223) >>> 0;
-    return state / 0x100000000;
-  };
-}
+type NewDeal = { hands: Record<Seat, CardModel[]>; system: BridgeSystem };
 
-function initGame(
-  prevDealer: Seat = "S",
-  prevDealId: number = 0,
-): GameState {
-  const dealer = nextSeat(prevDealer);
-  const dealId = prevDealId + 1;
-  const hands = dealRandomHands(seededRng(dealId));
+// Duplicate bridge's 16-board cycle: the dealer rotates every board, and the
+// vulnerability pattern shifts by one each time the dealer returns to North.
+const VULN_CYCLE: Vuln[] = ["none", "NS", "EW", "both"];
+
+function initGame({ hands, system }: NewDeal, dealId = 1): GameState {
+  const board = (dealId - 1) % 16;
+  const dealer = SEAT_ORDER[board % 4];
   return {
     dealId,
+    system,
     phase: "bidding",
     dealer,
-    vuln: "none",
+    vuln: VULN_CYCLE[(board + Math.floor(board / 4)) % 4],
     turnSeat: dealer,
     hands,
     auction: [],
-    selected: { level: null, denom: null },
     contract: null,
     trick: { N: null, E: null, S: null, W: null },
     leadSeat: null,
     tricks: [],
     trickCount: { NS: 0, EW: 0 },
-    finalResult: null,
     initialHands: hands,
   };
 }
 
+const SYSTEMS: BridgeSystem[] = ["SAYC", "2/1"];
+const SYSTEM_KEY = "bridge.system";
+const AUTO_BID_KEY = "bridge.autoBid";
+
+// Storage can be blocked in private browsing; a choice then lasts for the visit.
+function load(key: string) {
+  try {
+    return window.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+function save(key: string, value: string) {
+  try {
+    window.localStorage.setItem(key, value);
+  } catch {}
+}
+
+function storedSystem(): BridgeSystem {
+  const saved = load(SYSTEM_KEY);
+  return SYSTEMS.find((system) => system === saved) ?? "SAYC";
+}
+
+// How long a bot's move takes at least, so it can be followed.
+const BOT_PAUSE_MS = 600;
+const AUTO_BID_PAUSE_MS = 250;
+
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
 type Action =
-  | { type: "SET_SELECTION"; selection: Selection }
   | { type: "SUBMIT_CALL"; seat: Seat; bid: Bid }
   | { type: "BEGIN_PLAY" }
   | { type: "PLAY_CARD"; seat: Seat; card: CardModel }
   | { type: "SETTLE_TRICK" }
-  | { type: "NEW_HAND" };
+  | { type: "NEW_HAND"; deal: NewDeal };
 
 function transitionToPlay(state: GameState): GameState {
   const contract = deriveContract(state.auction);
@@ -129,7 +135,6 @@ function transitionToPlay(state: GameState): GameState {
       ...state,
       phase: "complete",
       turnSeat: null,
-      finalResult: "Passed out",
     };
   }
   const leadSeat = nextSeat(contract.declarer);
@@ -147,9 +152,6 @@ function transitionToPlay(state: GameState): GameState {
 
 function reducer(state: GameState, action: Action): GameState {
   switch (action.type) {
-    case "SET_SELECTION":
-      return { ...state, selected: action.selection };
-
     case "SUBMIT_CALL": {
       const auction = [...state.auction, { seat: action.seat, bid: action.bid }];
       const next = nextSeat(action.seat);
@@ -157,7 +159,6 @@ function reducer(state: GameState, action: Action): GameState {
       const base: GameState = {
         ...state,
         auction,
-        selected: { level: null, denom: null },
         turnSeat: closed ? null : next,
       };
       return base;
@@ -211,19 +212,7 @@ function reducer(state: GameState, action: Action): GameState {
       if (sideOf(winner) === "NS") trickCount.NS += 1;
       else trickCount.EW += 1;
       const handDone = tricks.length === 13;
-      let finalResult: string | null = null;
-      let phase: Phase = state.phase;
-      if (handDone) {
-        const declarerSide = sideOf(state.contract.declarer);
-        const won =
-          declarerSide === "NS" ? trickCount.NS : trickCount.EW;
-        const target = state.contract.level + 6;
-        finalResult =
-          won >= target
-            ? `Contract made ${won - target > 0 ? `+${won - target}` : "exactly"}`
-            : `Down ${target - won}`;
-        phase = "complete";
-      }
+      const phase: Phase = handDone ? "complete" : state.phase;
       return {
         ...state,
         phase,
@@ -232,68 +221,111 @@ function reducer(state: GameState, action: Action): GameState {
         trick: { N: null, E: null, S: null, W: null },
         leadSeat: null,
         turnSeat: handDone ? null : winner,
-        finalResult,
       };
     }
 
     case "NEW_HAND":
-      return initGame(state.dealer, state.dealId);
+      return initGame(action.deal, state.dealId + 1);
   }
 }
 
-function userControls(seat: Seat | null, contract: GameState["contract"]) {
-  return humanControlsSeat(seat, contract);
+function useHandReview(
+  engines: BridgeEngine,
+  state: GameState,
+): [ReviewState, () => void] {
+  const [review, setReview] = React.useState<ReviewState>({ status: "loading" });
+  const [attempt, setAttempt] = React.useState(0);
+  const finished = state.phase === "complete" ? state : null;
+  React.useEffect(() => {
+    if (!finished) return;
+    let cancelled = false;
+    setReview({ status: "loading" });
+    engines.review(finished).then(
+      (data) => !cancelled && setReview({ status: "ready", data }),
+      (error) => {
+        console.error(error);
+        if (!cancelled) setReview({ status: "error" });
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [engines, finished, attempt]);
+  const retry = React.useCallback(() => {
+    resetBridgeEngines();
+    setAttempt((n) => n + 1);
+  }, []);
+  return [review, retry];
 }
 
+/** Browser only: see app/page.tsx. */
 export function BridgeGame() {
-  const theme = THEME;
-  const cardStyle = CARD_STYLE;
-
-  const [state, dispatch] = React.useReducer(reducer, undefined, () =>
-    initGame(),
+  const [state, dispatch] = React.useReducer(reducer, null, () =>
+    initGame({ hands: dealRandomHands(), system: storedSystem() }),
   );
-  const engines = React.useMemo(() => createBridgeEngines(), []);
+  const [system, setSystem] = React.useState(state.system);
+  const engines = React.useMemo(
+    () => createBridgeEngines({ system: state.system }),
+    [state.system],
+  );
+  const [review, retryReview] = useHandReview(engines, state);
 
-  // Auto-advance bots during bidding
+  const chooseSystem = (next: BridgeSystem) => {
+    setSystem(next);
+    save(SYSTEM_KEY, next);
+  };
+  const [autoBid, setAutoBid] = React.useState(() => load(AUTO_BID_KEY) === "on");
+  const chooseAutoBid = (on: boolean) => {
+    setAutoBid(on);
+    save(AUTO_BID_KEY, on ? "on" : "off");
+  };
+  const newDeal = () =>
+    dispatch({ type: "NEW_HAND", deal: { hands: dealRandomHands(), system } });
+
+  const yourTurn =
+    state.phase !== "complete" &&
+    humanControlsSeat(state.turnSeat, state.contract) &&
+    !(autoBid && state.phase === "bidding");
+
+  // Bots act when it is their turn, and auto-bid makes the player's calls too.
+  // `attempt` re-runs a turn that failed.
+  const [botFailed, setBotFailed] = React.useState(false);
+  const [attempt, setAttempt] = React.useState(0);
+  const botSeat = state.phase !== "complete" && !yourTurn ? state.turnSeat : null;
+  const botPause = autoBid && state.phase === "bidding" ? AUTO_BID_PAUSE_MS : BOT_PAUSE_MS;
   React.useEffect(() => {
-    if (state.phase !== "bidding") return;
-    if (state.turnSeat === null || state.turnSeat === "S") return;
-    const seat = state.turnSeat;
+    if (!botSeat) return;
     let cancelled = false;
-    const id = window.setTimeout(() => {
-      void engines.bidding.bid(state, seat).then((bid) => {
-        if (!cancelled) dispatch({ type: "SUBMIT_CALL", seat, bid });
-      }).catch(() => undefined);
-    }, 700);
+    const act = async () => {
+      const [action] = await Promise.all([
+        state.phase === "bidding"
+          ? engines
+              .bid(state, botSeat)
+              .then((bid): Action => ({ type: "SUBMIT_CALL", seat: botSeat, bid }))
+          : engines
+              .playCard(state, botSeat)
+              .then((card): Action => ({ type: "PLAY_CARD", seat: botSeat, card })),
+        pause(botPause),
+      ]);
+      if (!cancelled) dispatch(action);
+    };
+    act().catch((error) => {
+      console.error(error);
+      if (!cancelled) setBotFailed(true);
+    });
     return () => {
       cancelled = true;
-      window.clearTimeout(id);
     };
-  }, [engines, state]);
+  }, [engines, state, botSeat, botPause, attempt]);
+  const retryBot = () => {
+    resetBridgeEngines();
+    setBotFailed(false);
+    setAttempt((n) => n + 1);
+  };
 
-  // Auto-advance bots during play
+  // Load the card-play engine while the player looks at the final contract.
   React.useEffect(() => {
-    if (state.phase !== "play") return;
-    if (state.turnSeat === null) return;
-    if (userControls(state.turnSeat, state.contract)) return;
-    const seat = state.turnSeat;
-    let cancelled = false;
-    const id = window.setTimeout(() => {
-      const cardsInTrick = (Object.values(state.trick) as (CardModel | null)[])
-        .filter((c): c is CardModel => !!c).length;
-      const nextCard = cardsInTrick === 0
-        ? engines.play.lead(state, seat)
-        : engines.play.playCard(state, seat);
-      void nextCard.then((card) => {
-        if (!cancelled && card) {
-          dispatch({ type: "PLAY_CARD", seat, card });
-        }
-      }).catch(() => undefined);
-    }, 600);
-    return () => {
-      cancelled = true;
-      window.clearTimeout(id);
-    };
+    if (state.phase === "bidding" && state.turnSeat === null) engines.prepare(state);
   }, [engines, state]);
 
   // Settle trick when 4 cards are down
@@ -308,1057 +340,351 @@ export function BridgeGame() {
     return () => window.clearTimeout(id);
   }, [state.phase, state.trick]);
 
-  const setSelected = React.useCallback<
-    React.Dispatch<React.SetStateAction<Selection>>
-  >((updater) => {
-    dispatch({
-      type: "SET_SELECTION",
-      selection:
-        typeof updater === "function"
-          ? (updater as (s: Selection) => Selection)(state.selected)
-          : updater,
-    });
-  }, [state.selected]);
-
-  const onSubmitBid = React.useCallback(
-    (bid: Bid) => {
-      if (state.turnSeat !== "S") return;
-      if (
-        bid.kind === "bid" &&
-        !bidIsLegal(bid.level, bid.denom, state.auction)
-      )
-        return;
-      dispatch({ type: "SUBMIT_CALL", seat: "S", bid });
-    },
-    [state.turnSeat, state.auction],
-  );
-
-  const declarerSeat: Seat = state.contract?.declarer ?? "S";
-  const dummySeat: Seat = state.contract
-    ? dummySeatForContract(state.contract)
-    : "N";
-  const controlledHandSeat = primaryHumanSeat(state.contract);
-  const dummyVisible =
-    state.phase === "play" &&
-    (state.leadSeat !== null || state.tricks.length > 0);
-  const canPlayDummy = userControls(dummySeat, state.contract);
-
-  const summary = (() => {
-    if (state.phase === "bidding")
-      return `${state.auction.length} call${state.auction.length === 1 ? "" : "s"}`;
-    if (state.phase === "play" && state.contract)
-      return `${state.contract.level}${
-        state.contract.denom === "N" ? "NT" : SUIT_BY_ID[state.contract.denom].glyph
-      } · trick ${state.tricks.length + 1}`;
-    return "complete";
-  })();
-
-  const cardsRemaining = {
-    N: state.hands.N.length,
-    E: state.hands.E.length,
-    S: state.hands.S.length,
-    W: state.hands.W.length,
+  // Small targets on a touch screen need a second tap, so a slip costs nothing.
+  const coarse = useCoarsePointer();
+  const moment = `${state.dealId}.${state.auction.length}.${state.tricks.length}.${state.turnSeat}`;
+  const [tapped, setTapped] = React.useState({ moment: "", key: "" });
+  const pending = tapped.moment === moment ? tapped.key : null;
+  const confirmed = (key: string) => {
+    if (!coarse || pending === key) return true;
+    setTapped({ moment, key });
+    return false;
   };
 
-  const auctionComplete =
-    state.phase === "bidding" && isAuctionComplete(state.auction);
-  const summaryHandSeat = state.phase === "play" ? controlledHandSeat : "S";
+  const onCall = (bid: Bid) => {
+    if (!yourTurn || state.turnSeat !== "S") return;
+    if (bid.kind === "bid" && !confirmed(callKey(bid))) return;
+    dispatch({ type: "SUBMIT_CALL", seat: "S", bid });
+  };
 
-  const playHandLabel = state.contract
-    ? state.contract.declarer === "S"
-      ? "You · South · Declarer"
-      : state.contract.declarer === "N"
-        ? "You · North · Declarer"
-        : dummySeat === "S"
-          ? "You · South · Dummy"
-        : "You · South · Defender"
-    : "You · South";
+  const pickerFor = (seat: Seat): CardPicker => {
+    const legal =
+      state.phase === "play" && yourTurn && state.turnSeat === seat
+        ? legalCardsForPlay(state.hands[seat], getLeadSuit(state.trick, state.leadSeat))
+        : null;
+    return {
+      legal,
+      pending,
+      onPick: (card) => {
+        if (legal && legal.length > 1 && !confirmed(cardKey(card))) return;
+        dispatch({ type: "PLAY_CARD", seat, card });
+      },
+    };
+  };
+
+  const { contract, hands, turnSeat } = state;
+  const dummy = contract ? dummySeatForContract(contract) : null;
+  const opened = state.leadSeat !== null || state.tricks.length > 0;
+  const trump: SuitId = contract?.denom ?? "N";
+  const board = ((state.dealId - 1) % 16) + 1;
+  // Partner's cards show once they are on the table, or at once if partner
+  // declares, because then the player runs both hands.
+  const partnerVisible =
+    state.phase === "play" && (contract?.declarer === "N" || (dummy === "N" && opened));
+  const winner = contract ? trickWinner(state.trick, state.leadSeat, contract) : null;
+  const finishedAuction =
+    state.phase === "bidding" && isAuctionComplete(state.auction)
+      ? { contract: deriveContract(state.auction) }
+      : null;
+
+  const side = (seat: "W" | "E") => (
+    <div className={`${css.side} ${seat === "W" ? css.west : css.east}`}>
+      {state.phase === "play" && dummy === seat && opened ? (
+        <HandRow cards={hands[seat]} trump={trump} place="side" />
+      ) : (
+        <HiddenHand count={hands[seat].length} side />
+      )}
+      <SeatPlate seat={seat} turn={turnSeat === seat} />
+    </div>
+  );
 
   return (
-    <main
-      className="min-h-screen w-full font-sans text-[#2a251f]"
-      style={{
-        background: "#f0eee9",
-        fontFamily: BRIDGE_FONTS.ui,
-      }}
-    >
-      <div className="mx-auto flex w-full max-w-screen-xl flex-col gap-4 px-4 py-6 sm:gap-6 sm:px-6 sm:py-8 lg:px-10">
-        <header className="flex flex-wrap items-baseline justify-between gap-3">
-          <div className="flex flex-col gap-0.5">
-            <div
-              className="text-3xl sm:text-4xl"
-              style={{
-                fontFamily: BRIDGE_FONTS.display,
-                fontWeight: 400,
-                letterSpacing: "-0.025em",
-                lineHeight: 1.05,
-              }}
-            >
-              Bridge
-            </div>
-            <div
-              className="text-xs sm:text-[13px]"
-              style={{
-                fontFamily: BRIDGE_FONTS.ui,
-                color: "#766c5d",
-              }}
-            >
-              Hand #{state.dealId} · {summary} ·{" "}
-              {countHCP(state.hands[summaryHandSeat])} HCP ·{" "}
-              {distString(state.hands[summaryHandSeat])}
-            </div>
-          </div>
-          <div className="flex flex-wrap items-center justify-end gap-2">
+    <main className={css.app}>
+      <header className={css.topbar}>
+        <h1 className={state.phase === "play" ? css.srOnly : undefined}>Bridge</h1>
+        {state.phase === "play" && contract ? (
+          <>
+            <ContractLine contract={contract} />
+            <Score contract={contract} tricks={state.trickCount} />
+            <PlayMenu state={state} onNewDeal={newDeal} />
+          </>
+        ) : (
+          <>
+            <span className={css.boardName}>Board {board}</span>
             <button
-              onClick={() => dispatch({ type: "NEW_HAND" })}
-              className="rounded-full border bg-white px-4 py-2 text-xs font-semibold"
-              style={{
-                borderColor: "#d8d3c4",
-                fontFamily: BRIDGE_FONTS.ui,
-                color: "#2a251f",
-              }}
+              type="button"
+              role="switch"
+              aria-checked={autoBid}
+              className={css.switch}
+              onClick={() => chooseAutoBid(!autoBid)}
             >
-              New hand
+              Auto-bid
+              <span className={css.switchTrack} />
             </button>
-          </div>
-        </header>
+            <SystemSwitch value={system} current={state.system} onChange={chooseSystem} />
+            {state.phase !== "complete" && (
+              <button type="button" className={css.quiet} onClick={newDeal}>
+                New deal
+              </button>
+            )}
+          </>
+        )}
+      </header>
 
-        {/* Mobile / single-column layout */}
-        <div className="md:hidden">
-          <div
-            className="overflow-hidden rounded-2xl border"
-            style={{
-              borderColor: theme.rule,
-              background: theme.bg,
-              minHeight: "min(82vh, 720px)",
-              display: "flex",
-              flexDirection: "column",
-            }}
-          >
-            {state.phase === "bidding" && (
-              <BiddingView
-                theme={theme}
-                cardStyle={cardStyle}
-                history={state.auction}
-                hand={state.hands.S}
-                dealer={state.dealer}
-                vuln={state.vuln}
-                turnSeat={state.turnSeat}
-                isComplete={auctionComplete}
-                selected={state.selected}
-                setSelected={setSelected}
-                onSubmitBid={onSubmitBid}
-                onBeginPlay={() => dispatch({ type: "BEGIN_PLAY" })}
-                handLabel={`Hand #${state.dealId}`}
-                subtitle="Bidding · Casual"
-                scoreNS={state.trickCount.NS}
-                scoreEW={state.trickCount.EW}
-              />
-            )}
-            {state.phase === "play" && state.contract && (
-              <PlayingView
-                theme={theme}
-                cardStyle={cardStyle}
-                contract={state.contract as Contract}
-                declarer={declarerSeat}
-                dummy={dummySeat}
-                handSeat={controlledHandSeat}
-                hand={state.hands[controlledHandSeat]}
-                dummyHand={state.hands[dummySeat]}
-                dummyVisible={dummyVisible}
-                canPlayDummy={canPlayDummy}
-                trick={state.trick}
-                leadSeat={state.leadSeat}
-                turnSeat={state.turnSeat}
-                winnerSeat={null}
-                tricks={state.tricks}
-                trickCount={state.trickCount}
-                cardsRemaining={cardsRemaining}
-                handLabel={playHandLabel}
-                onPlayFromHand={(card) => {
-                  if (state.turnSeat !== controlledHandSeat) return;
-                  if (!userControls(controlledHandSeat, state.contract)) return;
-                  dispatch({ type: "PLAY_CARD", seat: controlledHandSeat, card });
-                }}
-                onPlayFromDummy={(card) => {
-                  if (state.turnSeat !== dummySeat) return;
-                  if (!userControls(state.turnSeat, state.contract)) return;
-                  dispatch({ type: "PLAY_CARD", seat: dummySeat, card });
-                }}
-              />
-            )}
-            {state.phase === "complete" && (
-              <CompleteScreen
-                theme={theme}
-                finalResult={state.finalResult ?? "Hand complete"}
-                contract={state.contract}
-                trickCount={state.trickCount}
-                onNewHand={() => dispatch({ type: "NEW_HAND" })}
-              />
+      {state.phase === "complete" ? (
+        <HandReview
+          board={board}
+          hands={state.initialHands}
+          auction={state.auction}
+          dealer={state.dealer}
+          vuln={state.vuln}
+          contract={contract}
+          trickCount={state.trickCount}
+          review={review}
+          onRetry={retryReview}
+          onNewDeal={newDeal}
+        />
+      ) : (
+        <div
+          className={[
+            css.table,
+            state.phase === "bidding" ? css.inAuction : "",
+            contract && sideOf(contract.declarer) === "NS" ? css.partnerOpen : "",
+          ].join(" ")}
+        >
+          <div className={css.north}>
+            {partnerVisible ? (
+              <HandRow cards={hands.N} trump={trump} picker={pickerFor("N")} place="partner" />
+            ) : (
+              <>
+                <HiddenHand count={hands.N.length} />
+                <SeatPlate seat="N" turn={turnSeat === "N"} />
+              </>
             )}
           </div>
-        </div>
 
-        {/* Tablet & desktop layout */}
-        <div className="hidden md:grid md:gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
-          <div className="flex min-w-0 flex-col gap-4">
-            {state.phase === "bidding" && (
-              <BiddingDesktop
-                theme={theme}
-                cardStyle={cardStyle}
-                state={state}
-                onSubmitBid={onSubmitBid}
-                setSelected={setSelected}
-                onBeginPlay={() => dispatch({ type: "BEGIN_PLAY" })}
-              />
-            )}
-            {state.phase === "play" && state.contract && (
-              <PlayingTable
-                theme={theme}
-                cardStyle={cardStyle}
-                contract={state.contract as Contract}
-                declarer={declarerSeat}
-                dummySeat={dummySeat}
-                dummyVisible={dummyVisible}
-                canPlayDummy={canPlayDummy}
-                handSeat={controlledHandSeat}
-                hand={state.hands[controlledHandSeat]}
-                dummyHand={state.hands[dummySeat]}
-                trick={state.trick}
-                leadSeat={state.leadSeat}
-                turnSeat={state.turnSeat}
-                trickCount={state.trickCount}
-                cardsRemaining={cardsRemaining}
-                handLabel={playHandLabel}
-                onPlayFromHand={(card) => {
-                  if (state.turnSeat !== controlledHandSeat) return;
-                  if (!userControls(controlledHandSeat, state.contract)) return;
-                  dispatch({ type: "PLAY_CARD", seat: controlledHandSeat, card });
-                }}
-                onPlayFromDummy={(card) => {
-                  if (state.turnSeat !== dummySeat) return;
-                  if (!userControls(state.turnSeat, state.contract)) return;
-                  dispatch({ type: "PLAY_CARD", seat: dummySeat, card });
-                }}
-              />
-            )}
-            {state.phase === "complete" && (
-              <div
-                className="rounded-2xl border"
-                style={{
-                  borderColor: theme.rule,
-                  background: theme.bg,
-                  minHeight: 540,
-                  display: "flex",
-                }}
-              >
-                <CompleteScreen
-                  theme={theme}
-                  finalResult={state.finalResult ?? "Hand complete"}
-                  contract={state.contract}
-                  trickCount={state.trickCount}
-                  onNewHand={() => dispatch({ type: "NEW_HAND" })}
+          {side("W")}
+          <div className={css.center}>
+            {state.phase === "play" ? (
+              <Trick trick={state.trick} winner={winner} />
+            ) : (
+              <>
+                <Auction
+                  auction={state.auction}
+                  dealer={state.dealer}
+                  vuln={state.vuln}
+                  turnSeat={turnSeat}
                 />
-              </div>
+                {finishedAuction ? (
+                  <AuctionResult
+                    contract={finishedAuction.contract}
+                    onStart={() => dispatch({ type: "BEGIN_PLAY" })}
+                    onNewDeal={newDeal}
+                  />
+                ) : autoBid ? (
+                  <section className={css.auctionResult}>
+                    <p className={css.resultLine}>Bidding your hand for you</p>
+                    <button
+                      type="button"
+                      className={css.quiet}
+                      onClick={() => chooseAutoBid(false)}
+                    >
+                      Bid it myself
+                    </button>
+                  </section>
+                ) : (
+                  <BiddingBox
+                    auction={state.auction}
+                    active={yourTurn}
+                    pending={pending}
+                    onCall={onCall}
+                  />
+                )}
+              </>
             )}
           </div>
+          {side("E")}
 
-          {/* Right rail (lg+) */}
-          <aside className="hidden lg:flex lg:flex-col lg:gap-4">
-            <RightRail theme={theme} state={state} />
-          </aside>
+          <div className={css.south}>
+            <div className={css.southBar}>
+              {botFailed ? (
+                <p role="alert" className={css.prompt}>
+                  The other players stopped responding.
+                  <button type="button" className={css.primary} onClick={retryBot}>
+                    Try again
+                  </button>
+                </p>
+              ) : (
+                // In play the table shows whose turn it is, so only screen readers
+                // need to be told about the other players' moves.
+                <p
+                  role="status"
+                  className={`${css.prompt} ${
+                    yourTurn ? css.yourMove : state.phase === "play" ? css.srOnly : ""
+                  }`}
+                >
+                  {finishedAuction ? "" : promptFor(state, yourTurn, pending, winner)}
+                </p>
+              )}
+              {state.phase === "bidding" && (
+                <span className={css.points}>{countHCP(hands.S)} points</span>
+              )}
+            </div>
+            <HandRow cards={hands.S} trump={trump} picker={pickerFor("S")} place="own" />
+          </div>
         </div>
-      </div>
-
+      )}
     </main>
   );
 }
 
-function CompleteScreen({
-  theme,
-  finalResult,
+function promptFor(
+  state: GameState,
+  yourTurn: boolean,
+  pending: string | null,
+  winner: Seat | null,
+) {
+  const { turnSeat: seat, contract } = state;
+  if (state.phase === "bidding") {
+    if (!yourTurn) return seat === "S" ? "Choosing your bid" : `${seatLabel(seat ?? "W")} is bidding`;
+    if (!pending) return "Your turn to bid";
+    const bid: Bid = {
+      kind: "bid",
+      level: Number(pending[0]),
+      denom: pending.slice(1) as SuitId,
+    };
+    return `Tap again to bid ${callName(bid)}`;
+  }
+  if (winner) return `${seatLabel(winner)} won the trick`;
+  if (!seat || !contract) return "";
+  if (!yourTurn) return `${seatLabel(seat)} is thinking`;
+  const card = pending && state.hands[seat].find((held) => cardKey(held) === pending);
+  if (card) return `Tap the ${cardName(card).toLowerCase()} again`;
+
+  const from = seat === "N" ? "Partner’s hand: " : "";
+  const say = (text: string) => from + (from ? text : text[0].toUpperCase() + text.slice(1));
+  const led = getLeadSuit(state.trick, state.leadSeat);
+  if (!led) return say("your lead");
+  const suit = SUIT_BY_ID[led].name.toLowerCase().slice(0, -1);
+  return state.hands[seat].some((held) => held.suit === led)
+    ? say(`play a ${suit}`)
+    : say(`no ${suit}s, play any card`);
+}
+
+function SeatPlate({ seat, turn }: { seat: Seat; turn: boolean }) {
+  return <div className={`${css.seat} ${turn ? css.seatTurn : ""}`}>{seatLabel(seat)}</div>;
+}
+
+function AuctionResult({
   contract,
-  trickCount,
-  onNewHand,
+  onStart,
+  onNewDeal,
 }: {
-  theme: BridgeTheme;
-  finalResult: string;
   contract: GameState["contract"];
-  trickCount: { NS: number; EW: number };
-  onNewHand: () => void;
+  onStart: () => void;
+  onNewDeal: () => void;
 }) {
-  return (
-    <div
-      style={{
-        width: "100%",
-        height: "100%",
-        background: theme.bg,
-        color: theme.ink,
-        fontFamily: BRIDGE_FONTS.ui,
-        display: "flex",
-        flexDirection: "column",
-        padding: "32px 24px",
-        gap: 18,
-      }}
-    >
-      <div
-        style={{
-          fontFamily: BRIDGE_FONTS.ui,
-          fontSize: 11,
-          fontWeight: 700,
-          color: theme.inkSoft,
-          letterSpacing: "0.12em",
-          textTransform: "uppercase",
-        }}
-      >
-        Hand complete
-      </div>
-      <div
-        style={{
-          fontFamily: BRIDGE_FONTS.display,
-          fontSize: 32,
-          fontWeight: 500,
-          letterSpacing: "-0.02em",
-          lineHeight: 1.15,
-        }}
-      >
-        {finalResult}
-      </div>
-      <div
-        style={{
-          background: theme.surface,
-          border: `1px solid ${theme.rule}`,
-          borderRadius: 12,
-          padding: "14px 16px",
-          display: "flex",
-          flexDirection: "column",
-          gap: 10,
-        }}
-      >
-        <Row label="Contract" theme={theme}>
-          {contract
-            ? `${contract.level}${
-                contract.denom === "N" ? "NT" : SUIT_BY_ID[contract.denom].glyph
-              }${contract.redoubled ? " redbl" : contract.doubled ? " dbl" : ""} by ${contract.declarer}`
-            : "Passed out"}
-        </Row>
-        <Row label="Tricks" theme={theme}>
-          NS {trickCount.NS} · EW {trickCount.EW}
-        </Row>
-      </div>
-      <div style={{ flex: 1 }} />
-      <button
-        onClick={onNewHand}
-        style={{
-          height: 48,
-          borderRadius: 12,
-          background: theme.accent,
-          color: theme.surface,
-          border: "none",
-          fontFamily: BRIDGE_FONTS.ui,
-          fontWeight: 600,
-          fontSize: 14,
-          cursor: "pointer",
-        }}
-      >
-        Deal next hand →
-      </button>
-    </div>
-  );
-}
-
-function Row({
-  label,
-  children,
-  theme,
-}: {
-  label: string;
-  children: React.ReactNode;
-  theme: BridgeTheme;
-}) {
-  return (
-    <div
-      style={{
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "space-between",
-        fontFamily: BRIDGE_FONTS.ui,
-        fontSize: 13,
-      }}
-    >
-      <span
-        style={{
-          fontSize: 10.5,
-          fontWeight: 700,
-          color: theme.inkSoft,
-          letterSpacing: "0.08em",
-          textTransform: "uppercase",
-        }}
-      >
-        {label}
-      </span>
-      <span style={{ color: theme.ink, fontWeight: 500 }}>{children}</span>
-    </div>
-  );
-}
-
-// ─────────────────────────────────────────────────────────────
-// Desktop bidding pane
-// ─────────────────────────────────────────────────────────────
-function BiddingDesktop({
-  theme,
-  cardStyle,
-  state,
-  onSubmitBid,
-  setSelected,
-  onBeginPlay,
-}: {
-  theme: BridgeTheme;
-  cardStyle: CardStyleName;
-  state: GameState;
-  onSubmitBid: (b: Bid) => void;
-  setSelected: React.Dispatch<React.SetStateAction<Selection>>;
-  onBeginPlay: () => void;
-}) {
-  const myTurn = state.turnSeat === "S";
-  const auctionComplete = isAuctionComplete(state.auction);
-  const last = lastContractBid(state.auction);
-  const trailingPasses = (() => {
-    let n = 0;
-    for (let i = state.auction.length - 1; i >= 0; i--) {
-      if (state.auction[i].bid.kind === "pass") n++;
-      else break;
-    }
-    return n;
-  })();
-  const isClosing =
-    !!last && trailingPasses === 2 && state.auction.length >= 4;
-
-  return (
-    <div
-      className="grid gap-4 lg:grid-cols-[20rem_minmax(0,1fr)]"
-      style={{ fontFamily: BRIDGE_FONTS.ui }}
-    >
-      {/* Auction history pane */}
-      <div className="flex flex-col gap-3">
-        <div className="flex items-center justify-between">
-          <div
-            className="text-[11px] font-bold uppercase tracking-[0.08em]"
-            style={{ color: theme.inkSoft }}
-          >
-            Auction
-          </div>
-          <div className="flex flex-wrap items-center gap-1.5">
-            <VulnPill vuln={state.vuln} theme={theme} />
-            <Chip theme={theme} tone="default">
-              <span style={{ fontWeight: 600 }}>Dealer</span>&nbsp;{state.dealer}
-            </Chip>
-          </div>
-        </div>
-        <BiddingHistory
-          history={state.auction}
-          dealer={state.dealer}
-          theme={theme}
-        />
-        {isClosing && !auctionComplete && (
-          <ContractPreview history={state.auction} theme={theme} />
-        )}
-        {auctionComplete && (
-          <ContractPreview history={state.auction} theme={theme} final />
-        )}
-        <div
-          className="flex items-center justify-center gap-3 rounded-xl border px-4 py-3"
-          style={{
-            background: theme.surface,
-            borderColor: theme.rule,
-          }}
-        >
-          {(["W", "N", "E", "S"] as Seat[]).map((s) => (
-            <SeatPlate
-              key={s}
-              seat={s}
-              name={SEAT_FULL[s]}
-              isDealer={state.dealer === s}
-              isTurn={state.turnSeat === s}
-              isYou={s === "S"}
-              theme={theme}
-              compact
-            />
-          ))}
-        </div>
-        <div
-          className="rounded-xl border px-4 py-3 text-center text-[11px] font-bold uppercase tracking-[0.08em]"
-          style={{
-            background: theme.bg,
-            borderColor: theme.rule,
-            color: theme.inkSoft,
-          }}
-        >
-          {auctionComplete ? (
-            "Auction complete"
-          ) : myTurn ? (
-            "Your turn"
-          ) : state.turnSeat ? (
-            <span className="inline-flex items-center gap-2">
-              <span
-                className="inline-block h-2 w-2 rounded-full"
-                style={{
-                  background: theme.gold,
-                  animation: "pulse 1.4s ease-in-out infinite",
-                }}
-              />
-              Waiting for {SEAT_NAMES[state.turnSeat]}
-            </span>
-          ) : (
-            "Auction complete"
-          )}
-        </div>
-      </div>
-
-      {/* Hand + keypad pane */}
-      <div className="flex flex-col gap-3">
-        <div
-          className="rounded-2xl border px-4 py-4"
-          style={{
-            background: theme.surface,
-            borderColor: theme.rule,
-          }}
-        >
-          <div className="mb-2 flex items-baseline justify-between">
-            <div
-              className="text-[11px] font-bold uppercase tracking-[0.08em]"
-              style={{ color: theme.inkSoft }}
-            >
-              Your hand
-            </div>
-            <div
-              className="text-[12px]"
-              style={{ fontFamily: BRIDGE_FONTS.mono, color: theme.inkSoft }}
-            >
-              {countHCP(state.hands.S)} HCP · {distString(state.hands.S)}
-            </div>
-          </div>
-          <Hand
-            cards={state.hands.S}
-            theme={theme}
-            cardStyle={cardStyle}
-            cardW={56}
-            cardH={80}
-            overlap={26}
-          />
-        </div>
-        {auctionComplete ? (
-          <button
-            onClick={onBeginPlay}
-            className="h-12 rounded-xl border text-[14px] font-bold"
-            style={{
-              background: theme.accent,
-              borderColor: theme.accent,
-              color: theme.surface,
-            }}
-          >
-            Begin play
+  if (!contract)
+    return (
+      <section className={css.auctionResult}>
+        <p className={css.resultLine}>Everyone passed, so there is no play.</p>
+        <div className={css.choices}>
+          <button type="button" className={css.primary} onClick={onNewDeal}>
+            New deal
           </button>
-        ) : myTurn ? (
-          <BiddingKeypad
-            theme={theme}
-            selected={state.selected}
-            setSelected={setSelected}
-            history={state.auction}
-            mySeat="S"
-            onConfirm={() => {
-              if (
-                state.selected.level &&
-                state.selected.denom &&
-                bidIsLegal(
-                  state.selected.level,
-                  state.selected.denom,
-                  state.auction,
-                )
-              ) {
-                onSubmitBid({
-                  kind: "bid",
-                  level: state.selected.level,
-                  denom: state.selected.denom,
-                });
-              }
-            }}
-            onPass={() => onSubmitBid({ kind: "pass" })}
-            onDouble={() => onSubmitBid({ kind: "X" })}
-            onRedouble={() => onSubmitBid({ kind: "XX" })}
-          />
-        ) : (
-          <div
-            className="rounded-2xl border px-6 py-8 text-center"
-            style={{
-              background: theme.surface,
-              borderColor: theme.rule,
-              color: theme.inkSoft,
-            }}
-          >
-            <span className="text-[13px]">
-              Waiting for opponent — will continue automatically.
-            </span>
-          </div>
-        )}
-      </div>
-    </div>
-  );
-}
-
-// ─────────────────────────────────────────────────────────────
-// Desktop play "table from above"
-// ─────────────────────────────────────────────────────────────
-function PlayingTable({
-  theme,
-  cardStyle,
-  contract,
-  declarer,
-  dummySeat,
-  dummyVisible,
-  canPlayDummy,
-  hand,
-  handSeat,
-  dummyHand,
-  trick,
-  leadSeat,
-  turnSeat,
-  trickCount,
-  cardsRemaining,
-  handLabel,
-  onPlayFromHand,
-  onPlayFromDummy,
-}: {
-  theme: BridgeTheme;
-  cardStyle: CardStyleName;
-  contract: Contract;
-  declarer: Seat;
-  dummySeat: Seat;
-  dummyVisible: boolean;
-  canPlayDummy: boolean;
-  hand: CardModel[];
-  handSeat: Seat;
-  dummyHand: CardModel[];
-  trick: TrickMap;
-  leadSeat: Seat | null;
-  turnSeat: Seat | null;
-  trickCount: { NS: number; EW: number };
-  cardsRemaining: { N: number; E: number; S: number; W: number };
-  handLabel: string;
-  onPlayFromHand: (c: CardModel) => void;
-  onPlayFromDummy: (c: CardModel) => void;
-}) {
-  const trumpSuit: SuitId | null =
-    contract.denom === "N" ? null : contract.denom;
-
-  const leadSuit: SuitId | null =
-    leadSeat && trick[leadSeat] ? trick[leadSeat]!.suit : null;
-
-  const playableSet = React.useMemo(() => {
-    if (!leadSuit || turnSeat !== handSeat) {
-      return new Set(hand.map((c) => `${c.suit}${c.rank}`));
-    }
-    const inSuit = hand.filter((c) => c.suit === leadSuit);
-    const pool = inSuit.length > 0 ? inSuit : hand;
-    return new Set(pool.map((c) => `${c.suit}${c.rank}`));
-  }, [hand, handSeat, leadSuit, turnSeat]);
-
-  const dummyPlayable = React.useMemo(() => {
-    if (!dummyVisible || !canPlayDummy) return null;
-    if (turnSeat !== dummySeat) return null;
-    if (!leadSuit) return new Set(dummyHand.map((c) => `${c.suit}${c.rank}`));
-    const inSuit = dummyHand.filter((c) => c.suit === leadSuit);
-    const pool = inSuit.length > 0 ? inSuit : dummyHand;
-    return new Set(pool.map((c) => `${c.suit}${c.rank}`));
-  }, [canPlayDummy, dummyHand, dummySeat, dummyVisible, leadSuit, turnSeat]);
-
-  const annotatedHand: CardModel[] = hand.map((c) => ({
-    ...c,
-    playable: turnSeat === handSeat && playableSet.has(`${c.suit}${c.rank}`),
-    dimmed: turnSeat === handSeat && !playableSet.has(`${c.suit}${c.rank}`),
-  }));
-
-  const statusText = turnSeat === handSeat
-    ? leadSuit
-      ? hand.some((c) => c.suit === leadSuit)
-        ? `Follow suit — ${SUIT_BY_ID[leadSuit].name}`
-        : "No cards in suit — play anything"
-      : "Your lead"
-    : turnSeat
-      ? `${SEAT_NAMES[turnSeat]} to play`
-      : "Settling trick…";
-  const statusTone: "default" | "warn" =
-    turnSeat === handSeat ? "default" : "warn";
-
-  return (
-    <div className="flex flex-col gap-4">
-      <div
-        className="overflow-hidden rounded-2xl border"
-        style={{
-          background: theme.surface,
-          borderColor: theme.rule,
-        }}
-      >
-        <ContractBar
-          contract={contract}
-          declarer={declarer}
-          dummy={dummySeat}
-          trumpSuit={trumpSuit}
-          trickCount={trickCount}
-          theme={theme}
-        />
-      </div>
-
-      <div
-        className="relative rounded-3xl border px-4 py-6 sm:px-6 sm:py-8 md:px-10 md:py-10"
-        style={{
-          background:
-            theme.bgDeep === "oklch(0.32 0.05 155)"
-              ? theme.bgDeep
-              : `radial-gradient(ellipse at center, ${theme.accentSoft} 0%, ${theme.bg} 75%)`,
-          borderColor: theme.rule,
-        }}
-      >
-        <div
-          className="grid items-center gap-4 md:gap-6"
-          style={{
-            gridTemplateAreas: `'n n n' 'w c e' 's s s'`,
-            gridTemplateColumns: "auto minmax(0, 1fr) auto",
-            gridTemplateRows: "auto auto auto",
-            minHeight: 540,
-          }}
-        >
-          {/* North */}
-          <div
-            className="flex flex-col items-center gap-3"
-            style={{ gridArea: "n" }}
-          >
-            <SeatLabel
-              seat="N"
-              name={SEAT_FULL.N}
-              theme={theme}
-              count={cardsRemaining.N}
-              isTurn={turnSeat === "N"}
-              isDummy={dummySeat === "N"}
-            />
-            {handSeat === "N" ? null : dummySeat !== "N" || !dummyVisible ? (
-              <CardBackRow count={cardsRemaining.N} theme={theme} />
-            ) : (
-              <DummyHand
-                cards={dummyHand}
-                theme={theme}
-                cardStyle={cardStyle}
-                playableKeys={dummyPlayable}
-                onCardClick={canPlayDummy ? onPlayFromDummy : undefined}
-                cardW={42}
-                cardH={62}
-              />
-            )}
-          </div>
-
-          {/* West */}
-          <div
-            className="flex flex-col items-center gap-2"
-            style={{ gridArea: "w" }}
-          >
-            <SeatLabel
-              seat="W"
-              name={SEAT_FULL.W}
-              theme={theme}
-              count={cardsRemaining.W}
-              isTurn={turnSeat === "W"}
-              isDummy={dummySeat === "W"}
-            />
-            {dummySeat === "W" && dummyVisible ? (
-              <DummyHand
-                cards={dummyHand}
-                theme={theme}
-                cardStyle={cardStyle}
-                playableKeys={dummyPlayable}
-                onCardClick={canPlayDummy ? onPlayFromDummy : undefined}
-                cardW={34}
-                cardH={50}
-              />
-            ) : (
-              <CardBackStack count={cardsRemaining.W} theme={theme} />
-            )}
-          </div>
-
-          {/* Center trick */}
-          <div
-            className="relative flex items-center justify-center"
-            style={{ gridArea: "c", minHeight: 220 }}
-          >
-            <TrickCenter
-              trick={trick}
-              leadSeat={leadSeat}
-              theme={theme}
-              cardStyle={cardStyle}
-              winnerSeat={null}
-            />
-            <StatusToast theme={theme} tone={statusTone}>
-              {statusText}
-            </StatusToast>
-          </div>
-
-          {/* East */}
-          <div
-            className="flex flex-col items-center gap-2"
-            style={{ gridArea: "e" }}
-          >
-            <SeatLabel
-              seat="E"
-              name={SEAT_FULL.E}
-              theme={theme}
-              count={cardsRemaining.E}
-              isTurn={turnSeat === "E"}
-              isDummy={dummySeat === "E"}
-            />
-            {dummySeat === "E" && dummyVisible ? (
-              <DummyHand
-                cards={dummyHand}
-                theme={theme}
-                cardStyle={cardStyle}
-                playableKeys={dummyPlayable}
-                onCardClick={canPlayDummy ? onPlayFromDummy : undefined}
-                cardW={34}
-                cardH={50}
-              />
-            ) : (
-              <CardBackStack count={cardsRemaining.E} theme={theme} />
-            )}
-          </div>
-
-          {/* Controlled hand */}
-          <div
-            className="flex flex-col items-center gap-3"
-            style={{ gridArea: "s" }}
-          >
-            {dummySeat === "S" && dummyVisible && handSeat !== "S" && (
-              <div className="flex flex-col items-center gap-2">
-                <SeatLabel
-                  seat="S"
-                  name={SEAT_FULL.S}
-                  theme={theme}
-                  count={cardsRemaining.S}
-                  isTurn={turnSeat === "S"}
-                  isDummy
-                  isYou
-                  labelOverride="You · South · Dummy"
-                />
-                <DummyHand
-                  cards={dummyHand}
-                  theme={theme}
-                  cardStyle={cardStyle}
-                  playableKeys={dummyPlayable}
-                  onCardClick={canPlayDummy ? onPlayFromDummy : undefined}
-                  cardW={42}
-                  cardH={62}
-                />
-              </div>
-            )}
-            <SeatLabel
-              seat={handSeat}
-              name={SEAT_FULL[handSeat]}
-              theme={theme}
-              count={cardsRemaining[handSeat]}
-              isTurn={turnSeat === handSeat}
-              isDummy={dummySeat === handSeat}
-              isYou={handSeat === "S"}
-              labelOverride={handLabel}
-            />
-            <Hand
-              cards={annotatedHand}
-              theme={theme}
-              cardStyle={cardStyle}
-              cardW={58}
-              cardH={84}
-              overlap={26}
-              onCardClick={onPlayFromHand}
-            />
-          </div>
+          <button type="button" className={css.quiet} onClick={onStart}>
+            Show all hands
+          </button>
         </div>
-      </div>
-    </div>
-  );
-}
-
-function SeatLabel({
-  seat,
-  name,
-  theme,
-  count,
-  isTurn,
-  isDummy,
-  isYou,
-  labelOverride,
-}: {
-  seat: Seat;
-  name: string;
-  theme: BridgeTheme;
-  count: number;
-  isTurn?: boolean;
-  isDummy?: boolean;
-  isYou?: boolean;
-  labelOverride?: string;
-}) {
+      </section>
+    );
+  const declaring = sideOf(contract.declarer) === "NS";
+  const leader = nextSeat(contract.declarer);
   return (
-    <div className="flex items-center gap-3">
-      <SeatPlate
-        seat={seat}
-        name={name}
-        isTurn={isTurn}
-        isYou={isYou}
-        theme={theme}
-        compact
-      />
-      <div className="flex flex-col">
-        <span
-          className="text-[11px] font-bold uppercase tracking-[0.08em]"
-          style={{ color: theme.inkSoft }}
-        >
-          {labelOverride ?? `${name}${isDummy ? " · Dummy" : ""}`}
-        </span>
-        <span
-          className="text-[10.5px]"
-          style={{ fontFamily: BRIDGE_FONTS.mono, color: theme.inkMute }}
-        >
-          {count} card{count === 1 ? "" : "s"}
-        </span>
-      </div>
-    </div>
+    <section className={css.auctionResult}>
+      <p className={css.resultLine}>
+        <ContractLine contract={contract} />
+      </p>
+      <p>
+        {declaring
+          ? `Win ${tricksNeeded(contract)} of the 13 tricks to make it. You play partner’s cards as well as your own.`
+          : `Win ${tricksNeeded(contract)} of the 13 tricks to beat it.`}{" "}
+        {leader === "S" ? "You lead the first card." : `${seatLabel(leader)} leads the first card.`}
+      </p>
+      <button type="button" className={css.primary} onClick={onStart}>
+        Start play
+      </button>
+    </section>
   );
 }
 
-function CardBackRow({
-  count,
-  theme,
-}: {
-  count: number;
-  theme: BridgeTheme;
-}) {
-  const visible = Math.min(count, 13);
-  return (
-    <div className="flex">
-      {Array.from({ length: visible }).map((_, i) => (
-        <div key={i} style={{ marginLeft: i === 0 ? 0 : -22 }}>
-          <CardBackStack count={1} theme={theme} />
-        </div>
-      ))}
-    </div>
-  );
-}
-
-// ─────────────────────────────────────────────────────────────
-// Right rail (lg+)
-// ─────────────────────────────────────────────────────────────
-function RightRail({
-  theme,
-  state,
-}: {
-  theme: BridgeTheme;
-  state: GameState;
-}) {
+/** Everything that is not needed to play the next card. */
+function PlayMenu({ state, onNewDeal }: { state: GameState; onNewDeal: () => void }) {
+  const last = state.tricks.at(-1);
   return (
     <>
-      <div
-        className="rounded-2xl border p-4"
-        style={{
-          background: theme.surface,
-          borderColor: theme.rule,
-        }}
-      >
-        <div
-          className="mb-2 text-[11px] font-bold uppercase tracking-[0.08em]"
-          style={{ color: theme.inkSoft }}
-        >
-          Score
-        </div>
-        <div className="flex items-center justify-between">
-          <ScoreBlock label="NS" value={state.trickCount.NS} theme={theme} />
-          <ScoreBlock label="EW" value={state.trickCount.EW} theme={theme} />
-        </div>
-        {state.contract && (
-          <div
-            className="mt-3 rounded-lg border px-3 py-2 text-[12px]"
-            style={{
-              background: theme.bg,
-              borderColor: theme.rule,
-              color: theme.inkSoft,
-            }}
-          >
-            <span style={{ fontWeight: 700 }}>
-              {state.contract.level}
-              {state.contract.denom === "N"
-                ? "NT"
-                : SUIT_BY_ID[state.contract.denom].glyph}
-            </span>
-            <span> by {state.contract.declarer}</span>
-            {state.contract.doubled && (
-              <span style={{ color: theme.danger, marginLeft: 6 }}>dbl</span>
-            )}
-            {state.contract.redoubled && (
-              <span style={{ color: theme.gold, marginLeft: 6 }}>rdbl</span>
-            )}
-          </div>
+      <button type="button" className={css.quiet} popoverTarget="play-menu">
+        Menu
+      </button>
+      <div id="play-menu" popover="auto" className={css.menu}>
+        {last && (
+          <>
+            <h2>Last trick</h2>
+            <LastTrick trick={last} />
+          </>
         )}
-      </div>
-
-      <div
-        className="rounded-2xl border p-4"
-        style={{ background: theme.surface, borderColor: theme.rule }}
-      >
-        <div
-          className="mb-2 text-[11px] font-bold uppercase tracking-[0.08em]"
-          style={{ color: theme.inkSoft }}
-        >
-          Auction
-        </div>
-        <BiddingHistory
-          history={state.auction}
-          dealer={state.dealer}
-          theme={theme}
-        />
-      </div>
-
-      <div
-        className="rounded-2xl border p-4"
-        style={{ background: theme.surface, borderColor: theme.rule }}
-      >
-        <TrickHistoryStrip tricks={state.tricks} theme={theme} />
+        <h2>Bidding</h2>
+        <Auction auction={state.auction} dealer={state.dealer} vuln={state.vuln} />
+        <button type="button" className={css.quiet} onClick={onNewDeal}>
+          New deal
+        </button>
       </div>
     </>
   );
 }
 
-function ScoreBlock({
-  label,
+const COARSE = "(pointer: coarse)";
+function useCoarsePointer() {
+  return React.useSyncExternalStore(
+    (onChange) => {
+      const query = window.matchMedia(COARSE);
+      query.addEventListener("change", onChange);
+      return () => query.removeEventListener("change", onChange);
+    },
+    () => window.matchMedia(COARSE).matches,
+  );
+}
+
+function SystemSwitch({
   value,
-  theme,
+  current,
+  onChange,
 }: {
-  label: string;
-  value: number;
-  theme: BridgeTheme;
+  value: BridgeSystem;
+  current: BridgeSystem;
+  onChange: (system: BridgeSystem) => void;
 }) {
   return (
-    <div className="flex flex-col items-center gap-1">
-      <span
-        className="text-[10px] font-bold uppercase tracking-[0.1em]"
-        style={{ color: theme.inkSoft }}
-      >
-        {label}
-      </span>
-      <span
-        className="text-2xl"
-        style={{
-          fontFamily: BRIDGE_FONTS.display,
-          fontWeight: 500,
-          color: theme.ink,
-          letterSpacing: "-0.02em",
-        }}
-      >
-        {value}
-      </span>
+    <div className={css.system}>
+      {value !== current ? (
+        <span role="status" className={css.systemNote}>
+          Starts next deal
+        </span>
+      ) : (
+        <span className={css.systemLabel}>Bidding system</span>
+      )}
+      <div role="group" aria-label="Bidding system" className={css.segmented}>
+        {SYSTEMS.map((system) => (
+          <button
+            key={system}
+            type="button"
+            aria-pressed={system === value}
+            onClick={() => onChange(system)}
+          >
+            {system}
+          </button>
+        ))}
+      </div>
     </div>
   );
 }

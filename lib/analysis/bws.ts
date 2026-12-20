@@ -90,7 +90,7 @@ function buildDirectory(reader: MDBReader): PairDirectory {
   return { names };
 }
 
-function distinctPairs(results: RawResult[]): PairId[] {
+export function distinctPairs(results: RawResult[]): PairId[] {
   const seen = new Set<string>();
   const out: PairId[] = [];
   const add = (side: Side, number: number) => {

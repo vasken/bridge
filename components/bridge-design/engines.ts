@@ -1,285 +1,151 @@
-import {
-  bidIsLegal,
-  canDouble,
-  canRedouble,
-  chooseAutoBid,
-  getLeadSuit,
-  legalCardsForPlay,
-} from "./game-engine";
-import {
-  auctionToBenCtx,
-  cardKey,
-  dummySeatForContract,
-  findMatchingCard,
-  handToPbn,
-  parseBenBid,
-  parseBenCard,
-  playedCardsInOrder,
-  playedCardsToBen,
-  toBenVulnerability,
-  type BridgeEngineState,
-} from "./engine-serializers";
+// The computer players. Everything runs in web workers in the browser: one for
+// the rule-based bidder, and a small pool that simulates card play.
+import type { CardPlayMethods } from "./dds.worker";
+import type { BridgeEngineState } from "./engine-serializers";
+import { findMatchingCard } from "./engine-serializers";
+import { bidIsLegal, canDouble, canRedouble } from "./game-engine";
+import { chooseCard, mergeTallies } from "./monte-carlo";
+import type { CostlyPlay } from "./play-review";
+import { buildPlayerView } from "./player-view";
+import type { AuctionContext, BridgeSystem, DealTable } from "./rbb-core";
+import type { BiddingMethods } from "./rbb.worker";
+import type { AuctionKnowledge } from "./sampler";
 import type { Bid, CardModel, Seat } from "./tokens";
+import { connect, readyWithin, type RpcClient } from "./worker-rpc";
 
 export type { BridgeEngineState } from "./engine-serializers";
+export type { BridgeSystem } from "./rbb-core";
+
+export type HandReviewData = DealTable & { costly: CostlyPlay[] };
+
+export type FinishedHand = BridgeEngineState & {
+  initialHands: Record<Seat, CardModel[]>;
+};
 
 export type BridgeEngine = {
   bid(state: BridgeEngineState, seat: Seat): Promise<Bid>;
-  playCard(state: BridgeEngineState, seat: Seat): Promise<CardModel | null>;
-  lead(state: BridgeEngineState, seat: Seat): Promise<CardModel | null>;
-  available(): Promise<boolean>;
+  playCard(state: BridgeEngineState, seat: Seat): Promise<CardModel>;
+  /** Starts loading and reads the auction, so the first card is not delayed. */
+  prepare(state: BridgeEngineState): void;
+  review(hand: FinishedHand): Promise<HandReviewData>;
 };
 
-type FetchResponse = {
-  ok: boolean;
-  status: number;
-  json(): Promise<unknown>;
-};
+const PLAY_BUDGET_MS = 1200;
+// One hard deal can hold a worker up well past the budget; go on without it.
+const STRAGGLER_MS = 200;
+const MAX_SAMPLES = 240;
 
-type Fetcher = (input: string, init: RequestInit) => Promise<FetchResponse>;
-
-type BenEngineOptions = {
-  baseUrl?: string;
-  timeoutMs?: number;
-  fetcher?: Fetcher;
-  fallback?: BridgeEngine;
-};
-
-const DEFAULT_BEN_API_URL = "/api/ben";
-const DEFAULT_BEN_TIMEOUT_MS = 2000;
-
-function legalReturnedCard(
+export function legalReturnedBid(
   state: BridgeEngineState,
   seat: Seat,
-  card: CardModel | null,
-) {
-  if (!card) return null;
-  const legal = legalCardsForPlay(
-    state.hands[seat],
-    getLeadSuit(state.trick, state.leadSeat),
-  );
-  return findMatchingCard(legal, card);
-}
-
-function legalReturnedBid(
-  state: BridgeEngineState,
-  seat: Seat,
-  bid: Bid | null,
-) {
-  if (!bid) return null;
+  bid: Bid,
+): Bid | null {
   if (bid.kind === "pass") return bid;
   if (bid.kind === "X") return canDouble(state.auction, seat) ? bid : null;
   if (bid.kind === "XX") return canRedouble(state.auction, seat) ? bid : null;
   return bidIsLegal(bid.level, bid.denom, state.auction) ? bid : null;
 }
 
-function chooseLocalBid(state: BridgeEngineState, seat: Seat) {
-  return chooseAutoBid(state.auction, seat, state.hands[seat]);
-}
+let bidder: RpcClient<BiddingMethods> | null = null;
+let solvers: RpcClient<CardPlayMethods>[] | null = null;
 
-let ddsImportPromise: Promise<typeof import("./dds-adapter")> | null = null;
-
-function loadDds() {
-  ddsImportPromise ??= import("./dds-adapter");
-  return ddsImportPromise;
-}
-
-export function createDdsEngine(): BridgeEngine {
-  async function chooseDdsCard(state: BridgeEngineState, seat: Seat) {
-    const legal = legalCardsForPlay(
-      state.hands[seat],
-      getLeadSuit(state.trick, state.leadSeat),
-    );
-    if (!state.contract || legal.length === 0) return null;
-    if (legal.length === 1) return legal[0];
-
-    try {
-      const { solveDdsCards } = await loadDds();
-      const results = await solveDdsCards(state, seat);
-      const scores = new Map(
-        results.map((result) => [cardKey(result.card), result.result]),
-      );
-      const legalScores = legal
-        .map((card) => ({ card, score: scores.get(cardKey(card)) }))
-        .filter(
-          (entry): entry is { card: CardModel; score: number } =>
-            typeof entry.score === "number",
-        );
-      if (legalScores.length === 0) return null;
-      const bestScore = Math.max(...legalScores.map((entry) => entry.score));
-      return (
-        legalScores.find((entry) => entry.score === bestScore)?.card ?? null
-      );
-    } catch {
-      return null;
-    }
-  }
-
-  return {
-    async available() {
-      try {
-        await loadDds();
-        return true;
-      } catch {
-        return false;
-      }
-    },
-    async bid(state, seat) {
-      return chooseLocalBid(state, seat);
-    },
-    async playCard(state, seat) {
-      return chooseDdsCard(state, seat);
-    },
-    async lead(state, seat) {
-      return chooseDdsCard(state, seat);
-    },
-  };
-}
-
-function buildBenUrl(
-  baseUrl: string,
-  path: "bid" | "bids" | "lead" | "play",
-  params: Record<string, string>,
-) {
-  const normalizedBase = baseUrl.endsWith("/") ? baseUrl : `${baseUrl}/`;
-  const browserOrigin =
-    typeof window === "undefined" ? "http://localhost" : window.location.origin;
-  const url = new URL(
-    path,
-    normalizedBase.startsWith("/")
-      ? `${browserOrigin}${normalizedBase}`
-      : normalizedBase,
+function getBidder() {
+  bidder ??= connect<BiddingMethods>(
+    new Worker(new URL("./rbb.worker.ts", import.meta.url)),
   );
-  Object.entries(params).forEach(([key, value]) => {
-    url.searchParams.set(key, value);
+  return bidder;
+}
+
+const connectSolver = () =>
+  connect<CardPlayMethods>(new Worker(new URL("./dds.worker.ts", import.meta.url)));
+
+function getSolvers() {
+  if (!solvers) {
+    // Each solver holds its own tables in memory, so use fewer on phones.
+    const limit = window.matchMedia("(pointer: coarse)").matches ? 2 : 4;
+    const spare = (navigator.hardwareConcurrency || 2) - 1;
+    solvers = Array.from({ length: Math.max(1, Math.min(limit, spare)) }, connectSolver);
+  }
+  return solvers;
+}
+
+/** Drops the workers so the next request reloads them, after a failure. */
+export function resetBridgeEngines() {
+  bidder?.close();
+  solvers?.forEach((solver) => solver.close());
+  bidder = null;
+  solvers = null;
+}
+
+export function createBridgeEngines({ system }: { system: BridgeSystem }): BridgeEngine {
+  const contextOf = ({ dealer, vuln, auction }: BridgeEngineState): AuctionContext => ({
+    system,
+    dealer,
+    vuln,
+    auction,
   });
-  return normalizedBase.startsWith("/")
-    ? `${url.pathname}${url.search}`
-    : url.toString();
-}
 
-async function fetchBenJson(
-  fetcher: Fetcher,
-  url: string,
-  timeoutMs: number,
-) {
-  const controller = new AbortController();
-  const timeout = globalThis.setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    const response = await fetcher(url, { signal: controller.signal });
-    if (!response.ok) {
-      throw new Error(`BEN request failed with HTTP ${response.status}`);
+  // The auction array is unchanged throughout the play, so it keys the reading.
+  const readings = new WeakMap<object, Promise<AuctionKnowledge>>();
+  function readAuction(state: BridgeEngineState) {
+    let reading = readings.get(state.auction);
+    if (!reading) {
+      reading = getBidder().call("readAuction", contextOf(state));
+      readings.set(state.auction, reading);
+      reading.catch(() => readings.delete(state.auction));
     }
-    return response.json();
-  } finally {
-    globalThis.clearTimeout(timeout);
-  }
-}
-
-function defaultFetcher(input: string, init: RequestInit) {
-  return fetch(input, init);
-}
-
-function benCommonParams(state: BridgeEngineState, seat: Seat) {
-  return {
-    hand: handToPbn(state.hands[seat]),
-    seat,
-    dealer: state.dealer,
-    vul: toBenVulnerability(state.vuln, seat),
-    ctx: auctionToBenCtx(state.auction),
-  };
-}
-
-export function createBenEngine(options: BenEngineOptions = {}): BridgeEngine {
-  const baseUrl = options.baseUrl ?? DEFAULT_BEN_API_URL;
-  const timeoutMs = options.timeoutMs ?? DEFAULT_BEN_TIMEOUT_MS;
-  const fetcher = options.fetcher ?? defaultFetcher;
-  const fallback = options.fallback ?? createDdsEngine();
-
-  async function requestBenBid(state: BridgeEngineState, seat: Seat) {
-    const url = buildBenUrl(baseUrl, "bid", {
-      ...benCommonParams(state, seat),
-      tournament: "mp",
-    });
-    const data = await fetchBenJson(fetcher, url, timeoutMs);
-    const bid =
-      data && typeof data === "object" && "bid" in data
-        ? parseBenBid(data.bid)
-        : null;
-    return legalReturnedBid(state, seat, bid);
-  }
-
-  async function requestBenLead(state: BridgeEngineState, seat: Seat) {
-    const url = buildBenUrl(baseUrl, "lead", benCommonParams(state, seat));
-    const data = await fetchBenJson(fetcher, url, timeoutMs);
-    const card =
-      data && typeof data === "object" && "card" in data
-        ? parseBenCard(data.card)
-        : null;
-    return legalReturnedCard(state, seat, card);
-  }
-
-  async function requestBenPlay(state: BridgeEngineState, seat: Seat) {
-    if (!state.contract) return null;
-    const dummySeat = dummySeatForContract(state.contract);
-    const url = buildBenUrl(baseUrl, "play", {
-      ...benCommonParams(state, seat),
-      dummy: handToPbn(state.hands[dummySeat]),
-      played: playedCardsToBen(state),
-    });
-    const data = await fetchBenJson(fetcher, url, timeoutMs);
-    const card =
-      data && typeof data === "object" && "card" in data
-        ? parseBenCard(data.card)
-        : null;
-    return legalReturnedCard(state, seat, card);
+    return reading;
   }
 
   return {
-    async available() {
-      try {
-        await fetchBenJson(
-          fetcher,
-          buildBenUrl(baseUrl, "bids", { ctx: "" }),
-          Math.min(timeoutMs, 750),
-        );
-        return true;
-      } catch {
-        return false;
-      }
-    },
     async bid(state, seat) {
-      try {
-        return (await requestBenBid(state, seat)) ?? fallback.bid(state, seat);
-      } catch {
-        return fallback.bid(state, seat);
-      }
+      const call = await getBidder().call("chooseCall", {
+        context: contextOf(state),
+        hand: state.hands[seat],
+      });
+      const legal = legalReturnedBid(state, seat, call);
+      if (!legal) throw new Error("The bidding engine made an illegal call");
+      return legal;
     },
-    async playCard(state, seat) {
-      try {
-        return (await requestBenPlay(state, seat)) ?? fallback.playCard(state, seat);
-      } catch {
-        return fallback.playCard(state, seat);
-      }
-    },
-    async lead(state, seat) {
-      try {
-        const hasPlayedCards = playedCardsInOrder(state).length > 0;
-        const card = hasPlayedCards
-          ? await requestBenPlay(state, seat)
-          : await requestBenLead(state, seat);
-        return card ?? fallback.lead(state, seat);
-      } catch {
-        return fallback.lead(state, seat);
-      }
-    },
-  };
-}
 
-export function createBridgeEngines() {
-  const dds = createDdsEngine();
-  return {
-    bidding: createBenEngine({ fallback: dds }),
-    play: dds,
+    async playCard(state, seat) {
+      const view = buildPlayerView(state, seat);
+      if (!view || view.legal.length === 0) throw new Error("No card to play");
+      if (view.legal.length === 1) return view.legal[0];
+      const knowledge = await readAuction(state);
+      const pool = getSolvers();
+      const tallies = await readyWithin(
+        pool.map((solver) =>
+          solver.call("simulate", {
+            view,
+            knowledge,
+            maxSamples: Math.ceil(MAX_SAMPLES / pool.length),
+            budgetMs: PLAY_BUDGET_MS,
+          }),
+        ),
+        PLAY_BUDGET_MS + STRAGGLER_MS,
+      );
+      const card = findMatchingCard(
+        state.hands[seat],
+        chooseCard(view, mergeTallies(tallies)),
+      );
+      if (!card) throw new Error("The simulation chose a card not in hand");
+      return card;
+    },
+
+    prepare(state) {
+      getSolvers();
+      readAuction(state).catch(() => undefined);
+    },
+
+    async review({ initialHands: hands, dealer, vuln, auction, contract, tricks }) {
+      const [table, costly] = await Promise.all([
+        getBidder().call("analyseDeal", { hands, dealer, vuln, auction }),
+        contract
+          ? getSolvers()[0].call("findCostlyPlays", { hands, contract, tricks })
+          : [],
+      ]);
+      return { ...table, costly };
+    },
   };
 }

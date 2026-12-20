@@ -7,9 +7,10 @@ import {
   handToPbn,
   toBridgeToolsCard,
   trickCardsInOrder,
-  type BridgeEngineState,
+  type EngineTrickMap,
 } from "./engine-serializers";
-import type { CardModel, Seat } from "./tokens";
+import { getLeadSuit, legalCardsForPlay } from "./game-engine";
+import { RANK_VALUE, RANKS, type CardModel, type Seat, type SuitId } from "./tokens";
 
 const ddsWasmUrl = new URL(
   "@bridge-tools/dd/wasm/compiled.wasm",
@@ -26,10 +27,22 @@ type DdsModuleInstance = DDSModule & {
   _free(pointer: number): void;
 };
 
-export type DdsCardScore = {
-  card: CardModel;
-  result: number;
+/** A position with all four hands known. */
+export type DdsPosition = {
+  /** Cards still held; cards in the current trick are excluded. */
+  hands: Record<Seat, CardModel[]>;
+  trick: EngineTrickMap;
+  leadSeat: Seat | null;
+  trump: SuitId;
+  /** The seat to play. */
+  seat: Seat;
 };
+
+/**
+ * For every legal card (by `cardKey`), the tricks the player's side takes from
+ * here, counting the current one, with best play all round.
+ */
+export type DdsSolver = (position: DdsPosition) => Map<string, number>;
 
 const BYTES_PER_INT = 4;
 const INTS_PER_RESULT = 3;
@@ -96,49 +109,21 @@ const COMPASS_TO_DDS: Record<Seat, number> = {
   W: 3,
 };
 
-const RANK_BELOW: Partial<Record<Types.Rank, Types.Rank>> = {
-  A: "K",
-  K: "Q",
-  Q: "J",
-  J: "T",
-  T: "9",
-  "9": "8",
-  "8": "7",
-  "7": "6",
-  "6": "5",
-  "5": "4",
-  "4": "3",
-  "3": "2",
-};
-
-let ddsModulePromise: Promise<DdsModuleInstance> | null = null;
-
-function getDdsModule() {
-  const createModule = createDdsModule as (moduleArg?: {
+async function createModule(wasmBinary?: Uint8Array) {
+  const create = createDdsModule as (moduleArg?: {
     locateFile?: (path: string) => string;
+    wasmBinary?: Uint8Array;
   }) => Promise<DdsModuleInstance>;
-  ddsModulePromise ??= createModule({
-    locateFile(path) {
-      return path.endsWith(".wasm") ? ddsWasmUrl : path;
-    },
-  }).then((module) => {
-    module._dds_init();
-    return module;
+  const ddsModule = await create({
+    wasmBinary,
+    locateFile: (path) => (path.endsWith(".wasm") ? ddsWasmUrl : path),
   });
-  return ddsModulePromise;
+  ddsModule._dds_init();
+  return ddsModule;
 }
 
-function dealToPbn(state: BridgeEngineState) {
-  return [
-    "N:",
-    handToPbn(state.hands.N),
-    " ",
-    handToPbn(state.hands.E),
-    " ",
-    handToPbn(state.hands.S),
-    " ",
-    handToPbn(state.hands.W),
-  ].join("");
+function dealToPbn(hands: Record<Seat, CardModel[]>) {
+  return `N:${(["N", "E", "S", "W"] as const).map((s) => handToPbn(hands[s])).join(" ")}`;
 }
 
 function convertCardToDDS(card: CardModel | undefined): DdsRawCard {
@@ -157,81 +142,84 @@ function convertCardFromDDS(card: DdsRawCard): CardModel {
   });
 }
 
-function cardBelow(card: CardModel): CardModel | null {
-  const bridgeToolsCard = toBridgeToolsCard(card);
-  const rank = RANK_BELOW[bridgeToolsCard.rank];
-  if (!rank) return null;
-  return fromBridgeToolsCard({ suit: bridgeToolsCard.suit, rank });
-}
-
-function containsCard(hand: CardModel[], card: CardModel) {
-  const key = cardKey(card);
-  return hand.some((candidate) => cardKey(candidate) === key);
-}
-
 function initialiseResultPointer(module: DdsModuleInstance) {
   const resultPointer = module._malloc(
     CARDS_IN_HAND * INTS_PER_RESULT * BYTES_PER_INT,
   );
-  for (let i = 0; i < CARDS_IN_HAND; i++) {
+  for (let i = 0; i < CARDS_IN_HAND * INTS_PER_RESULT; i++) {
     module.setValue(resultPointer + i * BYTES_PER_INT, -1, "i32");
   }
   return resultPointer;
 }
 
-function readDdsResults(
-  module: DdsModuleInstance,
-  resultPointer: number,
-  hand: CardModel[],
-) {
-  const results: DdsCardScore[] = [];
+function readDdsResults(ddsModule: DdsModuleInstance, resultPointer: number) {
+  const scores = new Map<string, number>();
   for (let i = 0; i < CARDS_IN_HAND; i++) {
-    const currentIndex = resultPointer + i * BYTES_PER_INT * INTS_PER_RESULT;
-    const rank = module.getValue(currentIndex, "i32");
-    const suit = module.getValue(currentIndex + BYTES_PER_INT, "i32");
-    const tricks = module.getValue(currentIndex + 2 * BYTES_PER_INT, "i32");
-    if (rank === -1 || rank === 0) break;
-    const card = convertCardFromDDS({ rank, suit });
-    results.push({ card, result: tricks });
-
-    let equivalentCard = cardBelow(card);
-    while (equivalentCard && containsCard(hand, equivalentCard)) {
-      results.push({ card: equivalentCard, result: tricks });
-      equivalentCard = cardBelow(equivalentCard);
-    }
+    const at = resultPointer + i * BYTES_PER_INT * INTS_PER_RESULT;
+    const rank = ddsModule.getValue(at, "i32");
+    const suit = ddsModule.getValue(at + BYTES_PER_INT, "i32");
+    const tricks = ddsModule.getValue(at + 2 * BYTES_PER_INT, "i32");
+    if (rank <= 0) break;
+    scores.set(cardKey(convertCardFromDDS({ rank, suit })), tricks);
   }
-  return results;
+  return scores;
 }
 
-export async function solveDdsCards(
-  state: BridgeEngineState,
-  seat: Seat,
-): Promise<DdsCardScore[]> {
-  if (!state.contract) return [];
-  const ddsModule = await getDdsModule();
-  const trickCards = trickCardsInOrder(state.trick, state.leadSeat).slice(0, 3);
-  const card0 = convertCardToDDS(trickCards[0] ?? undefined);
-  const card1 = convertCardToDDS(trickCards[1] ?? undefined);
-  const card2 = convertCardToDDS(trickCards[2] ?? undefined);
-  const dealStringPointer = ddsModule.allocateUTF8(dealToPbn(state));
-  const resultPointer = initialiseResultPointer(ddsModule);
-
-  try {
-    ddsModule._dds_solve_board(
-      TRUMP_TO_DDS[state.contract.denom === "N" ? "NT" : state.contract.denom],
-      COMPASS_TO_DDS[state.leadSeat ?? seat],
-      card0.suit,
-      card0.rank,
-      card1.suit,
-      card1.rank,
-      card2.suit,
-      card2.rank,
-      dealStringPointer,
-      resultPointer,
-    );
-    return readDdsResults(ddsModule, resultPointer, state.hands[seat]);
-  } finally {
-    ddsModule._free(resultPointer);
-    ddsModule._free(dealStringPointer);
+/**
+ * The solver reports one card per group of equals. Two cards are equals when
+ * every rank between them has gone in earlier tricks or is in the same hand.
+ */
+function fillEquals(
+  scores: Map<string, number>,
+  { hands, trick, leadSeat, seat }: DdsPosition,
+) {
+  const hand = hands[seat];
+  const own = new Set(hand.map(cardKey));
+  const inPlay = new Set(
+    [...Object.values(hands).flat(), ...trickCardsInOrder(trick, leadSeat)].map(cardKey),
+  );
+  const legal = legalCardsForPlay(hand, getLeadSuit(trick, leadSeat));
+  for (const card of legal) {
+    if (scores.has(cardKey(card))) continue;
+    for (const step of [1, -1]) {
+      let index = RANK_VALUE[card.rank] - 2 + step;
+      for (; index >= 0 && index < RANKS.length; index += step) {
+        const key = cardKey({ suit: card.suit, rank: RANKS[index] });
+        const score = own.has(key) ? scores.get(key) : undefined;
+        if (score !== undefined) scores.set(cardKey(card), score);
+        if (score !== undefined || (inPlay.has(key) && !own.has(key))) break;
+      }
+      if (scores.has(cardKey(card))) break;
+    }
   }
+  return scores;
+}
+
+/** Loads the solver. `wasmBinary` is for Node, where the bundled URL is unusable. */
+export async function loadDdsSolver(wasmBinary?: Uint8Array): Promise<DdsSolver> {
+  const ddsModule = await createModule(wasmBinary);
+  return (position) => {
+    const played = trickCardsInOrder(position.trick, position.leadSeat);
+    const [card0, card1, card2] = [0, 1, 2].map((i) => convertCardToDDS(played[i]));
+    const dealStringPointer = ddsModule.allocateUTF8(dealToPbn(position.hands));
+    const resultPointer = initialiseResultPointer(ddsModule);
+    try {
+      ddsModule._dds_solve_board(
+        TRUMP_TO_DDS[position.trump === "N" ? "NT" : position.trump],
+        COMPASS_TO_DDS[position.leadSeat ?? position.seat],
+        card0.suit,
+        card0.rank,
+        card1.suit,
+        card1.rank,
+        card2.suit,
+        card2.rank,
+        dealStringPointer,
+        resultPointer,
+      );
+      return fillEquals(readDdsResults(ddsModule, resultPointer), position);
+    } finally {
+      ddsModule._free(resultPointer);
+      ddsModule._free(dealStringPointer);
+    }
+  };
 }

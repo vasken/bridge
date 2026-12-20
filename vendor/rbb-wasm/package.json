@@ -1,0 +1,21 @@
+{
+  "name": "rbb-wasm",
+  "type": "module",
+  "description": "Browser (WASM) build of rusty-bidding-bot: JSON API over the engine",
+  "version": "0.25.0",
+  "license": "MIT OR Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/bridge-craftwork/rusty-bidding-bot"
+  },
+  "files": [
+    "rbb_wasm_bg.wasm",
+    "rbb_wasm.js",
+    "rbb_wasm.d.ts"
+  ],
+  "main": "rbb_wasm.js",
+  "types": "rbb_wasm.d.ts",
+  "sideEffects": [
+    "./snippets/*"
+  ]
+}
