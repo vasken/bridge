@@ -82,7 +82,7 @@ export type Action =
 // vulnerability pattern shifts by one each time the dealer returns to North.
 const VULN_CYCLE: Vuln[] = ["none", "NS", "EW", "both"];
 
-const emptyTrick = (): TrickMap => ({ N: null, E: null, S: null, W: null });
+export const emptyTrick = (): TrickMap => ({ N: null, E: null, S: null, W: null });
 
 export function boardNumber(dealId: number) {
   return ((dealId - 1) % 16) + 1;

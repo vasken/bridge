@@ -11,6 +11,10 @@ import { rotateTable, stepsToBottom, turnSeatBy, withLastTrickDown } from "./vie
 
 const SEATS = ["N", "E", "S", "W"] as const;
 
+const ONE_HEART_BY_EAST = {
+  level: 1, denom: "H", declarer: "E", doubled: false, redoubled: false,
+} as const;
+
 /** Every table view of one hand, as `viewer` sees it. East declares 1NT. */
 function hand(viewer: Seat): TableView[] {
   let game = initGame({ hands: dealRandomHands(seededRng(4)), system: "SAYC" }, 2);
@@ -20,7 +24,11 @@ function hand(viewer: Seat): TableView[] {
     views.push({
       ...empty,
       seat: viewer,
-      totals: { NS: 100, EW: 40 },
+      scores: [
+        { dealId: 1, vuln: "NS", contract: ONE_HEART_BY_EAST, tricks: 5, score: 200 },
+        { dealId: 2, vuln: "both", contract: null, tricks: 0, score: 0 },
+      ],
+      totals: { NS: 200, EW: 0 },
       game: viewGame(game, viewer, () => true),
     });
   show();
@@ -60,6 +68,10 @@ test("your seat is at the bottom, with your side and vulnerability", () => {
     const mySide = sideOf(seat);
     assert.equal(turned.game!.vuln, mySide === "NS" ? "NS" : "EW");
     assert.equal(turned.totals.NS, first.totals[mySide]);
+    const [line] = turned.scores;
+    assert.equal(line.score, mySide === "NS" ? 200 : -200);
+    assert.equal(line.vuln, mySide);
+    assert.equal(line.contract!.declarer, turnSeatBy("E", steps));
     assert.equal(turned.game!.contract!.declarer, turnSeatBy("E", steps));
     assert.equal(sideOf(turned.game!.contract!.declarer) === "NS", mySide === "EW");
   }

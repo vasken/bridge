@@ -46,6 +46,13 @@ with trying every deal of three-card endings.
 
 Bots never claim themselves.
 
+## Score pad
+
+Every finished board adds a line to the score pad: `score-pad.ts` works it out and
+`ScorePad.tsx` shows it. A solo pad is kept in the browser by `solo-session.ts`, so it
+survives a reload, and starts afresh after 12 hours away. A board played again keeps
+one line, with its latest result. A hand left unfinished scores nothing.
+
 ## Undo
 
 In a solo game, undo returns to the player's last choice and takes back what the
@@ -56,6 +63,10 @@ one are skipped. The bots choose again, so they may play differently.
 
 After a hand, `play-review.ts` solves every position to find the cards that cost
 a trick. The bidding engine supplies par and the table of makeable tricks.
+
+In a solo game each of those cards leads back into the hand, just before it was
+played. The player chooses again; a bot is given the better card. Undo returns to
+the result.
 
 The results page lists double dummy makes the way ACBL hand records do; a test
 checks this against a real one.

@@ -3,6 +3,7 @@
 import type { GameView } from "@/components/bridge-design/game-state";
 import type { PlayerView } from "@/components/bridge-design/player-view";
 import type { AuctionContext, BridgeSystem } from "@/components/bridge-design/rbb-core";
+import type { ScoreLine, Totals } from "@/components/bridge-design/score-pad";
 import {
   RANKS,
   type Bid,
@@ -62,7 +63,10 @@ export type TableView = {
   seats: Record<Seat, SeatView | null>;
   /** The bidding system for the next deal. */
   system: BridgeSystem;
-  totals: { NS: number; EW: number };
+  /** The latest boards finished here, oldest first. */
+  scores: ScoreLine[];
+  /** Over every board, listed or not. */
+  totals: Totals;
   handInProgress: boolean;
   /** Only for people with a seat. */
   game: GameView | null;

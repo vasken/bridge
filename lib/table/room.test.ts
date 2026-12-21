@@ -8,6 +8,7 @@ import {
   SEAT_ORDER,
 } from "@/components/bridge-design/game-engine";
 import { callIsLegal, type GameState } from "@/components/bridge-design/game-state";
+import { addUp } from "@/components/bridge-design/score-pad";
 import { seededRng } from "@/components/bridge-design/test-helpers";
 import type { Bid, CardModel, Seat, SuitId } from "@/components/bridge-design/tokens";
 import { IDLE_MS, parseClientMessage, type ClientMessage } from "./protocol";
@@ -17,6 +18,7 @@ import {
   BOT_TIMEOUT_MS,
   controller,
   createRoom,
+  MAX_SCORES,
   nextBotJob,
   viewRoom,
   welcomeBack,
@@ -85,11 +87,26 @@ test("a full table is dealt, bid, played and scored", () => {
   assert.equal(room.game!.tricks.length, 13);
   assert.ok(room.totals.NS > 0 !== room.totals.EW > 0);
 
-  const { totals } = room;
+  const { totals, scores } = room;
+  assert.equal(scores!.length, 1);
+  assert.deepEqual(addUp(scores!), totals);
   room = must(room, "W", { type: "deal", turn: room.turn });
   assert.equal(room.game!.dealId, 2);
   assert.equal(room.game!.dealer, "E");
   assert.deepEqual(room.totals, totals);
+  assert.deepEqual(room.scores, scores);
+});
+
+test("a table keeps its totals when old score lines are dropped or were never stored", () => {
+  let room: Room = { ...seated(SEATS), scores: undefined, totals: { NS: 500, EW: 0 } };
+  assert.deepEqual(viewRoom(room, idOf("N"), { now: 0, connected: everyone }).scores, []);
+  for (let hand = 1; hand <= MAX_SCORES + 2; hand++) {
+    room = [PASS, PASS, PASS, PASS].reduce(act, room);
+    assert.equal(room.scores!.length, Math.min(hand, MAX_SCORES));
+    room = must(room, "N", { type: "deal", turn: room.turn });
+  }
+  assert.equal(room.scores!.at(-1)!.dealId, MAX_SCORES + 2);
+  assert.deepEqual(room.totals, { NS: 500, EW: 0 });
 });
 
 test("a passed out hand scores nothing and shows every hand", () => {

@@ -5,14 +5,12 @@ import {
   isAuctionComplete,
   nextSeat,
   SEAT_ORDER,
-  sideOf,
 } from "@/components/bridge-design/game-engine";
 import {
   auctionContext,
   canClaim,
   claimAnswersDue,
   controllerOf,
-  declarerScore,
   initGame,
   isLegalMove,
   reducer,
@@ -25,6 +23,13 @@ import {
 } from "@/components/bridge-design/game-state";
 import { buildPlayerView } from "@/components/bridge-design/player-view";
 import type { BridgeSystem } from "@/components/bridge-design/rbb-core";
+import {
+  addLine,
+  addUp,
+  scoreLine,
+  type ScoreLine,
+  type Totals,
+} from "@/components/bridge-design/score-pad";
 import type { Seat } from "@/components/bridge-design/tokens";
 import {
   IDLE_MS,
@@ -35,6 +40,8 @@ import {
 } from "./protocol";
 
 export const BOT_TIMEOUT_MS = 10_000;
+/** Every message carries the score lines, so a table that lasts for weeks drops old ones. */
+export const MAX_SCORES = 48;
 
 /** `playerId` is the player's secret token. It must never appear in a view. */
 export type Occupant = { playerId: string; name: string; standIn: boolean };
@@ -45,7 +52,9 @@ export type Room = {
   system: BridgeSystem;
   seats: Record<Seat, Occupant | null>;
   game: GameState | null;
-  totals: { NS: number; EW: number };
+  /** Missing in tables stored before it existed. */
+  scores?: ScoreLine[];
+  totals: Totals;
   /** Who has been asked to run the bot for this turn, latest last. */
   bot: { turn: number; asked: string[]; deadline: number | null } | null;
 };
@@ -67,6 +76,7 @@ export function createRoom(now: number): Room {
     system: "SAYC",
     seats: { N: null, E: null, S: null, W: null },
     game: null,
+    scores: [],
     totals: { NS: 0, EW: 0 },
     bot: null,
   };
@@ -133,14 +143,12 @@ function applyMove(room: Room, game: GameState, move: Move, now: number): Room {
 
 /** Starts the next turn, adding up the score if the hand is over. */
 function advance(room: Room, next: GameState, now: number): Room {
-  let { totals } = room;
-  if (next.phase === "complete" && next.contract) {
-    const side = sideOf(next.contract.declarer);
-    const score = declarerScore(next.contract, next.vuln, next.trickCount[side]);
-    const winners = score > 0 ? side : side === "NS" ? "EW" : "NS";
-    totals = { ...totals, [winners]: totals[winners] + Math.abs(score) };
-  }
-  return nextTurn({ ...room, totals }, next, now);
+  const line = scoreLine(next);
+  if (!line) return nextTurn(room, next, now);
+  const { NS, EW } = addUp([line]);
+  const totals = { NS: room.totals.NS + NS, EW: room.totals.EW + EW };
+  const scores = addLine(room.scores ?? [], line).slice(-MAX_SCORES);
+  return nextTurn({ ...room, scores, totals }, next, now);
 }
 
 /** Ends the hand once nobody is left to answer the claim. */
@@ -363,6 +371,7 @@ export function viewRoom(
     seat,
     seats,
     system: room.system,
+    scores: room.scores ?? [],
     totals: room.totals,
     handInProgress: handInProgress(room),
     game: game && seat ? viewGame(game, seat, isPersonIn(room)) : null,

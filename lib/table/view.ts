@@ -1,6 +1,7 @@
 // Turns what the server sent into what one player's screen shows.
 import { SEAT_ORDER } from "@/components/bridge-design/game-engine";
 import type { GameView, TrickMap } from "@/components/bridge-design/game-state";
+import type { ScoreLine } from "@/components/bridge-design/score-pad";
 import type { Seat, Vuln } from "@/components/bridge-design/tokens";
 import type { TableView } from "./protocol";
 
@@ -29,11 +30,9 @@ function rotateGame(game: GameView, steps: number): GameView {
   const seat = (from: Seat) => turnSeatBy(from, steps);
   const maybe = (from: Seat | null) => from && seat(from);
   const swap = steps % 2 === 1;
-  const vuln: Vuln =
-    swap && game.vuln === "NS" ? "EW" : swap && game.vuln === "EW" ? "NS" : game.vuln;
   return {
     ...game,
-    vuln,
+    vuln: swapVuln(game.vuln, swap),
     dealer: seat(game.dealer),
     turnSeat: maybe(game.turnSeat),
     leadSeat: maybe(game.leadSeat),
@@ -60,6 +59,20 @@ function rotateGame(game: GameView, steps: number): GameView {
   };
 }
 
+const swapVuln = (vuln: Vuln, swap: boolean): Vuln =>
+  swap && vuln === "NS" ? "EW" : swap && vuln === "EW" ? "NS" : vuln;
+
+function rotateLine(line: ScoreLine, steps: number): ScoreLine {
+  const { vuln, contract, score } = line;
+  const swap = steps % 2 === 1;
+  return {
+    ...line,
+    vuln: swapVuln(vuln, swap),
+    contract: contract && { ...contract, declarer: turnSeatBy(contract.declarer, steps) },
+    score: swap ? 0 - score : score,
+  };
+}
+
 const swapSides = ({ NS, EW }: { NS: number; EW: number }, swap: boolean) =>
   swap ? { NS: EW, EW: NS } : { NS, EW };
 
@@ -72,6 +85,7 @@ export function rotateTable(table: TableView, steps: number): TableView {
     ...table,
     seat: table.seat && turnSeatBy(table.seat, steps),
     seats: rotateSeats(table.seats, steps),
+    scores: table.scores.map((line) => rotateLine(line, steps)),
     totals: swapSides(table.totals, steps % 2 === 1),
     game: table.game && rotateGame(table.game, steps),
   };

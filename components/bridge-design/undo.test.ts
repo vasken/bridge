@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { dealRandomHands, getLeadSuit, legalCardsForPlay } from "./game-engine";
+import { cardKey } from "./engine-serializers";
 import { initGame, trickIsFull, type Action, type GameState } from "./game-state";
 import { seededRng } from "./test-helpers";
 import type { Bid } from "./tokens";
-import { undoReducer, type UndoableGame } from "./undo";
+import { positionBefore, undoReducer, type UndoableGame } from "./undo";
 
 const deal = (seed: number) => ({ hands: dealRandomHands(seededRng(seed)), system: "SAYC" as const });
 const start = (seed: number): UndoableGame => ({ now: initGame(deal(seed)), past: [] });
@@ -61,4 +62,34 @@ test("a new deal cannot be undone", () => {
   const game = step(step(step(start(1))));
   assert.ok(game.past.length > 0);
   assert.deepEqual(undoReducer(game, { type: "NEW_HAND", deal: deal(2) }).past, []);
+});
+
+test("any card of a finished hand can be gone back to, and undo returns to the result", () => {
+  for (const claimed of [false, true]) {
+    let game = start(3);
+    const positions: GameState[] = [];
+    while (game.now.phase !== "complete") {
+      if (claimed && game.now.tricks.length === 8 && yours(game.now)) {
+        game = undoReducer(game, { type: "CHOOSE", action: { type: "CLAIM", seat: "S", tricks: 1 } });
+        game = undoReducer(game, { type: "SETTLE_CLAIM" });
+        break;
+      }
+      if (game.now.phase === "play" && game.now.turnSeat) positions.push(game.now);
+      game = step(game);
+    }
+    const inTricks = positions.filter(({ tricks }) => tricks.length < game.now.tricks.length);
+    assert.equal(inTricks.length, 4 * game.now.tricks.length);
+    for (const was of inTricks) {
+      const back = positionBefore(game.now, { trick: was.tricks.length + 1, seat: was.turnSeat! })!;
+      const sorted = (state: GameState) => ({
+        ...state,
+        hands: Object.values(state.hands).map((hand) => hand.map(cardKey).sort()),
+      });
+      assert.deepEqual(sorted(back), sorted(was));
+      const moved = undoReducer(game, { type: "GO_TO", position: back });
+      assert.equal(moved.now, back);
+      assert.equal(undoReducer(moved, { type: "UNDO" }).now, game.now);
+    }
+    assert.equal(positionBefore(game.now, { trick: 14, seat: "S" }), null);
+  }
 });

@@ -118,6 +118,7 @@ async function fourPlayers() {
     const [first, ...rest] = players.map((p) => p.table!);
     for (const other of rest) {
       assert.deepEqual(other.totals, first.totals);
+      assert.deepEqual(other.scores, first.scores);
       assert.deepEqual(other.game!.tricks, first.game!.tricks);
       assert.deepEqual(other.game!.initialHands, first.game!.initialHands);
     }

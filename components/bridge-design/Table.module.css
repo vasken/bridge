@@ -785,6 +785,23 @@
 
 /* ── Play ────────────────────────────────────────────── */
 
+.contractButton {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: 42px;
+  margin-left: -8px;
+  padding: 0 8px;
+  border-radius: 6px;
+}
+.contractButton:hover {
+  background: rgb(255 255 255 / 0.12);
+}
+.contractButton > svg {
+  flex: none;
+  color: var(--on-cloth);
+}
 .topbar .contractLine {
   font-size: 18px;
 }
@@ -817,6 +834,10 @@
   box-shadow: 0 10px 28px rgb(4 18 22 / 0.5);
   color: #fff;
 }
+/* Each opens under its own button; the menu's is at the right. */
+.contractMenu {
+  inset: 60px auto auto 12px;
+}
 .menu h2 {
   margin: 0 0 10px;
   font-size: 15px;
@@ -834,7 +855,6 @@
 }
 .menu > .quiet {
   width: 100%;
-  margin-top: 16px;
 }
 .lastTrick {
   --card-w: 54px;
@@ -1248,11 +1268,35 @@
   list-style: none;
 }
 .costly li {
+  border-top: 1px solid #e1e4e8;
+}
+.costlyRow {
   display: grid;
   grid-template-columns: 58px 1fr auto;
   gap: 12px;
+  width: 100%;
   padding: 9px 0;
-  border-top: 1px solid #e1e4e8;
+  background: none;
+  text-align: left;
+}
+button.costlyRow {
+  /* Wider than the text, so the highlight does not touch it. */
+  width: calc(100% + 16px);
+  margin: 0 -8px;
+  padding: 9px 8px;
+  border-radius: 6px;
+  touch-action: manipulation;
+}
+button.costlyRow:hover {
+  background: #e7f0f2;
+}
+button.costlyRow .better {
+  text-decoration: underline;
+  text-decoration-color: #7fa3aa;
+  text-underline-offset: 3px;
+}
+button.costlyRow:hover .better {
+  text-decoration-color: currentColor;
 }
 .costlyTrick {
   color: var(--ink-soft);
@@ -1397,8 +1441,139 @@
 .totals strong {
   color: #fff;
 }
-.menu .totals {
-  margin: 18px 0 0;
+
+/* ── Score pad ───────────────────────────────────────── */
+
+/* Ruled like a bridge scorer's pad: one line under the heads, one between the sides. */
+.pad {
+  --rule: 2px solid currentColor;
+}
+.pad table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.pad th {
+  padding: 0 0 8px;
+  border-bottom: var(--rule);
+  font-weight: 400;
+  text-align: right;
+  vertical-align: bottom;
+}
+.pad th:first-child {
+  font-size: 15px;
+  font-weight: 700;
+  text-align: left;
+}
+.sheet .pad th:first-child {
+  font-size: 18px;
+}
+.pad th strong {
+  display: block;
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.1;
+}
+.pad th:nth-last-child(-n + 2),
+.pad td:nth-last-child(-n + 2) {
+  width: 1%;
+  min-width: 48px;
+  padding-left: 10px;
+}
+.pad th:nth-last-child(2),
+.pad td:nth-last-child(2) {
+  padding-right: 12px;
+  border-right: var(--rule);
+}
+.pad td {
+  padding: 7px 0;
+  font-size: 17px;
+  font-weight: 600;
+  text-align: right;
+}
+.pad td:nth-child(2) {
+  padding-right: 10px;
+  font-size: 15px;
+  font-weight: 400;
+  text-align: left;
+}
+.pad tbody tr:first-child td {
+  padding-top: 12px;
+}
+.pad td.padBoard {
+  --board: 38px;
+  width: 50px;
+}
+.padBoard .board {
+  border-radius: 5px;
+}
+.padBoard .boardSide {
+  font-size: 0;
+}
+.padBoard .boardSide:not(.vulnerable) {
+  background: #2c6570;
+}
+.padBoard .boardNumber {
+  font-size: 13px;
+  font-stretch: 75%;
+}
+.pad .callCard {
+  min-width: 38px;
+  height: 24px;
+  padding: 0 5px;
+  font-size: 15px;
+}
+.padOutcome {
+  display: block;
+  color: var(--on-cloth);
+  font-size: 14px;
+}
+.sheet .padOutcome {
+  color: var(--ink-soft);
+}
+.pad p {
+  margin: 12px 0 0;
+  font-size: 14px;
+}
+.pad > .textButton {
+  margin-top: 12px;
+  font-size: 14px;
+}
+.padAsk {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin-top: 12px;
+  font-size: 14px;
+}
+.menu .quiet + .pad {
+  margin-top: 18px;
+}
+
+.boardName:has(+ .scoreButton) {
+  margin-right: 0;
+}
+.scoreButton {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 42px;
+  margin-right: auto;
+  padding: 0 8px;
+  border-radius: 6px;
+  background: none;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.app .scoreButton {
+  color: var(--on-cloth);
+}
+.scoreButton strong {
+  color: #fff;
+  font-size: 18px;
+}
+.scoreButton:hover {
+  background: rgb(255 255 255 / 0.12);
 }
 
 /* ── Tablets and phones ──────────────────────────────── */
@@ -1571,6 +1746,11 @@
     justify-content: center;
     margin: 0 auto;
     font-size: 16px;
+    line-height: 1.2;
+  }
+  .prompt:not(.alert) {
+    padding: 4px 14px;
+    text-align: center;
   }
   .prompt:has(+ .claimButton) {
     margin: 0;
@@ -1748,6 +1928,16 @@
   .prompt {
     min-height: 30px;
     font-size: 15px;
+  }
+}
+
+/* The solo header is full. The score is still in the menu and on the results sheet. */
+@media (max-width: 600px) {
+  .topbar:has(.friends) .boardName {
+    margin-right: auto;
+  }
+  .topbar:has(.friends) .scoreButton {
+    display: none;
   }
 }
 

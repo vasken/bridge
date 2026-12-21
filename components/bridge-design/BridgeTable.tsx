@@ -3,7 +3,7 @@
 // One hand as it looks to the player at South. Solo and shared games both draw
 // it from a GameView; they differ in where the view comes from.
 import * as React from "react";
-import { Undo2 } from "lucide-react";
+import { ChevronDown, Undo2 } from "lucide-react";
 import { Auction, BiddingBox, callKey, callName } from "./Bidding";
 import { ClaimPicker, OpenClaim } from "./Claim";
 import { cardName, HandRow, HiddenHand, type CardPicker } from "./Cards";
@@ -20,6 +20,8 @@ import {
 import { boardNumber, canClaim, type GameView } from "./game-state";
 import { HandReview, type ReviewState } from "./HandReview";
 import { ContractLine, LastTrick, Score, Trick, trickWinner } from "./Playing";
+import { ScoreButton, ScorePad, type Scores } from "./ScorePad";
+import type { CostlyPlay } from "./play-review";
 import type { BridgeSystem } from "./rbb-core";
 import { useSeatLabels, type SeatLabels } from "./seat-labels";
 import { SUIT_BY_ID, type Bid, type CardModel, type Seat, type SuitId } from "./tokens";
@@ -33,6 +35,7 @@ const upperFirst = (text: string) => text[0].toUpperCase() + text.slice(1);
 
 export function BridgeTable({
   game,
+  scores,
   controls,
   menu,
   auctionPanel,
@@ -41,16 +44,19 @@ export function BridgeTable({
   review,
   claimDue,
   onUndo,
+  better = null,
   onCall,
   onPlay,
   onClaim,
   onAnswerClaim,
 }: {
   game: GameView;
+  /** The boards finished so far. */
+  scores: Scores;
   /** Header buttons, outside the play. */
   controls: React.ReactNode;
-  /** Extra items for the menu that replaces them during the play. */
-  menu: React.ReactNode;
+  /** What the menu that replaces them during the play holds, above the score. */
+  menu?: React.ReactNode;
   /** Takes the place of the bidding box. */
   auctionPanel: React.ReactNode;
   /** Takes the place of the prompt above the player's hand. */
@@ -60,13 +66,15 @@ export function BridgeTable({
   review: {
     state: ReviewState;
     onRetry: () => void;
+    onGoBack?: (play: CostlyPlay) => void;
     actions: React.ReactNode;
-    note?: React.ReactNode;
   };
   /** The people who still have to answer an open claim. */
   claimDue: Seat[];
   /** Null while there is nothing to undo. Left out where moves cannot be undone. */
   onUndo?: (() => void) | null;
+  /** What the review suggested here, when the player has come back to try again. */
+  better?: CostlyPlay | null;
   onCall: (bid: Bid) => void;
   onPlay: (seat: Seat, card: CardModel) => void;
   onClaim: (tricks: number) => void;
@@ -80,7 +88,9 @@ export function BridgeTable({
   const coarse = useCoarsePointer();
   const moment = `${game.dealId}.${game.auction.length}.${game.tricks.length}.${turnSeat}`;
   const [tapped, setTapped] = React.useState({ moment: "", key: "" });
-  const pending = tapped.moment === moment ? tapped.key : null;
+  // A suggested card is raised like one already tapped, so it takes one more tap.
+  const pending =
+    tapped.moment === moment ? tapped.key : better ? cardKey(better.better) : null;
   const confirmed = (key: string) => {
     // Forget the first tap, or the card would still be raised after an undo.
     const sure = !coarse || pending === key;
@@ -123,7 +133,10 @@ export function BridgeTable({
   const trump: SuitId = contract?.denom ?? "N";
   const board = boardNumber(game.dealId);
   const winner = contract ? trickWinner(game.trick, game.leadSeat, contract) : null;
-  const prompt = promptFor(game, labels, yourTurn, pending, winner);
+  const prompt =
+    better && tapped.moment !== moment
+      ? `Trick ${better.trick}: the ${cardName(better.better).toLowerCase()} was better`
+      : promptFor(game, labels, yourTurn, pending, winner);
 
   const side = (seat: "W" | "E") => {
     const open = playing && hands[seat];
@@ -145,13 +158,21 @@ export function BridgeTable({
         <h1 className={playing ? css.srOnly : undefined}>Bridge</h1>
         {playing && contract ? (
           <>
-            <ContractLine contract={contract} />
+            <ContractDetails game={game} contract={contract} />
             <Score contract={contract} tricks={game.trickCount} />
-            <PlayMenu game={game}>{menu}</PlayMenu>
+            <button type="button" className={css.quiet} popoverTarget="play-menu">
+              Menu
+            </button>
+            <div id="play-menu" popover="auto" className={css.menu}>
+              {menu}
+              <ScorePad {...scores} />
+            </div>
           </>
         ) : (
           <>
             <span className={css.boardName}>Board {board}</span>
+            {/* The results sheet shows the score itself. */}
+            {!initialHands && scores.lines.length > 0 && <ScoreButton {...scores} />}
             {controls}
           </>
         )}
@@ -163,8 +184,9 @@ export function BridgeTable({
           game={{ ...game, initialHands }}
           review={review.state}
           onRetry={review.onRetry}
+          onGoBack={review.onGoBack}
           actions={review.actions}
-          note={review.note}
+          scores={scores}
         />
       ) : (
         <div
@@ -392,15 +414,21 @@ export function AuctionResult({
   );
 }
 
-/** Everything that is not needed to play the next card. */
-function PlayMenu({ game, children }: { game: GameView; children: React.ReactNode }) {
+/** The contract, which opens to show how it was reached and the last trick. */
+function ContractDetails({ game, contract }: { game: GameView; contract: DerivedContract }) {
   const last = game.tricks.at(-1);
   return (
     <>
-      <button type="button" className={css.quiet} popoverTarget="play-menu">
-        Menu
+      <button
+        type="button"
+        className={css.contractButton}
+        title={last ? "Show the last trick and the bidding" : "Show the bidding"}
+        popoverTarget="contract-details"
+      >
+        <ContractLine contract={contract} />
+        <ChevronDown size={16} aria-hidden />
       </button>
-      <div id="play-menu" popover="auto" className={css.menu}>
+      <div id="contract-details" popover="auto" className={`${css.menu} ${css.contractMenu}`}>
         {last && (
           <>
             <h2>Last trick</h2>
@@ -409,7 +437,6 @@ function PlayMenu({ game, children }: { game: GameView; children: React.ReactNod
         )}
         <h2>Bidding</h2>
         <Auction auction={game.auction} dealer={game.dealer} vuln={game.vuln} />
-        {children}
       </div>
     </>
   );

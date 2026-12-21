@@ -11,15 +11,20 @@ import {
   auctionContext,
   claimAnswersDue,
   initGame,
+  reducer,
   trickIsFull,
   viewGame,
   type Action,
+  type GameState,
 } from "./game-state";
 import { buildPlayerView } from "./player-view";
+import type { CostlyPlay } from "./play-review";
 import type { BridgeSystem } from "./rbb-core";
+import { addUp } from "./score-pad";
+import { loadLines, saveLines, soloReducer } from "./solo-session";
 import { load, save } from "./storage";
 import type { Seat } from "./tokens";
-import { undoReducer } from "./undo";
+import { positionBefore } from "./undo";
 import { useHandReview } from "./use-hand-review";
 import css from "./Table.module.css";
 
@@ -37,10 +42,13 @@ const isYou = (seat: Seat) => seat === "S";
 
 /** One person and three bots, all in this browser. Browser only: see app/page.tsx. */
 export function SoloGame() {
-  const [{ now: state, past }, dispatch] = React.useReducer(undoReducer, null, () => ({
-    now: initGame({ hands: dealRandomHands(), system: storedSystem() }),
-    past: [],
-  }));
+  const [{ now: state, past, lines }, dispatch] = React.useReducer(soloReducer, null, () => {
+    // After a reload, the session goes on with the next board.
+    const lines = loadLines();
+    const deal = { hands: dealRandomHands(), system: storedSystem() };
+    return { now: initGame(deal, (lines.at(-1)?.dealId ?? 0) + 1), past: [], lines };
+  });
+  React.useEffect(() => saveLines(lines), [lines]);
   const choose = (action: Action) => dispatch({ type: "CHOOSE", action });
   const [system, setSystem] = React.useState(state.system);
   const [review, retryReview] = useHandReview(state.phase === "complete" ? state : null);
@@ -128,6 +136,20 @@ export function SoloGame() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  // Back to a card that cost a trick. The player gets to choose again; a bot is
+  // given the better card, as it might well make the same choice twice.
+  const [retry, setRetry] = React.useState<{ at: GameState; play: CostlyPlay } | null>(null);
+  const goBack = (play: CostlyPlay) => {
+    const before = positionBefore(state, play);
+    if (!before) return;
+    const yourChoice = viewGame(before, "S", isYou).controls.includes(play.seat);
+    const at = yourChoice
+      ? before
+      : reducer(before, { type: "PLAY_CARD", seat: play.seat, card: play.better });
+    setRetry(yourChoice ? { at, play } : null);
+    dispatch({ type: "GO_TO", position: at });
+  };
+
   // Load the card-play engine while the player looks at the final contract.
   React.useEffect(() => {
     if (state.phase === "bidding" && state.turnSeat === null)
@@ -181,6 +203,11 @@ export function SoloGame() {
   return (
     <BridgeTable
       game={game}
+      scores={{
+        lines,
+        totals: addUp(lines),
+        onClear: () => dispatch({ type: "CLEAR_SCORES" }),
+      }}
       controls={
         <>
           <button
@@ -218,6 +245,7 @@ export function SoloGame() {
       review={{
         state: review,
         onRetry: retryReview,
+        onGoBack: goBack,
         actions: (
           <>
             <button type="button" className={css.primary} onClick={newDeal}>
@@ -232,6 +260,7 @@ export function SoloGame() {
         ),
       }}
       onUndo={undoTo ? undo : null}
+      better={retry?.at === state ? retry.play : null}
       onCall={(bid) => choose({ type: "SUBMIT_CALL", seat: "S", bid })}
       onPlay={(seat, card) => choose({ type: "PLAY_CARD", seat, card })}
       claimDue={claimAnswersDue(state, isYou).people}

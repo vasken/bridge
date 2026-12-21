@@ -13,14 +13,14 @@ export type SeatLabels = {
   /** The same, in the middle of a sentence. */
   inline(seat: Seat): string;
   compass(seat: Seat): Seat;
+  /** On the score pad, where a name could be wrong: players may have changed seats. */
+  onPad(seat: Seat): string;
 };
 
-const SOLO: SeatLabels = {
-  name: seatLabel,
-  inline: (seat) =>
-    seat === "S" || seat === "N" ? seatLabel(seat).toLowerCase() : seatLabel(seat),
-  compass: (seat) => seat,
-};
+const inline = (seat: Seat) =>
+  seat === "S" || seat === "N" ? seatLabel(seat).toLowerCase() : seatLabel(seat);
+
+const SOLO: SeatLabels = { name: seatLabel, inline, compass: (seat) => seat, onPad: inline };
 
 export const SeatLabelsContext = React.createContext(SOLO);
 export const useSeatLabels = () => React.useContext(SeatLabelsContext);

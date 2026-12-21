@@ -6,9 +6,11 @@ import { Auction, Board, CallCard } from "./Bidding";
 import { SuitPip } from "./Cards";
 import type { HandReviewData } from "./engines";
 import { countHCP, sideOf, type DerivedContract } from "./game-engine";
-import { declarerScore, tricksLeft, type GameView } from "./game-state";
+import { tricksLeft, type GameView } from "./game-state";
 import { doubleDummyMakes, type CostlyPlay } from "./play-review";
 import { SUIT_IDS } from "./player-view";
+import { scoreLine } from "./score-pad";
+import { ScorePad, type Scores } from "./ScorePad";
 import { useSeatLabels } from "./seat-labels";
 import {
   RANK_VALUE,
@@ -143,7 +145,15 @@ function DoubleDummy({ data }: { data: HandReviewData }) {
   );
 }
 
-function CostlyPlays({ data, bothHands }: { data: HandReviewData; bothHands: boolean }) {
+function CostlyPlays({
+  data,
+  bothHands,
+  onGoBack,
+}: {
+  data: HandReviewData;
+  bothHands: boolean;
+  onGoBack?: (play: CostlyPlay) => void;
+}) {
   const labels = useSeatLabels();
   const who = ({ player, seat }: CostlyPlay) =>
     labels.name(bothHands && sideOf(seat) === "NS" ? "S" : player);
@@ -154,21 +164,37 @@ function CostlyPlays({ data, bothHands }: { data: HandReviewData; bothHands: boo
   return (
     <>
       {data.costly.length === 0 ? (
-        <p>None. Nobody gave a trick away.</p>
+        <p>None of the cards played gave a trick away.</p>
       ) : (
         <>
+          {onGoBack && <p>Choose one to go back to that trick and play on from there.</p>}
           <ul className={css.costly}>
-            {data.costly.map((play) => (
-              <li key={`${play.trick}${play.seat}`}>
-                <span className={css.costlyTrick}>Trick {play.trick}</span>
-                <span>
-                  {who(play)} played <CardText card={play.card} />
-                  {from(play)}. <CardText card={play.better} /> was
-                  better.
-                </span>
-                <strong>−{play.cost}</strong>
-              </li>
-            ))}
+            {data.costly.map((play) => {
+              const row = (
+                <>
+                  <span className={css.costlyTrick}>Trick {play.trick}</span>
+                  <span>
+                    {who(play)} played <CardText card={play.card} />
+                    {from(play)}.{" "}
+                    <span className={css.better}>
+                      <CardText card={play.better} /> was better.
+                    </span>
+                  </span>
+                  <strong>−{play.cost}</strong>
+                </>
+              );
+              return (
+                <li key={`${play.trick}${play.seat}`}>
+                  {onGoBack ? (
+                    <button type="button" className={css.costlyRow} onClick={() => onGoBack(play)}>
+                      {row}
+                    </button>
+                  ) : (
+                    <div className={css.costlyRow}>{row}</div>
+                  )}
+                </li>
+              );
+            })}
           </ul>
           <p className={css.fine}>
             Judged with all four hands visible, so a card listed here may still have been a
@@ -185,15 +211,18 @@ export function HandReview({
   game,
   review,
   onRetry,
+  onGoBack,
   actions,
-  note,
+  scores,
 }: {
   board: number;
   game: GameView & { initialHands: NonNullable<GameView["initialHands"]> };
   review: ReviewState;
   onRetry: () => void;
+  /** Resumes the hand just before a card that cost a trick, where that is possible. */
+  onGoBack?: (play: CostlyPlay) => void;
   actions: React.ReactNode;
-  note?: React.ReactNode;
+  scores: Scores;
 }) {
   const labels = useSeatLabels();
   const { claim } = game;
@@ -201,8 +230,7 @@ export function HandReview({
   const bothHands = controls.includes("N") && controls.includes("S");
   const side = contract ? sideOf(contract.declarer) : "NS";
   const won = trickCount[side];
-  const points = contract ? declarerScore(contract, vuln, won) : 0;
-  const yourScore = side === "NS" ? points : -points;
+  const yourScore = scoreLine(game)?.score ?? 0;
 
   const analysis = (show: (data: HandReviewData) => React.ReactNode) => {
     if (review.status === "ready") return show(review.data);
@@ -233,7 +261,12 @@ export function HandReview({
                 }`
               : "There was no play, and nobody scores."}
           </p>
-          {note}
+          {scores.lines.length > 1 && (
+            <p className={css.totals}>
+              Score so far: we <strong>{scores.totals.NS}</strong>, they{" "}
+              <strong>{scores.totals.EW}</strong>
+            </p>
+          )}
         </div>
         <div className={css.choices}>{actions}</div>
       </header>
@@ -260,13 +293,16 @@ export function HandReview({
             <section>
               <h3>Cards that cost tricks</h3>
               {analysis((data) => (
-                <CostlyPlays data={data} bothHands={bothHands} />
+                <CostlyPlays data={data} bothHands={bothHands} onGoBack={onGoBack} />
               ))}
             </section>
           )}
           <section>
             <h3>The bidding</h3>
             <Auction auction={auction} dealer={dealer} vuln={vuln} />
+          </section>
+          <section>
+            <ScorePad {...scores} />
           </section>
         </div>
       </div>

@@ -117,6 +117,7 @@ function labelsFor(seats: TableView["seats"], steps: number): SeatLabels {
   };
   return {
     compass,
+    onPad: (seat) => SEAT_NAMES[compass(seat)],
     name: (seat) => (seat === "S" ? "You" : name(seat)),
     inline: (seat) => (seat === "S" ? "you" : name(seat)),
   };
@@ -147,7 +148,7 @@ function SeatedGame({
   onSeats: () => void;
 }) {
   const steps = stepsToBottom(seat);
-  const { seats, totals, turn, game: rotated } = rotateTable(real, steps);
+  const { seats, scores, totals, turn, game: rotated } = rotateTable(real, steps);
   const turned = rotated!;
   const labels = labelsFor(seats, steps);
   const { contract, dealId, phase } = turned;
@@ -233,17 +234,11 @@ function SeatedGame({
     return null;
   };
 
-  const score = (
-    <p className={css.totals}>
-      Running total: your side <strong>{totals.NS}</strong>, opponents{" "}
-      <strong>{totals.EW}</strong>
-    </p>
-  );
-
   return (
     <SeatLabelsContext.Provider value={labels}>
       <BridgeTable
         game={game}
+        scores={{ lines: scores, totals }}
         controls={
           <SystemSwitch
             labelled
@@ -252,7 +247,6 @@ function SeatedGame({
             onChange={(system) => send({ type: "setSystem", system })}
           />
         }
-        menu={score}
         auctionPanel={
           showContract ? (
             <AuctionResult
@@ -267,7 +261,6 @@ function SeatedGame({
         review={{
           state: review,
           onRetry: retryReview,
-          note: score,
           actions: (
             <>
               <button

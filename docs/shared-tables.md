@@ -31,6 +31,12 @@ After a refusal the claimer has to play a card before claiming again.
 Every move names the `turn` it was made for. The server ignores any other, so
 double taps and late answers are harmless.
 
+## Scores
+
+The table keeps its totals and a line for each of the latest 48 boards, by compass
+direction. Players who change seats between hands leave their side's score behind, so
+the score pad names declarers by direction.
+
 ## Bots
 
 Both engines together need about 127 MB, and a Worker has 128 MB, so bots do not
