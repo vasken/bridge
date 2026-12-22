@@ -24,6 +24,9 @@ import type { TableView } from "@/lib/table/protocol";
 import { useTable, type TableConnection } from "@/lib/table/use-table";
 import { rotateTable, stepsToBottom, turnSeatBy } from "@/lib/table/view";
 import { runBot } from "./run-bot";
+import { Page } from "./Page";
+import { PublicLobby } from "./PublicLobby";
+import { JoinRequests, Players, PlayersButton } from "./PublicTableExtras";
 import { TableLobby } from "./TableLobby";
 
 /** A table shared with other people. Browser only: see app/t/[id]/page.tsx. */
@@ -39,7 +42,7 @@ export function MultiplayerGame({ id }: { id: string }) {
         <div className={css.lobby}>
           <div className={css.lobbyHead}>
             <h2>This table is gone</h2>
-            <p>The link may be wrong, or nobody has played here for 30 days.</p>
+            <p>The link may be wrong, or everyone left some time ago.</p>
           </div>
           <Link href="/" className={css.textButton}>
             Go to the main page
@@ -56,13 +59,23 @@ export function MultiplayerGame({ id }: { id: string }) {
       </Page>
     );
 
-  const { game, seat } = table;
+  const { game, seat, entry } = table;
+  const isPublic = table.access !== "private";
+  if (entry)
+    return (
+      <Page>
+        {status === "lost" && <Reconnecting />}
+        <PublicLobby id={id} table={table} entry={entry} connection={connection} />
+      </Page>
+    );
   const atResult = game?.phase === "complete";
   if (!game || !seat || (atResult && leftResult === game.dealId))
     return (
       <Page
         controls={
-          seat && (
+          isPublic ? (
+            <PlayersButton table={table} send={send} />
+          ) : seat && (
             <SystemSwitch
               labelled
               value={table.system}
@@ -73,6 +86,7 @@ export function MultiplayerGame({ id }: { id: string }) {
         }
       >
         {status === "lost" && <Reconnecting />}
+        <JoinRequests table={table} send={send} />
         <TableLobby
           table={table}
           refusal={refusal}
@@ -89,19 +103,6 @@ export function MultiplayerGame({ id }: { id: string }) {
       seat={seat}
       onSeats={() => setLeftResult(game.dealId)}
     />
-  );
-}
-
-function Page({ controls, children }: { controls?: React.ReactNode; children: React.ReactNode }) {
-  return (
-    <main className={css.app}>
-      <header className={css.topbar}>
-        <h1>Bridge</h1>
-        <span className={css.boardName} />
-        {controls}
-      </header>
-      {children}
-    </main>
   );
 }
 
@@ -239,14 +240,20 @@ function SeatedGame({
       <BridgeTable
         game={game}
         scores={{ lines: scores, totals }}
+        notice={<JoinRequests table={real} send={send} />}
         controls={
-          <SystemSwitch
-            labelled
-            value={real.system}
-            current={turned.system}
-            onChange={(system) => send({ type: "setSystem", system })}
-          />
+          real.access === "private" ? (
+            <SystemSwitch
+              labelled
+              value={real.system}
+              current={turned.system}
+              onChange={(system) => send({ type: "setSystem", system })}
+            />
+          ) : (
+            <PlayersButton table={real} send={send} />
+          )
         }
+        menu={real.access === "private" ? undefined : <Players table={real} send={send} />}
         auctionPanel={
           showContract ? (
             <AuctionResult

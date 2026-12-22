@@ -9,6 +9,7 @@ const nextConfig: NextConfig = {
   async rewrites() {
     if (process.env.NODE_ENV !== "development") return [];
     return [
+      { source: "/api/guest", destination: "http://localhost:8787/api/guest" },
       { source: "/api/tables", destination: "http://localhost:8787/api/tables" },
       { source: "/api/tables/:path*", destination: "http://localhost:8787/api/tables/:path*" },
     ];

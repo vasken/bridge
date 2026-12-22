@@ -2,12 +2,10 @@
 
 import * as React from "react";
 import css from "@/components/bridge-design/Table.module.css";
-import { load, save } from "@/components/bridge-design/storage";
 import { SEAT_NAMES, type Seat } from "@/components/bridge-design/tokens";
 import { SEAT_ORDER } from "@/components/bridge-design/game-engine";
-import { MAX_NAME, type ClientMessage, type TableView } from "@/lib/table/protocol";
-
-const NAME_KEY = "bridge.name";
+import type { ClientMessage, TableView } from "@/lib/table/protocol";
+import { saveName, useName } from "./NameField";
 
 /** Where players sit down, between hands. Seats are shown by compass direction. */
 export function TableLobby({
@@ -23,18 +21,12 @@ export function TableLobby({
   onBack: (() => void) | null;
 }) {
   const { seat: yours, seats, handInProgress } = table;
-  const [name, setName] = React.useState(() => load(NAME_KEY) ?? "");
-  const [nameMissing, setNameMissing] = React.useState(false);
-  const input = React.useRef<HTMLInputElement>(null);
+  const { field, take } = useName("Enter your name, then choose a seat.");
 
   const sit = (seat: Seat) => {
-    const chosen = (yours && seats[yours]?.name) || name.trim();
-    if (!chosen) {
-      setNameMissing(true);
-      input.current?.focus();
-      return;
-    }
-    save(NAME_KEY, chosen);
+    const chosen = (yours && seats[yours]?.name) || take();
+    if (!chosen) return;
+    saveName(chosen);
     send({ type: "sit", seat, name: chosen });
   };
   const bots = SEAT_ORDER.filter((seat) => !seats[seat]).length;
@@ -50,23 +42,7 @@ export function TableLobby({
         </p>
       </div>
 
-      {!yours && (
-        <label className={css.nameField}>
-          Your name
-          <input
-            ref={input}
-            value={name}
-            maxLength={MAX_NAME}
-            autoComplete="nickname"
-            aria-invalid={nameMissing}
-            onChange={(event) => {
-              setName(event.target.value);
-              setNameMissing(false);
-            }}
-          />
-          {nameMissing && <span role="alert">Enter your name, then choose a seat.</span>}
-        </label>
-      )}
+      {!yours && field}
 
       <div className={css.seating}>
         {SEAT_ORDER.map((seat) => {

@@ -6,10 +6,13 @@ import {
   nextSeat,
   SEAT_ORDER,
 } from "@/components/bridge-design/game-engine";
+import { dummySeatForContract } from "@/components/bridge-design/engine-serializers";
 import {
   auctionContext,
+  botMayClaim,
   canClaim,
   claimAnswersDue,
+  claimRest,
   controllerOf,
   initGame,
   isLegalMove,
@@ -33,18 +36,43 @@ import {
 import type { Seat } from "@/components/bridge-design/tokens";
 import {
   IDLE_MS,
+  type Access,
   type BotJob,
   type ClientMessage,
+  type Entry,
   type SeatView,
   type TableView,
 } from "./protocol";
+import { nameIsAllowed } from "./names";
 
 export const BOT_TIMEOUT_MS = 10_000;
 /** Every message carries the score lines, so a table that lasts for weeks drops old ones. */
 export const MAX_SCORES = 48;
 
-/** `playerId` is the player's secret token. It must never appear in a view. */
-export type Occupant = { playerId: string; name: string; standIn: boolean };
+/** At public tables: how long until a bot plays for someone who has gone… */
+export const AWAY_MS = 20_000;
+/** …until their seat, or that of someone a bot has long played for, is freed… */
+export const FREE_SEAT_MS = 5 * 60_000;
+/** …and how long a seat is kept for someone on their way. */
+export const HOLD_MS = 20_000;
+export const ASK_MS = 2 * 60_000;
+export const DECLINED_MS = 10 * 60_000;
+export const MAX_REQUESTS = 8;
+const MAX_REMOVED = 50;
+
+/**
+ * `playerId` is secret and must never appear in a view. At a private table it is
+ * a token the browser keeps; at a public one it is the guest's id from their cookie.
+ */
+export type Occupant = {
+  playerId: string;
+  name: string;
+  standIn: boolean;
+  /** When a bot took over, and when they lost connection. Kept only at public tables. */
+  standInSince?: number;
+  awaySince?: number;
+};
+type JoinRequest = { id: number; playerId: string; name: string; at: number };
 
 export type Room = {
   turn: number;
@@ -57,23 +85,45 @@ export type Room = {
   totals: Totals;
   /** Who has been asked to run the bot for this turn, latest last. */
   bot: { turn: number; asked: string[]; deadline: number | null } | null;
+
+  /** Missing at private tables, as in those stored before it existed. */
+  access?: Access;
+  // The rest is used only at public tables, and keyed by player id.
+  /** Seats kept for people on their way, and until when. */
+  holds?: Record<string, number>;
+  requests?: JoinRequest[];
+  lastRequest?: number;
+  /** People who were not let in, and when they may ask again. */
+  declined?: Record<string, number>;
+  /** The seat each person has had in this deal: nobody may see two of its hands. */
+  dealtTo?: Record<string, Seat>;
+  /** Who wants the person in each seat removed. */
+  votes?: Partial<Record<Seat, string[]>>;
+  removed?: string[];
 };
 
 export type Surroundings = {
   now: number;
   /** Player ids with an open connection. */
   connected: ReadonlySet<string>;
+  /** Whether the player concerned is a guest, as public tables require. */
+  guest?: boolean;
   rng: () => number;
 };
+type Around = Omit<Surroundings, "rng">;
 
 /** `refused` explains a refusal; an out-of-date move is dropped without one. */
 export type Outcome = { room: Room; refused?: string };
 
-export function createRoom(now: number): Room {
+export function createRoom(
+  now: number,
+  { access = "private", system = "SAYC" }: { access?: Access; system?: BridgeSystem } = {},
+): Room {
   return {
+    ...(access === "private" ? {} : { access }),
     turn: 0,
     turnStartedAt: now,
-    system: "SAYC",
+    system,
     seats: { N: null, E: null, S: null, W: null },
     game: null,
     scores: [],
@@ -85,6 +135,9 @@ export function createRoom(now: number): Room {
 export function seatOf(room: Room, playerId: string): Seat | null {
   return SEAT_ORDER.find((seat) => room.seats[seat]?.playerId === playerId) ?? null;
 }
+
+const accessOf = (room: Room): Access => room.access ?? "private";
+export const isPublic = (room: Room) => accessOf(room) !== "private";
 
 export function handInProgress(room: Room) {
   return room.game !== null && room.game.phase !== "complete";
@@ -111,13 +164,14 @@ function waitingFor(room: Room): Seat[] {
   return player ? [player] : answersDue(room).people;
 }
 
-function canStandInFor(room: Room, seat: Seat, { now, connected }: Omit<Surroundings, "rng">) {
+function canStandInFor(room: Room, seat: Seat, { now, connected }: Around) {
   const occupant = room.seats[seat];
   if (!occupant || occupant.standIn || !handInProgress(room)) return false;
-  // Nobody waits for a dummy whose partner is playing.
-  if (!SEAT_ORDER.some((other) => controller(room, other) === seat)) return false;
+  // Nobody waits for a dummy whose partner is playing, except to answer a bot's claim.
+  const awaited = waitingFor(room).includes(seat);
+  if (!awaited && !SEAT_ORDER.some((other) => controller(room, other) === seat)) return false;
   if (!connected.has(occupant.playerId)) return true;
-  return waitingFor(room).includes(seat) && now - room.turnStartedAt >= IDLE_MS;
+  return awaited && now - room.turnStartedAt >= IDLE_MS;
 }
 
 function setSeat(room: Room, seat: Seat, occupant: Occupant | null): Room {
@@ -126,7 +180,137 @@ function setSeat(room: Room, seat: Seat, occupant: Occupant | null): Room {
 
 function setStandIn(room: Room, seat: Seat, standIn: boolean): Room {
   const occupant = room.seats[seat];
-  return occupant ? setSeat(room, seat, { ...occupant, standIn }) : room;
+  return occupant ? setSeat(room, seat, { ...occupant, standIn, standInSince: undefined }) : room;
+}
+
+/** Applies a change of people in mid-hand, when someone else may now have to act. */
+function handOver(before: Room, after: Room, now: number): Room {
+  const turnSeat = before.game?.turnSeat;
+  if (turnSeat && controller(before, turnSeat) !== controller(after, turnSeat))
+    after = { ...after, turnStartedAt: now };
+  return settleClaim(after, now);
+}
+
+/** Empties a seat; if a hand is being played, a bot takes over. */
+function vacate(room: Room, seat: Seat, now: number): Room {
+  const leaver = room.seats[seat]?.playerId;
+  const votes = Object.fromEntries(
+    Object.entries(room.votes ?? {})
+      .filter(([target]) => target !== seat)
+      .map(([target, voters]) => [target, voters.filter((voter) => voter !== leaver)]),
+  );
+  return handOver(room, { ...setSeat(room, seat, null), ...(room.votes && { votes }) }, now);
+}
+
+const omit = <T,>(record: Record<string, T> | undefined, key: string) =>
+  Object.fromEntries(Object.entries(record ?? {}).filter(([each]) => each !== key));
+
+const oppositeOf = (seat: Seat) => nextSeat(nextSeat(seat));
+
+/** The seat a newcomer to a public table would get, or why there is none. */
+function seatForNewcomer(
+  room: Room,
+  playerId: string,
+  now: number,
+  wanted?: Seat,
+): { seat: Seat } | { refused: string } {
+  if (room.removed?.includes(playerId)) return { refused: "The players removed you from this table." };
+  let free = SEAT_ORDER.filter((seat) => !room.seats[seat]);
+  const held = Object.entries(room.holds ?? {}).filter(([id, until]) => id !== playerId && until > now);
+  if (free.length <= held.length) return { refused: "This table is full." };
+  if (handInProgress(room)) {
+    if (room.game?.claim?.status === "open")
+      return { refused: "They’re settling a claim. Try again in a moment." };
+    const had = room.dealtTo?.[playerId];
+    if (had) free = free.filter((seat) => seat === had);
+    if (free.length === 0) return { refused: "You can sit down again when this hand is over." };
+  }
+  if (wanted) return free.includes(wanted) ? { seat: wanted } : { refused: "That seat isn’t free." };
+  // Strangers came to play with people, so give them a partner if possible.
+  return { seat: free.find((seat) => room.seats[oppositeOf(seat)]) ?? free[0] };
+}
+
+/** Seats a newcomer at a public table, in the middle of a hand if need be. */
+function welcome(room: Room, seat: Seat, playerId: string, name: string, now: number): Room {
+  const seated: Room = {
+    ...setSeat(room, seat, { playerId, name, standIn: false }),
+    holds: omit(room.holds, playerId),
+    requests: room.requests?.filter((request) => request.playerId !== playerId),
+  };
+  if (!handInProgress(room)) return seated;
+  return handOver(room, { ...seated, dealtTo: { ...room.dealtTo, [playerId]: seat } }, now);
+}
+
+/** An empty table has nobody to ask, so whoever comes first just sits down. */
+const mustAsk = (room: Room) =>
+  accessOf(room) === "ask" && SEAT_ORDER.some((seat) => room.seats[seat]);
+
+/** Keeps a seat at an open table for someone on their way, or returns null. */
+export function holdSeat(room: Room, playerId: string, now: number): Room | null {
+  if (accessOf(room) !== "open") return null;
+  if (seatOf(room, playerId)) return room;
+  if ("refused" in seatForNewcomer(room, playerId, now)) return null;
+  return { ...room, holds: { ...room.holds, [playerId]: now + HOLD_MS } };
+}
+
+/**
+ * Does what is due at a public table: replaces people who have gone, frees their
+ * seats and drops old requests. `nextAt` is when to look again.
+ */
+export function tick(room: Room, around: Around): { room: Room; nextAt: number | null } {
+  if (!isPublic(room)) return { room, nextAt: null };
+  const { now, connected } = around;
+  const due: number[] = [];
+  /** Whether that time has come; if not, looks again then. */
+  const reached = (at: number) => {
+    if (at > now) due.push(at);
+    return at <= now;
+  };
+
+  const lapsed = Object.keys(room.holds ?? {}).filter((id) => reached(room.holds![id]));
+  if (lapsed.length > 0) room = { ...room, holds: lapsed.reduce(omit, room.holds!) as Room["holds"] };
+  const requests = room.requests?.filter(
+    ({ playerId, at }) => connected.has(playerId) && !reached(at + ASK_MS),
+  );
+  if (requests?.length !== room.requests?.length) room = { ...room, requests };
+  const forgiven = Object.keys(room.declined ?? {}).filter((id) => room.declined![id] <= now);
+  if (forgiven.length > 0) room = { ...room, declined: forgiven.reduce(omit, room.declined!) as Room["declined"] };
+
+  for (const seat of SEAT_ORDER) {
+    const occupant = room.seats[seat];
+    if (!occupant) continue;
+    const away = !connected.has(occupant.playerId);
+    if (away === (occupant.awaySince !== undefined)) continue;
+    room = setSeat(room, seat, { ...occupant, awaySince: away ? now : undefined });
+  }
+  for (const seat of SEAT_ORDER) {
+    const { awaySince, standIn, standInSince } = room.seats[seat] ?? {};
+    const since = [awaySince, standIn ? standInSince : undefined].filter((at) => at !== undefined);
+    if (since.some((at) => reached(at + FREE_SEAT_MS))) room = vacate(room, seat, now);
+  }
+  // Replacing declarer can make it dummy's turn to act, so look twice.
+  for (const seat of [...SEAT_ORDER, ...SEAT_ORDER]) {
+    const occupant = room.seats[seat];
+    if (!occupant || occupant.standIn || !handInProgress(room)) continue;
+    const { awaySince } = occupant;
+    const ready =
+      awaySince !== undefined
+        ? reached(awaySince + AWAY_MS)
+        : waitingFor(room).includes(seat) && reached(room.turnStartedAt + IDLE_MS);
+    if (ready && canStandInFor(room, seat, around)) room = standInFor(room, seat, now);
+  }
+  return { room, nextAt: due.length > 0 ? Math.min(...due) : null };
+}
+
+/** Lets a bot play for someone until they return. */
+function standInFor(room: Room, seat: Seat, now: number): Room {
+  const occupant = room.seats[seat];
+  if (!occupant) return room;
+  const since = isPublic(room) ? { standInSince: now } : {};
+  const next = setSeat(room, seat, { ...occupant, standIn: true, ...since });
+  return isPublic(room)
+    ? handOver(room, { ...next, bot: null }, now)
+    : settleClaim({ ...next, bot: null }, now);
 }
 
 function nextTurn(room: Room, game: GameState, now: number): Room {
@@ -191,33 +375,75 @@ export function applyMessage(
   const refuse = (refused: string): Outcome => ({ room, refused });
   const unchanged: Outcome = { room };
 
-  // Anyone with the link may take a seat; everything else is for the players.
+  if (isPublic(room) && !seat) return applyFromNewcomer(room, playerId, message, around);
+
+  // Anyone with a private link may take a seat; everything else is for the players.
   if (message.type === "sit") {
     if (handInProgress(room)) return refuse("Seats open when this hand is over.");
     const occupant = room.seats[message.seat];
     if (occupant && occupant.playerId !== playerId)
       return refuse(`${occupant.name} has that seat.`);
-    const left = seat ? setSeat(room, seat, null) : room;
+    const left = seat ? vacate(room, seat, now) : room;
     return {
-      room: setSeat(left, message.seat, { playerId, name: message.name, standIn: false }),
+      room: setSeat(left, message.seat, {
+        playerId,
+        // At a public table a name is checked on arrival, and then kept.
+        name: (isPublic(room) && seat && room.seats[seat]?.name) || message.name,
+        standIn: false,
+      }),
     };
   }
   if (!seat) return refuse("Take a seat first.");
 
   switch (message.type) {
     case "stand":
+      if (isPublic(room)) return { room: vacate(room, seat, now) };
       if (handInProgress(room)) return refuse("You can leave your seat when this hand is over.");
-      return { room: setSeat(room, seat, null) };
+      return { room: vacate(room, seat, now) };
 
     case "freeSeat": {
       const occupant = room.seats[message.seat];
       if (!occupant) return unchanged;
       if (handInProgress(room)) return refuse("Seats open when this hand is over.");
       if (connected.has(occupant.playerId)) return refuse(`${occupant.name} is still here.`);
-      return { room: setSeat(room, message.seat, null) };
+      return { room: vacate(room, message.seat, now) };
+    }
+
+    case "answerAsk": {
+      const request = room.requests?.find(({ id }) => id === message.id);
+      if (!request) return unchanged;
+      if (!message.agree)
+        return {
+          room: {
+            ...room,
+            requests: room.requests!.filter((each) => each !== request),
+            declined: { ...room.declined, [request.playerId]: now + DECLINED_MS },
+          },
+        };
+      const found = seatForNewcomer(room, request.playerId, now);
+      return "refused" in found
+        ? refuse(`${request.name} can’t sit down just now.`)
+        : { room: welcome(room, found.seat, request.playerId, request.name, now) };
+    }
+
+    case "voteRemove": {
+      const target = room.seats[message.seat];
+      if (!isPublic(room) || !target || message.seat === seat) return unchanged;
+      const before = room.votes?.[message.seat] ?? [];
+      if (before.includes(playerId) === message.on) return unchanged;
+      const voters = message.on
+        ? [...before, playerId]
+        : before.filter((voter) => voter !== playerId);
+      const others = SEAT_ORDER.filter((each) => each !== message.seat && isPersonIn(room)(each));
+      // Two votes at least, so that nobody can remove another person alone.
+      if (voters.length < 2 || voters.length * 2 <= others.length)
+        return { room: { ...room, votes: { ...room.votes, [message.seat]: voters } } };
+      const removed = [...(room.removed ?? []), target.playerId].slice(-MAX_REMOVED);
+      return { room: { ...vacate(room, message.seat, now), removed } };
     }
 
     case "setSystem":
+      if (isPublic(room)) return refuse("The bidding system is fixed at this table.");
       return { room: { ...room, system: message.system } };
 
     case "deal": {
@@ -226,7 +452,15 @@ export function applyMessage(
       const game = room.game
         ? reducer(room.game, { type: "NEW_HAND", deal })
         : initGame(deal);
-      return { room: nextTurn(room, game, now) };
+      const dealt = nextTurn(room, game, now);
+      if (!isPublic(room)) return { room: dealt };
+      const dealtTo = Object.fromEntries(
+        SEAT_ORDER.flatMap((each) => {
+          const occupant = room.seats[each];
+          return occupant ? [[occupant.playerId, each]] : [];
+        }),
+      );
+      return { room: { ...dealt, dealtTo } };
     }
 
     case "call":
@@ -262,6 +496,15 @@ export function applyMessage(
       return { room: nextTurn(room, claimed, now) };
     }
 
+    case "botClaimRest": {
+      const { game } = room;
+      if (message.turn !== room.turn || !game?.turnSeat) return unchanged;
+      const asked = room.bot?.turn === room.turn && room.bot.asked.includes(playerId);
+      if (controller(room, game.turnSeat) !== null || !asked) return unchanged;
+      const claim = botMayClaim(game) ? claimRest(game) : null;
+      return claim ? { room: nextTurn(room, reducer(game, claim), now) } : unchanged;
+    }
+
     case "answerClaim":
     case "botClaim": {
       const { game } = room;
@@ -284,7 +527,7 @@ export function applyMessage(
           ? { room: { ...setStandIn(room, seat, false), bot: null } }
           : refuse("Only they can take over again.");
       if (!canStandInFor(room, message.seat, around)) return unchanged;
-      return { room: settleClaim({ ...setStandIn(room, message.seat, true), bot: null }, now) };
+      return { room: standInFor(room, message.seat, now) };
     }
 
     case "retryBot":
@@ -295,6 +538,57 @@ export function applyMessage(
     default:
       return unchanged;
   }
+}
+
+/** Messages from someone without a seat at a public table. */
+function applyFromNewcomer(
+  room: Room,
+  playerId: string,
+  message: ClientMessage,
+  { now, guest }: Surroundings,
+): Outcome {
+  const refuse = (refused: string): Outcome => ({ room, refused });
+  switch (message.type) {
+    case "sit":
+    case "join":
+    case "ask": {
+      if (!guest) return refuse("Reload the page to join this table.");
+      if (!nameIsAllowed(message.name)) return refuse("Please choose another name.");
+      const found = seatForNewcomer(room, playerId, now, message.type === "sit" ? message.seat : undefined);
+      if ("refused" in found) return refuse(found.refused);
+      if (message.type !== "ask")
+        return !mustAsk(room)
+          ? { room: welcome(room, found.seat, playerId, message.name, now) }
+          : refuse("Ask the players to let you in.");
+
+      const requests = room.requests ?? [];
+      if (requests.some((request) => request.playerId === playerId)) return { room };
+      if ((room.declined?.[playerId] ?? 0) > now) return refuse("They’d rather not add a player now.");
+      if (requests.length >= MAX_REQUESTS) return refuse("Too many people are asking. Try again soon.");
+      const id = (room.lastRequest ?? 0) + 1;
+      return {
+        room: {
+          ...room,
+          lastRequest: id,
+          requests: [...requests, { id, playerId, name: message.name, at: now }],
+        },
+      };
+    }
+    case "cancelAsk":
+      return room.requests?.some((request) => request.playerId === playerId)
+        ? { room: { ...room, requests: room.requests.filter((each) => each.playerId !== playerId) } }
+        : { room };
+    default:
+      return refuse("Take a seat first.");
+  }
+}
+
+/** Dummy, if they are a person with no cards of their own to choose. */
+export function idleDummy(room: Room): Seat | null {
+  if (room.game?.phase !== "play" || !room.game.contract) return null;
+  const dummy = dummySeatForContract(room.game.contract);
+  const busy = SEAT_ORDER.some((seat) => controller(room, seat) === dummy);
+  return isPersonIn(room)(dummy) && !busy ? dummy : null;
 }
 
 /** The move a bot has to make now, with only what that bot may know. */
@@ -310,7 +604,7 @@ export function nextBotJob(room: Room): BotJob | null {
   if (game.phase === "bidding")
     return { kind: "bid", turn, context, hand: game.hands[game.turnSeat] };
   const view = buildPlayerView(game, game.turnSeat);
-  return view && { kind: "play", turn, context, view };
+  return view && { kind: "play", turn, context, view, mayClaim: botMayClaim(game) };
 }
 
 /**
@@ -347,11 +641,23 @@ export function assignBot(
   };
 }
 
+function entryFor(room: Room, playerId: string, { now, guest }: Around): Entry {
+  const found = seatForNewcomer(room, playerId, now);
+  const waiting = room.requests?.some((request) => request.playerId === playerId);
+  const declined = (room.declined?.[playerId] ?? 0) > now;
+  return {
+    needsGuest: !guest,
+    mustAsk: mustAsk(room),
+    refusal: "refused" in found ? found.refused : null,
+    asked: waiting ? "waiting" : declined ? "declined" : null,
+  };
+}
+
 /** Everything `playerId` may see. */
 export function viewRoom(
   room: Room,
   playerId: string,
-  around: Omit<Surroundings, "rng">,
+  around: Around,
 ): TableView {
   const { now, connected } = around;
   const seat = seatOf(room, playerId);
@@ -363,11 +669,16 @@ export function viewRoom(
       connected: connected.has(occupant.playerId),
       standIn: occupant.standIn,
       canStandIn: canStandInFor(room, each, around),
+      votes: room.votes?.[each]?.length ?? 0,
+      yourVote: room.votes?.[each]?.includes(playerId) ?? false,
     };
   }
   const { game } = room;
   return {
     turn: room.turn,
+    access: accessOf(room),
+    entry: isPublic(room) && !seat ? entryFor(room, playerId, around) : null,
+    requests: seat ? (room.requests ?? []).map(({ id, name }) => ({ id, name })) : [],
     seat,
     seats,
     system: room.system,

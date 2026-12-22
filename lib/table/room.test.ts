@@ -381,6 +381,59 @@ test("bots judge a claim only when no person opposes it", () => {
   );
 });
 
+test("a bot's claim is put to the people against it, and one refusal stops bots claiming", () => {
+  // North, a bot, declares; East leads and South is dummy.
+  let room = act(afterAuction(["E", "W"], oneSpade), afterAuction(["E", "W"], oneSpade).game!.hands.E[0]);
+  const claimNow = (from: Room, asked = true) => {
+    const ready = asked ? assignBot(from, [idOf("E")], 0).room : from;
+    return { ready, after: send(ready, "E", { type: "botClaimRest", turn: from.turn }).room };
+  };
+  assert.equal(room.game!.turnSeat, "S");
+  const job = nextBotJob(room);
+  assert.ok(job?.kind === "play" && job.mayClaim);
+  const early = claimNow(room, false);
+  assert.equal(early.after, early.ready, "East was not asked");
+
+  const open = claimNow(room).after;
+  assert.equal(open.game!.claim!.seat, "N", "declarer claims, though it is dummy's turn");
+  assert.equal(open.game!.claim!.tricks, 13);
+  assert.equal(nextBotJob(open), null);
+  const answer = (agree: boolean): ClientMessage => ({ type: "answerClaim", turn: open.turn, agree });
+  const over = must(must(open, "E", answer(true)), "W", answer(true));
+  assert.equal(over.game!.phase, "complete");
+  assert.equal(over.game!.trickCount.NS, 13);
+
+  room = must(open, "W", answer(false));
+  assert.equal(room.game!.turnSeat, "S");
+  for (let bots = 0; bots < 4; ) {
+    if (controller(room, room.game!.turnSeat!) === null) {
+      const next = nextBotJob(room);
+      assert.ok(next?.kind === "play" && !next.mayClaim);
+      const { ready, after } = claimNow(room);
+      assert.equal(after, ready);
+      bots++;
+    }
+    room = act(room, legalCards(room.game!)[0]);
+  }
+  const fresh = { ...room, game: { ...room.game!, phase: "complete" as const } };
+  assert.ok(!must(fresh, "E", { type: "deal", turn: room.turn }).game!.botsPlayOn);
+});
+
+test("a bot defender's claim is put to dummy too, without waiting for one who has gone", () => {
+  const people = ["N", "E", "S"] as const;
+  let room = act(afterAuction(people, oneSpade), afterAuction(people, oneSpade).game!.hands.E[0]);
+  while (room.game!.turnSeat !== "W") room = act(room, legalCards(room.game!)[0]);
+  const { room: asked } = assignBot(room, [idOf("N")], 0);
+  const open = must(asked, "N", { type: "botClaimRest", turn: room.turn });
+  const answer = (agree: boolean): ClientMessage => ({ type: "answerClaim", turn: open.turn, agree });
+  assert.equal(must(open, "S", answer(false)).game!.claim!.refusedBy, "S");
+  const half = must(must(open, "N", answer(true)), "E", answer(true));
+  assert.equal(half.game!.phase, "play");
+  assert.equal(must(half, "S", answer(true)).game!.phase, "complete");
+  const gone = { connected: new Set([idOf("N"), idOf("E")]) };
+  assert.equal(must(half, "N", { type: "standIn", seat: "S", on: true }, gone).game!.phase, "complete");
+});
+
 test("a claim does not wait for someone who has gone", () => {
   const room = claimable(SEATS, oneSpade, "N");
   const open = must(room, "N", { type: "claim", turn: room.turn, tricks: 5 });

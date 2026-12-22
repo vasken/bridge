@@ -1,15 +1,19 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import * as React from "react";
-import { Users } from "lucide-react";
+import { Globe, Users } from "lucide-react";
 import { createTable } from "@/lib/table/create";
+import { usePublicTables } from "@/lib/table/use-guest";
 import { AuctionResult, BridgeTable, SystemSwitch, TableAlert, UNDO_HINT } from "./BridgeTable";
 import { engines, resetBridgeEngines } from "./engines";
 import { dealRandomHands, deriveContract, isAuctionComplete, sideOf } from "./game-engine";
 import {
   auctionContext,
+  botMayClaim,
   claimAnswersDue,
+  claimRest,
   initGame,
   reducer,
   trickIsFull,
@@ -74,7 +78,10 @@ export function SoloGame() {
   const [attempt, setAttempt] = React.useState(0);
   const yourTurn = state.turnSeat !== null && game.controls.includes(state.turnSeat);
   const botSeat = yourTurn ? null : state.turnSeat;
-  const openClaim = state.claim?.status === "open" ? state.claim : null;
+  const claimDue = claimAnswersDue(state, isYou).people;
+  // The bots judge only the player's claims. Their own are the player's to answer.
+  const openClaim =
+    state.claim?.status === "open" && claimDue.length === 0 ? state.claim : null;
   const botPause = autoBid && state.phase === "bidding" ? AUTO_BID_PAUSE_MS : BOT_PAUSE_MS;
   React.useEffect(() => {
     if (!botSeat && !openClaim) return;
@@ -94,6 +101,8 @@ export function SoloGame() {
       }
       const view = buildPlayerView(state, botSeat);
       if (!view) throw new Error("No card to play");
+      const claim = botMayClaim(state) ? claimRest(state) : null;
+      if (claim && (await engines.hasTheRest(view))) return claim;
       return { type: "PLAY_CARD", seat: botSeat, card: await engines.playCard({ context, view }) };
     };
     Promise.all([botAction(), pause(botPause)]).then(
@@ -113,6 +122,11 @@ export function SoloGame() {
     resetBridgeEngines();
     setBotFailed(false);
     setAttempt((n) => n + 1);
+  };
+
+  const answerClaim = (agree: boolean) => {
+    choose({ type: agree ? "AGREE_TO_CLAIM" : "REFUSE_CLAIM", seat: "S" });
+    if (agree) dispatch({ type: "SETTLE_CLAIM" });
   };
 
   // Back to the player's last choice, taking back what the bots did since.
@@ -221,6 +235,7 @@ export function SoloGame() {
             <span className={css.switchTrack} />
           </button>
           <SystemSwitch value={system} current={state.system} onChange={chooseSystem} />
+          <PlayOnline />
           <PlayWithFriends />
           {state.phase !== "complete" && (
             <button type="button" className={css.quiet} onClick={newDeal}>
@@ -263,10 +278,21 @@ export function SoloGame() {
       better={retry?.at === state ? retry.play : null}
       onCall={(bid) => choose({ type: "SUBMIT_CALL", seat: "S", bid })}
       onPlay={(seat, card) => choose({ type: "PLAY_CARD", seat, card })}
-      claimDue={claimAnswersDue(state, isYou).people}
+      claimDue={claimDue}
       onClaim={(tricks) => choose({ type: "CLAIM", seat: "S", tricks })}
-      onAnswerClaim={() => undefined}
+      onAnswerClaim={answerClaim}
     />
+  );
+}
+
+/** Leads to the public tables, if they are open. */
+function PlayOnline() {
+  if (!usePublicTables()) return null;
+  return (
+    <Link href="/play" className={`${css.quiet} ${css.friends}`} aria-label="Play online" title="Play online">
+      <Globe size={18} aria-hidden />
+      <span>Play online</span>
+    </Link>
   );
 }
 

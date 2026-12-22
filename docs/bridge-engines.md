@@ -44,7 +44,10 @@ It gives up after 60,000 positions, about a second, and then the answer is no.
 That is rare after the eighth trick and usual in the first few. A test compares it
 with trying every deal of three-card endings.
 
-Bots never claim themselves.
+A bot on turn claims when the same check, on its own view, gives its side every
+trick left. It looks at 2,000 positions at most, about 40 ms, as it does this before
+each card. The claim is put to every person playing. If one of them would rather play
+on, bots claim no more that hand.
 
 ## Score pad
 

@@ -811,7 +811,7 @@
 .score {
   display: flex;
   align-items: baseline;
-  gap: 0.3em;
+  gap: 1em;
   margin: 0 auto 0 12px;
   color: var(--on-cloth);
   font-variant-numeric: tabular-nums;
@@ -820,6 +820,10 @@
 .score strong {
   color: #fff;
   font-size: 18px;
+}
+.score .reached,
+.score .reached strong {
+  color: var(--amber);
 }
 .menu {
   position: fixed;
@@ -1432,6 +1436,116 @@ button.costlyRow:hover .better {
   gap: 8px;
   text-align: center;
 }
+.asking {
+  position: fixed;
+  z-index: 5;
+  top: 62px;
+  left: 50%;
+  translate: -50% 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px 12px;
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  padding: 10px 10px 10px 16px;
+  border-radius: 10px;
+  background: var(--tray);
+  box-shadow: 0 10px 28px rgb(4 18 22 / 0.5);
+}
+.asking .quiet {
+  height: 46px;
+  border-radius: 8px;
+}
+.finder {
+  width: min(100%, 560px);
+}
+.finder h3 {
+  margin: 0 0 12px;
+  font-size: 18px;
+  font-weight: 700;
+}
+.finder p {
+  margin: 10px 0 0;
+}
+.tableList,
+.players ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.tableList {
+  display: grid;
+  gap: 8px;
+}
+.tableList li,
+.players li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+.tableList li {
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--tray);
+}
+.tablePeople {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+.tablePeople .seatNote,
+.players li .seatNote {
+  display: block;
+  font-weight: 400;
+}
+.startRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.lobby .finePrint {
+  max-width: 560px;
+  margin: 0;
+  text-align: center;
+}
+.finePrint a {
+  text-decoration: underline;
+}
+.players {
+  display: grid;
+  gap: 12px;
+}
+.menu .players h2,
+.players p {
+  margin: 0;
+}
+.players p {
+  color: var(--on-cloth);
+  font-size: 14px;
+}
+.players ul {
+  display: grid;
+  gap: 10px;
+}
+.players + .pad {
+  margin-top: 18px;
+}
+.prose {
+  width: min(100%, 600px);
+  font-size: 17px;
+  line-height: 1.5;
+}
+.prose h3 {
+  margin: 22px 0 4px;
+  font-weight: 700;
+}
+.prose p {
+  margin: 0;
+}
 .totals {
   margin: 8px 0 0;
   color: var(--on-cloth);
@@ -1690,10 +1804,16 @@ button.costlyRow:hover .better {
   }
   .score {
     flex-direction: column;
+    align-items: stretch;
     gap: 0;
     margin-left: auto;
     font-size: 13px;
     line-height: 1.3;
+  }
+  .score > span {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.5em;
   }
   .score strong {
     font-size: 14px;

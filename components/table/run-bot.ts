@@ -15,6 +15,7 @@ async function choose(job: BotJob): Promise<ClientMessage> {
     const { view, tricks } = job;
     return { type: "botClaim", turn, agree: await engines.judgeClaim({ view, tricks }) };
   }
+  if (job.mayClaim && (await engines.hasTheRest(job.view))) return { type: "botClaimRest", turn };
   return { type: "botPlay", turn, card: await engines.playCard({ context, view: job.view }) };
 }
 

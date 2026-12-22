@@ -1,18 +1,35 @@
 // HTTP entrance to the shared tables:
 //   POST /api/tables              creates a table and returns its id
+//   GET  /api/tables/open         the public tables with a free seat
+//   POST /api/tables/quick        finds or creates a table for a guest, and holds a seat
 //   GET  /api/tables/<id>         200 if it exists, 404 if not
 //   GET  /api/tables/<id>/socket  connects a player
+//   /api/guest                    see guests.ts
+import type { BridgeSystem } from "@/components/bridge-design/rbb-core";
 import { randomId } from "@/lib/random-id";
+import type { ListedTable } from "@/lib/table/lobby";
+import { isAccess, isSystem, type Access } from "@/lib/table/protocol";
 import type { TablesEnv } from "./env";
+import { guestOf, handleGuest, publicTablesOn } from "./guests";
+import { withinLimit } from "./limits";
+import { lobbyFor, MAIN_LOBBY } from "./lobby";
+import { log } from "./log";
+import { reply } from "./reply";
+import { GUEST_HEADER } from "./table-room";
 
+const ID = /^[0-9A-Za-z]{10}$/;
 const ROUTE = /^\/api\/tables(?:\/([0-9A-Za-z]{10})(\/socket)?)?$/;
+/** Tables to try for one guest before opening a new one. */
+const TRIES = 3;
+const LIST_MS = 3_000;
 
 export function isTablesRequest(url: URL) {
-  return url.pathname === "/api/tables" || url.pathname.startsWith("/api/tables/");
+  return (
+    url.pathname === "/api/guest" ||
+    url.pathname === "/api/tables" ||
+    url.pathname.startsWith("/api/tables/")
+  );
 }
-
-const reply = (body: unknown, status = 200) =>
-  Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
 
 /** Other websites must not be able to act through a visitor's browser. */
 function fromOurPages(request: Request, url: URL, env: TablesEnv) {
@@ -21,27 +38,101 @@ function fromOurPages(request: Request, url: URL, env: TablesEnv) {
   return URL.canParse(origin) && new URL(origin).host === url.host;
 }
 
+const tooMany = () => reply({ error: "Too many requests. Try again in a minute." }, 429);
+const closed = () => reply({ error: "Public tables are closed." }, 503);
+const guestsOnly = () => reply({ error: "Only guests can do that." }, 401);
+
 export async function handleTables(request: Request, env: TablesEnv): Promise<Response> {
   const url = new URL(request.url);
+  if (!fromOurPages(request, url, env)) return reply({ error: "Not allowed." }, 403);
+  switch (url.pathname) {
+    case "/api/guest":
+      return handleGuest(request, env);
+    case "/api/tables/open":
+      return listTables(request, env);
+    case "/api/tables/quick":
+      return playNow(request, env);
+  }
   const match = ROUTE.exec(url.pathname);
   if (!match) return reply({ error: "Not found." }, 404);
-  if (!fromOurPages(request, url, env)) return reply({ error: "Not allowed." }, 403);
   const [, id, socket] = match;
-
-  if (!id) {
-    if (request.method !== "POST") return reply({ error: "Use POST." }, 405);
-    for (let attempt = 0; attempt < 3; attempt++) {
-      const fresh = randomId();
-      if (await env.TABLES.getByName(fresh).create()) return reply({ id: fresh });
-    }
-    return reply({ error: "Couldn’t create a table." }, 500);
-  }
+  if (!id) return openTable(request, env);
 
   if (request.method !== "GET") return reply({ error: "Use GET." }, 405);
   const table = env.TABLES.getByName(id);
-  if (!socket)
+  if (!socket) {
+    if (!(await withinLimit(env.READ_LIMIT, request))) return tooMany();
     return (await table.exists()) ? reply({ id }) : reply({ error: "Not found." }, 404);
+  }
   if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket")
     return reply({ error: "Expected a WebSocket." }, 426);
-  return table.fetch(request);
+  if (!(await withinLimit(env.SOCKET_LIMIT, request))) return tooMany();
+  // The table believes this header, so it must only ever come from here.
+  const headers = new Headers(request.headers);
+  headers.delete(GUEST_HEADER);
+  const guest = await guestOf(request, env);
+  if (guest) headers.set(GUEST_HEADER, guest);
+  return table.fetch(new Request(request, { headers }));
+}
+
+/** The options sent with a request; anything unknown is ignored. */
+async function optionsOf(request: Request) {
+  const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+  const access: Access = isAccess(body?.access) ? body.access : "private";
+  const system: BridgeSystem = isSystem(body?.system) ? body.system : "SAYC";
+  const not = typeof body?.not === "string" && ID.test(body.not) ? [body.not] : [];
+  return { access, system, not };
+}
+
+async function create(env: TablesEnv, access: Access, system: BridgeSystem, holdFor: string | null) {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const id = randomId();
+    const made = await env.TABLES.getByName(id).create(id, { access, system, lobby: MAIN_LOBBY, holdFor });
+    if (!made) continue;
+    log("table created", { access });
+    return reply({ id });
+  }
+  return reply({ error: "Couldn’t create a table." }, 500);
+}
+
+async function openTable(request: Request, env: TablesEnv) {
+  if (request.method !== "POST") return reply({ error: "Use POST." }, 405);
+  if (!(await withinLimit(env.CREATE_LIMIT, request))) return tooMany();
+  const { access, system } = await optionsOf(request);
+  if (access === "private") return create(env, access, system, null);
+  if (!publicTablesOn(env)) return closed();
+  const guest = await guestOf(request, env);
+  return guest ? create(env, access, system, guest) : guestsOnly();
+}
+
+// Everyone looking at the list polls it, so each server asks the lobby only now and then.
+let latest: { at: number; tables: ListedTable[] } | null = null;
+
+async function listTables(request: Request, env: TablesEnv) {
+  if (request.method !== "GET") return reply({ error: "Use GET." }, 405);
+  if (!publicTablesOn(env)) return closed();
+  if (!(await withinLimit(env.READ_LIMIT, request))) return tooMany();
+  if (!latest || Date.now() - latest.at > LIST_MS)
+    latest = { tables: await lobbyFor(env).list(), at: Date.now() };
+  return reply({ tables: latest.tables });
+}
+
+async function playNow(request: Request, env: TablesEnv) {
+  if (request.method !== "POST") return reply({ error: "Use POST." }, 405);
+  if (!publicTablesOn(env)) return closed();
+  if (!(await withinLimit(env.CREATE_LIMIT, request))) return tooMany();
+  const guest = await guestOf(request, env);
+  if (!guest) return guestsOnly();
+  const { system, not } = await optionsOf(request);
+  const tried = [...not];
+  for (let attempt = 1; attempt <= TRIES; attempt++) {
+    const id = await lobbyFor(env).pick(system, tried);
+    if (!id) break;
+    if (await env.TABLES.getByName(id).hold(guest)) {
+      log("matched", { attempt });
+      return reply({ id });
+    }
+    tried.push(id);
+  }
+  return create(env, "open", system, guest);
 }

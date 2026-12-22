@@ -30,8 +30,9 @@ export type PastTrick = EngineCompletedTrick;
 
 /** A player's offer to end the play: "this many of the tricks left are ours". */
 export type Claim = {
-  /** The person claiming. */
+  /** The player claiming. */
   seat: Seat;
+  byBot?: boolean;
   /** Tricks for their side, of those not yet finished. None is a concession. */
   tricks: number;
   /** A refused claim is kept until the next card, so it can be explained. */
@@ -59,6 +60,8 @@ export type GameState = {
   tricks: PastTrick[];
   trickCount: { NS: number; EW: number };
   claim: Claim | null;
+  /** Someone refused a bot's claim, so bots make no more of them this hand. */
+  botsPlayOn?: boolean;
   initialHands: Record<Seat, CardModel[]>;
 };
 
@@ -72,7 +75,7 @@ export type Action =
   | Move
   | { type: "BEGIN_PLAY" }
   | { type: "SETTLE_TRICK" }
-  | { type: "CLAIM"; seat: Seat; tricks: number }
+  | { type: "CLAIM"; seat: Seat; tricks: number; byBot?: boolean }
   | { type: "AGREE_TO_CLAIM"; seat: Seat }
   | { type: "REFUSE_CLAIM"; seat: Seat | null }
   | { type: "SETTLE_CLAIM" }
@@ -195,6 +198,7 @@ export function reducer(state: GameState, action: Action): GameState {
         claim: {
           seat: action.seat,
           tricks: action.tricks,
+          byBot: action.byBot,
           status: "open",
           agreed: [],
           refusedBy: null,
@@ -214,6 +218,7 @@ export function reducer(state: GameState, action: Action): GameState {
       return {
         ...state,
         turnSeat: claim.turnSeat,
+        botsPlayOn: state.botsPlayOn || claim.byBot,
         claim: { ...claim, status: "refused", refusedBy: action.seat },
       };
     }
@@ -285,6 +290,19 @@ export function canClaim(
   );
 }
 
+/** Whether a bot on turn may claim, if it is sure of every trick left. */
+export function botMayClaim(state: Parameters<typeof canClaim>[0] & Pick<GameState, "botsPlayOn">) {
+  return canClaim(state) && !state.botsPlayOn;
+}
+
+/** A bot's claim of all the tricks left. Declarer claims, even on dummy's turn. */
+export function claimRest(state: GameState): Action | null {
+  const { turnSeat, contract } = state;
+  if (!turnSeat || !contract) return null;
+  const seat = turnSeat === dummySeatForContract(contract) ? contract.declarer : turnSeat;
+  return { type: "CLAIM", seat, tricks: tricksLeft(state), byBot: true };
+}
+
 export function declarerScore(contract: DerivedContract, vuln: Vuln, tricks: number) {
   return scoreContract(
     contract.level,
@@ -313,7 +331,8 @@ export function controllerOf(
 
 /**
  * Who still has to answer an open claim. Everyone else with cards to play is
- * asked; the bots judge it only if the claimer has no person to play against.
+ * asked, and a bot's claim is put to every person, dummy included. The bots judge
+ * it only if the claimer has no person to play against.
  */
 export function claimAnswersDue(
   { claim, contract }: Pick<GameState, "claim" | "contract">,
@@ -324,9 +343,11 @@ export function claimAnswersDue(
   const asked = SEAT_ORDER.filter(
     (seat) =>
       seat !== claim.seat &&
-      // Declarer speaks for dummy too, so their side is never asked about its own claim.
-      (sideOf(seat) !== side || side !== sideOf(contract.declarer)) &&
-      SEAT_ORDER.some((hand) => controllerOf(contract, hand, isPerson) === seat),
+      (claim.byBot
+        ? isPerson(seat)
+        : // Declarer speaks for dummy too, so their side is never asked about its own claim.
+          (sideOf(seat) !== side || side !== sideOf(contract.declarer)) &&
+          SEAT_ORDER.some((hand) => controllerOf(contract, hand, isPerson) === seat)),
   );
   const opposes = (seat: Seat) => sideOf(seat) !== side;
   return {

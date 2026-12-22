@@ -3,104 +3,30 @@
 //   npm run check:tables [-- http://localhost:8787]
 // Moves are random but legal, so it needs no bidding or card-play engine.
 import assert from "node:assert/strict";
-import { getLeadSuit, legalCardsForPlay, SEAT_ORDER } from "../components/bridge-design/game-engine";
-import { callIsLegal, canClaim, claimAnswersDue, tricksLeft } from "../components/bridge-design/game-state";
-import type { AuctionEntry, Bid, Seat } from "../components/bridge-design/tokens";
-import type { BotJob, ClientMessage, ServerMessage, TableView } from "../lib/table/protocol";
-
-const SERVER = process.argv[2] ?? "http://localhost:8787";
-const pick = <T,>(options: T[]) => options[Math.floor(Math.random() * options.length)];
-
-class Player {
-  table: TableView | null = null;
-  errors: string[] = [];
-  jobs: BotJob[] = [];
-  token: string | null = null;
-  /** Whether to play, and to answer for bots, without being told to. */
-  plays = true;
-  runsBots = true;
-  /** Whether to claim when possible, and how to answer other players' claims. */
-  claims = false;
-  agrees = true;
-  private socket!: WebSocket;
-
-  constructor(private id: string, private name: string) {}
-
-  async connect() {
-    this.socket = new WebSocket(`${SERVER.replace("http", "ws")}/api/tables/${this.id}/socket`);
-    this.socket.onmessage = ({ data }) => this.receive(JSON.parse(String(data)));
-    await new Promise((resolve, reject) => {
-      this.socket.onopen = resolve;
-      this.socket.onerror = () => reject(new Error("could not connect"));
-    });
-    this.table = null;
-    this.send({ type: "hello", token: this.token, visible: true });
-    await until(`${this.name} is welcomed`, () => this.table !== null);
-    return this;
-  }
-  send(message: ClientMessage) {
-    this.socket.send(JSON.stringify(message));
-  }
-  sit(seat: Seat) {
-    this.send({ type: "sit", seat, name: this.name });
-    return until(`${this.name} sits`, () => this.table?.seat === seat);
-  }
-  leave() {
-    this.socket.close();
-  }
-  private receive(message: ServerMessage) {
-    if (message.type === "welcome") this.token = message.token;
-    if (message.type === "error") this.errors.push(message.message);
-    if (message.type === "botJob") {
-      this.jobs.push(message.job);
-      if (this.runsBots) this.answer(message.job);
-    }
-    if (message.type === "table") {
-      this.table = message.table;
-      if (this.plays) this.move();
-    }
-  }
-  move() {
-    const { game, turn, seat } = this.table!;
-    if (game && seat && claimAnswersDue(game, () => true).people.includes(seat))
-      return this.send({ type: "answerClaim", turn, agree: this.agrees });
-    if (!game?.turnSeat || !game.controls.includes(game.turnSeat)) return;
-    if (game.phase === "bidding")
-      return this.send({ type: "call", turn, bid: call(game.auction, game.turnSeat) });
-    if (this.claims && canClaim(game) && game.tricks.length >= 3)
-      return this.send({ type: "claim", turn, tricks: pick([0, 1, 2, tricksLeft(game)]) });
-    const hand = game.hands[game.turnSeat]!;
-    const card = pick(legalCardsForPlay(hand, getLeadSuit(game.trick, game.leadSeat)));
-    this.send({ type: "play", turn, card });
-  }
-  answer(job: BotJob) {
-    const { turn, context } = job;
-    if (job.kind === "play")
-      return this.send({ type: "botPlay", turn, card: pick(job.view.legal) });
-    const last = context.auction.at(-1);
-    const seat = last ? SEAT_ORDER[(SEAT_ORDER.indexOf(last.seat) + 1) % 4] : context.dealer;
-    this.send({ type: "botCall", turn, bid: call(context.auction, seat) });
-  }
-}
-
-function call(auction: AuctionEntry[], seat: Seat): Bid {
-  const opening: Bid = { kind: "bid", level: 1, denom: pick(["C", "D", "H", "S", "N"]) };
-  const wanted: Bid = auction.length === 0 || Math.random() < 0.3 ? opening : { kind: "pass" };
-  return callIsLegal(auction, seat, wanted) ? wanted : { kind: "pass" };
-}
-
-async function until(what: string, done: () => boolean, ms = 8000) {
-  const deadline = Date.now() + ms;
-  while (!done()) {
-    if (Date.now() > deadline) throw new Error(`Timed out: ${what}`);
-    await new Promise((resolve) => setTimeout(resolve, 5));
-  }
-}
+import { SEAT_ORDER } from "../components/bridge-design/game-engine";
+import { newGuest, Player, post, SERVER, until } from "./player";
 
 async function newTable() {
   const response = await fetch(`${SERVER}/api/tables`, { method: "POST" });
   assert.equal(response.status, 200);
   return ((await response.json()) as { id: string }).id;
+}
+
+async function publicTable(access: "open" | "ask", cookie: string) {
+  const response = await post("", cookie, { access });
+  assert.equal(response.status, 200);
+  return ((await response.json()) as { id: string }).id;
+}
+async function playNow(name: string, not?: string) {
+  const cookie = await newGuest();
+  const response = await post("/quick", cookie, { not });
+  assert.equal(response.status, 200);
+  const { id } = (await response.json()) as { id: string };
+  return new Player(id, name, cookie).connect();
+}
+async function join(player: Player) {
+  player.send({ type: "join", name: "Guest" });
+  await until("a guest sits down", () => !!player.table?.seat);
 }
 
 const phase = (player: Player) => player.table?.game?.phase;
@@ -208,18 +134,134 @@ async function badRequests() {
   assert.equal((await fetch(missing)).status, 404);
 }
 
-const checks = { fourPlayers, claims, dropAndStandIn, botTimeout, badRequests };
+/** Many people press "Play now" together. */
+async function crowd() {
+  const first = await playNow("G0");
+  await join(first);
+  const others = await Promise.all(Array.from({ length: 19 }, (_, i) => playNow(`G${i + 1}`)));
+  await Promise.all(others.map(join));
+  const players = [first, ...others];
+  const seats = players.map((p) => `${p.id} ${p.table!.seat}`);
+  assert.equal(new Set(seats).size, players.length, "a seat was given twice");
+  assert.deepEqual(players.flatMap((p) => p.errors), []);
+  assert.equal(players.filter((p) => p.id === first.id).length, 4, "the first table was filled");
+  players.forEach((p) => p.leave());
+}
+
+async function joinMidHand() {
+  const cookie = await newGuest();
+  const ann = await new Player(await publicTable("open", cookie), "Ann", cookie).connect();
+  await join(ann);
+  ann.plays = false;
+  ann.send({ type: "deal", turn: ann.table!.turn });
+  await until("the deal", () => phase(ann) === "bidding");
+  const bob = await new Player(ann.id, "Bob", await newGuest()).connect();
+  assert.equal(bob.table!.game, null, "onlookers see no cards");
+  await join(bob);
+  assert.ok(bob.table!.game!.hands[bob.table!.seat!]);
+  ann.plays = true;
+  ann.move();
+  await Promise.all([over(ann), over(bob)]);
+  assert.deepEqual([...ann.errors, ...bob.errors], []);
+  ann.leave();
+  bob.leave();
+}
+
+async function asking() {
+  const [a, b] = [await newGuest(), await newGuest()];
+  const ann = await new Player(await publicTable("ask", a), "Ann", a).connect();
+  await join(ann);
+  const bob = await new Player(ann.id, "Bob", b).connect();
+  bob.send({ type: "ask", name: "Bob" });
+  await until("Ann is asked", () => ann.table!.requests.length === 1);
+  ann.send({ type: "answerAsk", id: ann.table!.requests[0].id, agree: false });
+  await until("Bob is declined", () => bob.table!.entry?.asked === "declined");
+  const cat = await new Player(ann.id, "Cat", await newGuest()).connect();
+  cat.send({ type: "ask", name: "Cat" });
+  await until("Ann is asked again", () => ann.table!.requests.length === 1);
+  ann.send({ type: "answerAsk", id: ann.table!.requests[0].id, agree: true });
+  await until("Cat is let in", () => !!cat.table!.seat);
+  for (const p of [ann, bob, cat]) p.leave();
+}
+
+/** A table that everyone has just left may still be listed, but refuses. */
+async function listing() {
+  const cookie = await newGuest();
+  const ann = await new Player(await publicTable("open", cookie), "Ann", cookie).connect();
+  const listed = async () => {
+    const response = await fetch(`${SERVER}/api/tables/open`);
+    const { tables } = (await response.json()) as { tables: { id: string; names: string[] }[] };
+    return tables.find(({ id }) => id === ann.id);
+  };
+  const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+  await join(ann);
+  await wait(3500);
+  assert.deepEqual((await listed())?.names, ["Guest"]);
+  ann.leave();
+  const next = await playNow("Next");
+  assert.ok(next.table);
+  await wait(3500);
+  assert.equal(await listed(), undefined);
+  next.leave();
+}
+
+async function onlyGuests() {
+  const cookie = await newGuest();
+  const forged = cookie.replace(/=./, (start) => (start === "=0" ? "=1" : "=0"));
+  for (const bad of [null, forged]) {
+    assert.equal((await post("/quick", bad)).status, 401);
+    assert.equal((await post("", bad, { access: "open" })).status, 401);
+  }
+  const id = await publicTable("open", cookie);
+  const eve = await new Player(id, "Eve", forged).connect();
+  assert.equal(eve.table!.entry!.needsGuest, true);
+  assert.equal(eve.token, null);
+  eve.send({ type: "join", name: "Eve" });
+  await until("Eve is refused", () => eve.errors.length === 1);
+  // The header that carries a guest's id must be believed only from our own server.
+  const response = await fetch(`${SERVER}/api/tables/quick`, {
+    method: "POST",
+    headers: { "x-bridge-guest": "00000000-0000-0000-0000-000000000000" },
+  });
+  assert.equal(response.status, 401);
+  eve.leave();
+}
+
+/** Slow, as it waits out the time a player has to return. */
+async function vanish() {
+  const [a, b] = [await newGuest(), await newGuest()];
+  const ann = await new Player(await publicTable("open", a), "Ann", a).connect();
+  await join(ann);
+  const bob = await new Player(ann.id, "Bob", b).connect();
+  await join(bob);
+  const seat = bob.table!.seat!;
+  bob.plays = false;
+  ann.send({ type: "deal", turn: ann.table!.turn });
+  await until("the deal", () => phase(bob) === "bidding");
+  bob.leave();
+  await until("a bot plays for Bob unasked", () => ann.table!.seats[seat]!.standIn, 25_000);
+  bob.plays = true;
+  await bob.connect();
+  assert.equal(bob.table!.seat, seat, "his cookie returns him to his seat");
+  assert.equal(bob.table!.seats[seat]!.standIn, false);
+  await Promise.all([over(ann), over(bob)]);
+  ann.leave();
+  bob.leave();
+}
+
+const checks = { fourPlayers, claims, dropAndStandIn, botTimeout, badRequests, joinMidHand, asking, listing, onlyGuests, vanish };
 let failed = false;
-await Promise.all(
-  Object.entries(checks).map(async ([name, check]) => {
-    const start = Date.now();
-    try {
-      await check();
-      console.log(`ok    ${name} (${((Date.now() - start) / 1000).toFixed(1)}s)`);
-    } catch (error) {
-      failed = true;
-      console.log(`FAIL  ${name}`, error);
-    }
-  }),
-);
+const run = async (name: string, check: () => Promise<void>) => {
+  const start = Date.now();
+  try {
+    await check();
+    console.log(`ok    ${name} (${((Date.now() - start) / 1000).toFixed(1)}s)`);
+  } catch (error) {
+    failed = true;
+    console.log(`FAIL  ${name}`, error);
+  }
+};
+// First and alone, as it counts who is sent to which table.
+await run("crowd", crowd);
+await Promise.all(Object.entries(checks).map(([name, check]) => run(name, check)));
 process.exit(failed ? 1 : 0);

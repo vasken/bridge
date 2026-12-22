@@ -34,6 +34,8 @@ export type BridgeEngine = {
   playCard(request: PlayRequest): Promise<CardModel>;
   /** Whether bots accept a claim of `tricks` more, given the claimer's own view. */
   judgeClaim(request: ClaimRequest): Promise<boolean>;
+  /** Whether a bot can see that every trick left is its side's. */
+  hasTheRest(view: PlayerView): Promise<boolean>;
   /** Starts loading and reads the auction, so the first card is not delayed. */
   prepare(context: AuctionContext): void;
   review(hand: FinishedHand): Promise<HandReviewData>;
@@ -43,6 +45,9 @@ const PLAY_BUDGET_MS = 1200;
 // One hard deal can hold a worker up well past the budget; go on without it.
 const STRAGGLER_MS = 200;
 const MAX_SAMPLES = 240;
+// Bots look for a claim before every card, so they look less hard than when
+// judging one. In 40 trial deals this missed nothing that 60,000 would find.
+const OWN_CLAIM_POSITIONS = 2_000;
 
 let bidder: RpcClient<BiddingMethods> | null = null;
 let solvers: RpcClient<CardPlayMethods>[] | null = null;
@@ -123,6 +128,13 @@ export const engines: BridgeEngine = {
   },
 
   judgeClaim: (request) => getSolvers()[0].call("claimHolds", request),
+
+  hasTheRest: (view) =>
+    getSolvers()[0].call("claimHolds", {
+      view,
+      tricks: 13 - view.tricksPlayed,
+      maxPositions: OWN_CLAIM_POSITIONS,
+    }),
 
   prepare(context) {
     getSolvers();

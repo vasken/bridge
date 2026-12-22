@@ -19,6 +19,16 @@ export const MAX_NAME = 20;
 export const IDLE_MS = 60_000;
 
 /**
+ * Who may sit down. "open": anyone. "ask": anyone a seated player lets in. Both
+ * are listed for strangers. "private": anyone with the link, which is not listed.
+ */
+export type Access = "open" | "ask" | "private";
+export const isAccess = (value: unknown): value is Access =>
+  value === "open" || value === "ask" || value === "private";
+export const isSystem = (value: unknown): value is BridgeSystem =>
+  value === "SAYC" || value === "2/1";
+
+/**
  * `turn` is the turn the sender was looking at. A move for any other turn is
  * dropped, so double taps and late answers do nothing.
  */
@@ -26,6 +36,14 @@ export type ClientMessage =
   | { type: "hello"; token: string | null; visible: boolean }
   | { type: "presence"; visible: boolean }
   | { type: "sit"; seat: Seat; name: string }
+  /** Take any seat at an open table. */
+  | { type: "join"; name: string }
+  /** Ask the people seated to be let in. */
+  | { type: "ask"; name: string }
+  | { type: "cancelAsk" }
+  | { type: "answerAsk"; id: number; agree: boolean }
+  /** Vote to remove whoever has this seat, or take the vote back. */
+  | { type: "voteRemove"; seat: Seat; on: boolean }
   | { type: "stand" }
   | { type: "freeSeat"; seat: Seat }
   | { type: "setSystem"; system: BridgeSystem }
@@ -36,13 +54,16 @@ export type ClientMessage =
   | { type: "botPlay"; turn: number; card: CardModel }
   | { type: "claim"; turn: number; tricks: number }
   | { type: "answerClaim"; turn: number; agree: boolean }
+  /** The bots' answer to a claim. */
   | { type: "botClaim"; turn: number; agree: boolean }
+  /** A bot claims every trick left, instead of playing a card. */
+  | { type: "botClaimRest"; turn: number }
   | { type: "standIn"; seat: Seat; on: boolean }
   | { type: "retryBot" };
 
 export type BotJob = { turn: number; context: AuctionContext } & (
   | { kind: "bid"; hand: CardModel[] }
-  | { kind: "play"; view: PlayerView }
+  | { kind: "play"; view: PlayerView; mayClaim: boolean }
   /** Judge a claim, from what the claimer can see. */
   | { kind: "claim"; view: PlayerView; tricks: number }
 );
@@ -54,10 +75,29 @@ export type SeatView = {
   standIn: boolean;
   /** Someone may ask a bot to play for this person now. */
   canStandIn: boolean;
+  /** How many people have voted to remove them, and whether you have. */
+  votes: number;
+  yourVote: boolean;
+};
+
+/** What someone without a seat at a public table can do about it. */
+export type Entry = {
+  /** They must first show that they are a person; see `lib/table/guest.ts`. */
+  needsGuest: boolean;
+  /** Whether to ask to be let in, rather than sit down. */
+  mustAsk: boolean;
+  /** Why they cannot sit down or ask to now. */
+  refusal: string | null;
+  asked: "waiting" | "declined" | null;
 };
 
 export type TableView = {
   turn: number;
+  access: Access;
+  /** Null if you have a seat, or the table is private. */
+  entry: Entry | null;
+  /** The people asking to be let in. Only for people with a seat. */
+  requests: { id: number; name: string }[];
   /** Your seat, or null if you have not sat down. */
   seat: Seat | null;
   seats: Record<Seat, SeatView | null>;
@@ -77,7 +117,7 @@ export type TableView = {
 };
 
 export type ServerMessage =
-  | { type: "welcome"; token: string }
+  | { type: "welcome"; /** Null at public tables, which know players by cookie. */ token: string | null }
   | { type: "table"; table: TableView }
   | { type: "botJob"; job: BotJob }
   | { type: "error"; message: string };
@@ -138,12 +178,24 @@ export function parseClientMessage(text: string): ClientMessage | null {
     case "presence":
       return { type, visible: data.visible === true };
     case "stand":
+    case "cancelAsk":
     case "retryBot":
       return { type };
     case "sit": {
       const name = typeof data.name === "string" ? cleanName(data.name) : "";
       return isSeat(seat) && name ? { type, seat, name } : null;
     }
+    case "join":
+    case "ask": {
+      const name = typeof data.name === "string" ? cleanName(data.name) : "";
+      return name ? { type, name } : null;
+    }
+    case "answerAsk":
+      return Number.isSafeInteger(data.id) && typeof data.agree === "boolean"
+        ? { type, id: Number(data.id), agree: data.agree }
+        : null;
+    case "voteRemove":
+      return isSeat(seat) && typeof data.on === "boolean" ? { type, seat, on: data.on } : null;
     case "freeSeat":
       return isSeat(seat) ? { type, seat } : null;
     case "standIn":
@@ -151,10 +203,11 @@ export function parseClientMessage(text: string): ClientMessage | null {
         ? { type, seat, on: data.on }
         : null;
     case "setSystem":
-      return data.system === "SAYC" || data.system === "2/1"
+      return isSystem(data.system)
         ? { type, system: data.system }
         : null;
     case "deal":
+    case "botClaimRest":
       return isTurn(turn) ? { type, turn } : null;
     case "call":
     case "botCall": {

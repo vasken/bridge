@@ -1,6 +1,6 @@
 # Shared tables
 
-Friends play together at `/t/<id>`. Each table is one Cloudflare Durable Object,
+Friends play together at `/t/<id>`, and strangers find each other at `/play`. Each table is one Cloudflare Durable Object,
 which holds the deal and is the only judge of what is legal.
 
 ## Where things are
@@ -10,6 +10,8 @@ which holds the deal and is the only judge of what is legal.
 - `lib/table/view.ts`: turns the table so that your seat is at the bottom.
 - `lib/table/use-table.ts`: the browser's connection.
 - `worker/table-room.ts`: connections, storage and timers around `room.ts`.
+- `lib/table/lobby.ts` and `worker/lobby.ts`: the index of public tables.
+- `worker/guests.ts`: who a visitor to a public table is.
 - `worker/index.ts`: the deployed entry point. It answers `/api/tables` and leaves
   the rest to Next.js. `worker/dev.ts` is the same without Next.js.
 
@@ -27,6 +29,10 @@ A claim shows the claimer's cards (and declarer's, if dummy's player claims) to
 everyone until it is answered. Both opponents must agree, and so must the partner
 of a defender who claims. The bots judge it only if no person opposes the claimer.
 After a refusal the claimer has to play a card before claiming again.
+
+A bot that is sure of every trick left claims them (`botClaimRest`), and every person
+at the table is asked, dummy included. Refusing stops bots claiming for the
+rest of the hand.
 
 Every move names the `turn` it was made for. The server ignores any other, so
 double taps and late answers are harmless.
@@ -46,23 +52,65 @@ answer it asks the next player.
 
 **This is a deliberate trade-off.** The job holds the bot's own hand, so someone
 with developer tools open could read it. That includes the hand of a person a bot
-is standing in for. It suits games among friends. Public games would need the bots
-on a server.
+is standing in for. During the play the server prefers to ask dummy, who has nothing
+to decide. Public tables accept the same risk for now, and `/play` says so. Before
+adding ratings or prizes, move the bots to a server: `nextBotJob` already describes a
+job completely, so only `update` in `worker/table-room.ts` has to send it elsewhere.
+
+## Public tables
+
+`access` is fixed when a table is created: `open` (anyone sits down), `ask` (anyone
+seated lets people in) or `private` (link only, not listed). Tables stored without it
+are private. All of these rules apply only to public tables:
+
+- A newcomer may take a bot's seat in mid-hand. `dealtTo` remembers who had which seat
+  in this deal, so that nobody sees two of its hands.
+- `tick` lets a bot play for someone away for 20 seconds or idle for 60, and frees
+  their seat after 5 minutes. People may also leave at any time.
+- Removing someone takes two votes and most of the other players.
+- A guest is a random id in a signed cookie, given after a Turnstile check. It is the
+  `playerId`. The Worker passes it to the table in a header that it strips from
+  whatever browsers send.
+
+The lobby is an index and may be out of date; the table decides. **Play now** asks the
+lobby for a table, then asks that table to hold a seat for 20 seconds, trying three
+before opening a new one. Tables report when their listing changes and every 5 minutes.
+
+There is one lobby, so that people find each other. If it nears 200 reports a second,
+add others through `lobbyFor`; each table remembers which one it reports to.
 
 ## Players
 
-There are no accounts. The server gives each browser a secret token, kept in
-`localStorage`, which returns it to its seat. Tokens never appear in a link or in
+There are no accounts. At a private table the server gives each browser a secret token,
+kept in `localStorage`, which returns it to its seat. Tokens never appear in a link or in
 anything sent to other players.
 
 If a player disconnects, or holds up the table for 60 seconds, anyone seated can
-let a bot play for them until they return. Seats change only between hands, so
-nobody sees two hands of one deal.
+let a bot play for them until they return. At a private table seats change only
+between hands, so nobody sees two hands of one deal.
 
-A table is deleted after 30 days without use.
+A private table is deleted after about 30 days without use, a public one after an hour.
 
 ## Deploying
 
 `npm run cf:deploy` creates the storage for `TableRoom` the first time, from
 `exports` in `wrangler.jsonc`. Each deploy drops open connections; browsers
 reconnect within a few seconds.
+
+Public tables are off until these are done:
+
+1. Create a Turnstile widget for the domain, and put its site key in `vars` in
+   `wrangler.jsonc` as `TURNSTILE_SITE_KEY`.
+2. `npx wrangler secret put TURNSTILE_SECRET --env=""`, with the widget's secret.
+3. `npx wrangler secret put GUEST_SECRET --env=""`, with a long random value
+   (`openssl rand -hex 32`). Changing it later makes everyone a new guest.
+4. Set `PUBLIC_TABLES` to `"on"` and deploy. `"off"` closes `/play` again; tables that
+   exist go on.
+
+Staging is a separate Worker with its own data: `npm run cf:deploy:staging`. It uses
+Turnstile's test key, so set the same two secrets with `--env staging`, using the test
+secret named in `wrangler.jsonc`. Then `npm run check:load -- https://<staging> 2000`
+sends 2,000 players to it.
+
+Storage writes are most of the cost, so `worker/table-room.ts` avoids them: one for
+each move, and an alarm only if none is due sooner.

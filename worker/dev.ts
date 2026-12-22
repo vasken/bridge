@@ -3,6 +3,7 @@
 import type { TablesEnv } from "./env";
 import { handleTables } from "./tables";
 
+export { Lobby } from "./lobby";
 export { TableRoom } from "./table-room";
 
 export default { fetch: handleTables } satisfies ExportedHandler<TablesEnv>;

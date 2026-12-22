@@ -40,6 +40,7 @@ export function BridgeTable({
   menu,
   auctionPanel,
   alert,
+  notice,
   alwaysPrompt = false,
   review,
   claimDue,
@@ -61,6 +62,8 @@ export function BridgeTable({
   auctionPanel: React.ReactNode;
   /** Takes the place of the prompt above the player's hand. */
   alert: React.ReactNode;
+  /** Shown over the table at any time, whatever else is going on. */
+  notice?: React.ReactNode;
   /** Show whom the table is waiting for during the play, not only your own turns. */
   alwaysPrompt?: boolean;
   review: {
@@ -177,6 +180,7 @@ export function BridgeTable({
           </>
         )}
       </header>
+      {notice}
 
       {initialHands ? (
         <HandReview

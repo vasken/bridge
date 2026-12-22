@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { dealRandomHands, getLeadSuit, legalCardsForPlay } from "./game-engine";
 import { cardKey } from "./engine-serializers";
-import { initGame, trickIsFull, type Action, type GameState } from "./game-state";
+import { botMayClaim, claimAnswersDue, claimRest, initGame, trickIsFull, type Action, type GameState } from "./game-state";
 import { seededRng } from "./test-helpers";
 import type { Bid } from "./tokens";
 import { positionBefore, undoReducer, type UndoableGame } from "./undo";
@@ -56,6 +56,22 @@ test("a claim can be undone once accepted; a refused one leaves nothing to undo"
   const refused = undoReducer(open, { type: "REFUSE_CLAIM", seat: null });
   assert.equal(refused.now.claim!.status, "refused");
   assert.deepEqual(refused.past, before.past);
+});
+
+test("undoing the answer to a bot's claim asks again", () => {
+  let game = start(1);
+  while (game.now.tricks.length < 3 || yours(game.now) || !game.now.turnSeat) game = step(game);
+  const open = undoReducer(game, claimRest(game.now)!);
+  assert.deepEqual(open.past, game.past);
+  assert.deepEqual(claimAnswersDue(open.now, (seat) => seat === "S").people, ["S"]);
+  const answer = (type: "AGREE_TO_CLAIM" | "REFUSE_CLAIM") =>
+    undoReducer(open, { type: "CHOOSE", action: { type, seat: "S" } });
+  const over = undoReducer(answer("AGREE_TO_CLAIM"), { type: "SETTLE_CLAIM" });
+  assert.equal(over.now.phase, "complete");
+  const refused = answer("REFUSE_CLAIM");
+  assert.equal(refused.now.turnSeat, game.now.turnSeat);
+  assert.equal(botMayClaim(step(refused).now), false);
+  for (const each of [over, refused]) assert.deepEqual(undoReducer(each, { type: "UNDO" }), open);
 });
 
 test("a new deal cannot be undone", () => {

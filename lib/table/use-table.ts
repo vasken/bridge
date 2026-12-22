@@ -19,6 +19,8 @@ export type TableConnection = {
   /** Why the server refused the last request. */
   refusal: string | null;
   send: (message: ClientMessage) => void;
+  /** Connects afresh, so that the server sees a new cookie. */
+  reconnect: () => void;
 };
 
 /**
@@ -32,6 +34,7 @@ export function useTable(
   const [status, setStatus] = React.useState<TableConnection["status"]>("connecting");
   const [table, setTable] = React.useState<TableView | null>(null);
   const [refusal, setRefusal] = React.useState<string | null>(null);
+  const [visit, setVisit] = React.useState(0);
   const socketRef = React.useRef<WebSocket | null>(null);
 
   React.useEffect(() => {
@@ -68,7 +71,7 @@ export function useTable(
       switch (message.type) {
         case "welcome":
           token = message.token;
-          save(tokenKey, token);
+          if (token) save(tokenKey, token);
           failures = 0;
           setStatus("open");
           break;
@@ -150,7 +153,7 @@ export function useTable(
       socket = socketRef.current = null;
       old?.close();
     };
-  }, [id, runBot]);
+  }, [id, runBot, visit]);
 
   const send = React.useCallback((message: ClientMessage) => {
     setRefusal(null);
@@ -158,5 +161,7 @@ export function useTable(
     if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message));
   }, []);
 
-  return { status, table, refusal, send };
+  const reconnect = React.useCallback(() => setVisit((count) => count + 1), []);
+
+  return { status, table, refusal, send, reconnect };
 }

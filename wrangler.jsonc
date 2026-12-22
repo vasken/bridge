@@ -8,13 +8,29 @@
     "directory": ".open-next/assets",
     "binding": "ASSETS"
   },
-  // One object per shared table; see worker/table-room.ts.
+  "observability": { "enabled": true },
+  // PUBLIC_TABLES lets strangers find tables. Turning it on also needs
+  // TURNSTILE_SITE_KEY here, and the secrets GUEST_SECRET and TURNSTILE_SECRET.
+  // See docs/shared-tables.md.
+  "vars": { "PUBLIC_TABLES": "off" },
+  // One TableRoom per shared table, and one Lobby that lists the public ones.
   "durable_objects": {
-    "bindings": [{ "name": "TABLES", "class_name": "TableRoom" }]
+    "bindings": [
+      { "name": "TABLES", "class_name": "TableRoom" },
+      { "name": "LOBBY", "class_name": "Lobby" }
+    ]
   },
   "exports": {
-    "TableRoom": { "type": "durable-object", "storage": "sqlite" }
+    "TableRoom": { "type": "durable-object", "storage": "sqlite" },
+    "Lobby": { "type": "durable-object", "storage": "sqlite" }
   },
+  // Requests a minute from one address, in each Cloudflare location.
+  "ratelimits": [
+    { "name": "GUEST_LIMIT", "namespace_id": "4101", "simple": { "limit": 20, "period": 60 } },
+    { "name": "CREATE_LIMIT", "namespace_id": "4102", "simple": { "limit": 30, "period": 60 } },
+    { "name": "READ_LIMIT", "namespace_id": "4103", "simple": { "limit": 300, "period": 60 } },
+    { "name": "SOCKET_LIMIT", "namespace_id": "4104", "simple": { "limit": 120, "period": 60 } }
+  ],
   // Backs the /s/<id> short links: stores the compressed session blob keyed by
   // a random id, with a TTL set when each link is created.
   "kv_namespaces": [
@@ -22,5 +38,33 @@
       "binding": "SHARE_LINKS",
       "id": "775fcd276c1f4fbdb41d88a77dc51f88"
     }
-  ]
+  ],
+  // `npm run cf:deploy:staging`. Environments inherit no bindings, so all are repeated.
+  "env": {
+    "staging": {
+      "name": "play-staging",
+      // Cloudflare's test key, which passes everyone, so that scripts can play too.
+      // Its secret is 1x0000000000000000000000000000000AA. Never use it in production.
+      "vars": { "PUBLIC_TABLES": "on", "TURNSTILE_SITE_KEY": "1x00000000000000000000AA" },
+      "durable_objects": {
+        "bindings": [
+          { "name": "TABLES", "class_name": "TableRoom" },
+          { "name": "LOBBY", "class_name": "Lobby" }
+        ]
+      },
+      "exports": {
+        "TableRoom": { "type": "durable-object", "storage": "sqlite" },
+        "Lobby": { "type": "durable-object", "storage": "sqlite" }
+      },
+      // High enough for `npm run check:load`, which comes from one address.
+      "ratelimits": [
+        { "name": "GUEST_LIMIT", "namespace_id": "4201", "simple": { "limit": 20000, "period": 60 } },
+        { "name": "CREATE_LIMIT", "namespace_id": "4202", "simple": { "limit": 20000, "period": 60 } },
+        { "name": "READ_LIMIT", "namespace_id": "4203", "simple": { "limit": 20000, "period": 60 } },
+        { "name": "SOCKET_LIMIT", "namespace_id": "4204", "simple": { "limit": 20000, "period": 60 } }
+      ],
+      // No id: the first deploy creates a namespace of its own.
+      "kv_namespaces": [{ "binding": "SHARE_LINKS" }]
+    }
+  }
 }

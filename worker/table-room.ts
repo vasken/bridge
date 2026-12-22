@@ -1,65 +1,137 @@
 // One shared table. The rules are in lib/table/room.ts; this keeps its state,
 // its players' connections and its timers.
 import { DurableObject } from "cloudflare:workers";
-import { parseClientMessage, type ServerMessage } from "@/lib/table/protocol";
+import type { BridgeSystem } from "@/components/bridge-design/rbb-core";
+import { SEAT_ORDER } from "@/components/bridge-design/game-engine";
+import { listingOf, RENEW_MS } from "@/lib/table/lobby";
+import { MessageLimit } from "@/lib/table/message-limit";
+import { parseClientMessage, type Access, type ServerMessage } from "@/lib/table/protocol";
 import {
   applyMessage,
   assignBot,
   createRoom,
+  handInProgress,
+  holdSeat,
+  idleDummy,
+  isPublic,
   nextBotJob,
   seatOf,
+  tick,
   viewRoom,
   welcomeBack,
   type Room,
 } from "@/lib/table/room";
 import type { TablesEnv } from "./env";
+import { lobbyFor, MAIN_LOBBY } from "./lobby";
+import { log } from "./log";
 
-const KEEP_MS = 30 * 24 * 60 * 60 * 1000;
+const HOUR = 60 * 60 * 1000;
+/** How long an unused table is kept, and how far that may be out, to save writes. */
+const KEEP = {
+  private: { ms: 30 * 24 * HOUR, slack: 24 * HOUR },
+  public: { ms: HOUR, slack: HOUR / 12 },
+};
+const REPORT_RETRY_MS = 30_000;
 const MAX_CONNECTIONS = 40;
+/** Set by worker/tables.ts for guests with a genuine cookie, and by nothing else. */
+export const GUEST_HEADER = "x-bridge-guest";
 
 /** Kept with each connection, so it survives the table sleeping. */
-type Connection = { playerId: string; visible: boolean };
+type Connection = { guest?: string | null; playerId: string; visible: boolean };
+/** Before a browser has said hello. */
+type Arrival = { guest: string | null; playerId: null };
+
+type Details = { id: string; lobby: string };
+/** The last report to the lobby. A null `listing` means that it did not arrive. */
+type Reported = { version: number; listing: string | null; at: number };
 
 const secureRandom = () => crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32;
 
 export class TableRoom extends DurableObject<TablesEnv> {
   private room: Room | null;
+  private expiresAt: number;
+  private alarmAt: number | null = null;
+  private reported: Reported | null;
+  private limits = new WeakMap<WebSocket, MessageLimit>();
 
   constructor(ctx: DurableObjectState, env: TablesEnv) {
     super(ctx, env);
     this.room = ctx.storage.kv.get<Room>("room") ?? null;
+    this.expiresAt = ctx.storage.kv.get<number>("expiresAt") ?? 0;
+    this.reported = ctx.storage.kv.get<Reported>("reported") ?? null;
+    ctx.blockConcurrencyWhile(async () => {
+      this.alarmAt = await ctx.storage.getAlarm();
+    });
     // Answers the browser's connection check without waking the table.
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
   }
 
   /** Returns false if the table already exists. */
-  async create(): Promise<boolean> {
+  async create(
+    id: string,
+    {
+      access,
+      system,
+      lobby,
+      holdFor,
+    }: { access: Access; system: BridgeSystem; lobby: string; holdFor: string | null },
+  ): Promise<boolean> {
     if (this.room) return false;
-    await this.save(createRoom(Date.now()));
+    const now = Date.now();
+    const room = createRoom(now, { access, system });
+    this.ctx.storage.kv.put("details", { id, lobby } satisfies Details);
+    this.keep(room, now);
+    await this.update((holdFor && holdSeat(room, holdFor, now)) || room);
     return true;
+  }
+
+  /** Keeps a seat for a guest who is on their way, if there is one. */
+  async hold(guest: string): Promise<boolean> {
+    if (!this.room) return false;
+    // Nobody wants to be sent to a table that everyone has left.
+    if (!listingOf(this.room, this.connected()) && !seatOf(this.room, guest)) return false;
+    const room = holdSeat(this.room, guest, Date.now());
+    if (room) await this.update(room);
+    return room !== null;
   }
 
   async exists(): Promise<boolean> {
     return this.room !== null;
   }
 
-  async fetch(): Promise<Response> {
+  async fetch(request: Request): Promise<Response> {
     if (!this.room) return new Response("No such table", { status: 404 });
-    if (this.ctx.getWebSockets().length >= MAX_CONNECTIONS)
+    const guest = request.headers.get(GUEST_HEADER);
+    // Onlookers must not be able to keep a player out.
+    const isPlayer = guest !== null && isPublic(this.room) && seatOf(this.room, guest) !== null;
+    if (!isPlayer && this.ctx.getWebSockets().length >= MAX_CONNECTIONS)
       return new Response("This table is full", { status: 503 });
     const { 0: client, 1: server } = new WebSocketPair();
     this.ctx.acceptWebSocket(server);
+    server.serializeAttachment({ guest, playerId: null } satisfies Arrival);
     return new Response(null, { status: 101, webSocket: client });
   }
 
   async webSocketMessage(socket: WebSocket, data: string | ArrayBuffer) {
+    const limit = this.limits.get(socket) ?? new MessageLimit(Date.now());
+    this.limits.set(socket, limit);
+    // Dropping a message could leave the hand stuck; a browser that is cut off
+    // reconnects and is told where things stand. Local checks play at full speed.
+    if (!limit.allow(Date.now()) && !this.env.ANY_ORIGIN) {
+      socket.close(1008, "Too many messages");
+      await this.leave(socket);
+      return;
+    }
     const message = typeof data === "string" ? parseClientMessage(data) : null;
     if (!message || !this.room) return;
+    this.keep(this.room, Date.now());
 
     if (message.type === "hello") {
-      const playerId = message.token ?? crypto.randomUUID();
-      socket.serializeAttachment({ playerId, visible: message.visible } satisfies Connection);
-      this.send(socket, { type: "welcome", token: playerId });
+      const { guest = null } = (socket.deserializeAttachment() ?? {}) as Partial<Arrival>;
+      const token = isPublic(this.room) ? null : (message.token ?? crypto.randomUUID());
+      const playerId = token ?? guest ?? `onlooker-${crypto.randomUUID()}`;
+      socket.serializeAttachment({ guest, playerId, visible: message.visible } satisfies Connection);
+      this.send(socket, { type: "welcome", token });
       await this.update(welcomeBack(this.room, playerId));
       return;
     }
@@ -73,12 +145,13 @@ export class TableRoom extends DurableObject<TablesEnv> {
     const { room, refused } = applyMessage(this.room, connection.playerId, message, {
       now: Date.now(),
       connected: this.connected(),
+      guest: !!connection.guest,
       rng: secureRandom,
     });
     if (refused) this.send(socket, { type: "error", message: refused });
     if (room !== this.room) await this.update(room);
     // A dropped move means the sender is out of date.
-    else this.sendTable(socket, connection.playerId);
+    else this.sendTable(socket, connection);
   }
 
   async webSocketClose(socket: WebSocket) {
@@ -91,14 +164,17 @@ export class TableRoom extends DurableObject<TablesEnv> {
   }
 
   async alarm() {
+    this.alarmAt = null;
     if (!this.room) return;
-    const expiresAt = this.ctx.storage.kv.get<number>("expiresAt") ?? 0;
-    if (Date.now() >= expiresAt && this.ctx.getWebSockets().length === 0) {
+    const now = Date.now();
+    if (this.ctx.getWebSockets().length > 0) this.keep(this.room, now);
+    else if (now >= this.expiresAt) {
+      this.report(null);
       this.room = null;
       await this.ctx.storage.deleteAll();
       return;
     }
-    await this.update(this.room);
+    await this.update(this.room, true);
   }
 
   private async leave(socket: WebSocket) {
@@ -108,7 +184,8 @@ export class TableRoom extends DurableObject<TablesEnv> {
   }
 
   private connectionOf(socket: WebSocket) {
-    return (socket.deserializeAttachment() ?? null) as Connection | null;
+    const connection = socket.deserializeAttachment() as Connection | Arrival | null;
+    return connection?.playerId ? connection : null;
   }
 
   private connections() {
@@ -122,37 +199,102 @@ export class TableRoom extends DurableObject<TablesEnv> {
     return new Set(this.connections().map(({ playerId }) => playerId));
   }
 
-  /** Stores the room, finds someone to run a bot if one is due, and tells everyone. */
-  private async update(changed: Room) {
+  /**
+   * Does what is due, stores the room, finds someone to run a bot if need be, and
+   * tells everyone. With `quiet`, it tells them only if something changed.
+   */
+  private async update(changed: Room, quiet = false) {
+    const now = Date.now();
     const connections = this.connections();
-    // A hidden tab may be too slow to run a bot, so it is the last resort.
+    const { room: ticked, nextAt } = tick(changed, { now, connected: this.connected() });
+    // A hidden tab may be too slow to run a bot, so it is the last resort. A bot's
+    // hand is best shown to dummy, who has nothing left to decide.
+    const dummy = idleDummy(ticked);
     const runners = connections
-      .filter(({ playerId }) => seatOf(changed, playerId))
-      .sort((a, b) => Number(b.visible) - Number(a.visible));
+      .map((each) => ({ ...each, seat: seatOf(ticked, each.playerId) }))
+      .filter(({ seat }) => seat !== null)
+      .sort(
+        (a, b) =>
+          Number(b.visible) - Number(a.visible) ||
+          Number(b.seat === dummy) - Number(a.seat === dummy),
+      );
     const { room, ask } = assignBot(
-      changed,
+      ticked,
       [...new Set(runners.map(({ playerId }) => playerId))],
-      Date.now(),
+      now,
     );
-    await this.save(room);
-    for (const { socket, playerId } of connections) this.sendTable(socket, playerId);
+    const before = this.room;
+    if (room !== before) {
+      this.room = room;
+      this.ctx.storage.kv.put("room", room);
+      if (before) logChanges(before, room);
+    }
+    this.report(room);
+    await this.wakeBy([
+      room.bot?.deadline,
+      nextAt,
+      this.reported?.listing === null
+        ? now + REPORT_RETRY_MS
+        : this.reported && this.reported.listing !== "null" && this.reported.at + RENEW_MS,
+      this.expiresAt,
+    ]);
+    if (!quiet || room !== before)
+      for (const connection of connections) this.sendTable(connection.socket, connection);
 
     const job = ask && nextBotJob(room);
     const runner = job && runners.find(({ playerId }) => playerId === ask);
     if (runner) this.send(runner.socket, { type: "botJob", job });
   }
 
-  private async save(room: Room) {
-    this.room = room;
-    const expiresAt = Date.now() + KEEP_MS;
-    this.ctx.storage.kv.put("room", room);
-    this.ctx.storage.kv.put("expiresAt", expiresAt);
-    await this.ctx.storage.setAlarm(room.bot?.deadline ?? expiresAt);
+  /** Puts off deleting the table. */
+  private keep(room: Room, now: number) {
+    const { ms, slack } = isPublic(room) ? KEEP.public : KEEP.private;
+    if (now + ms - this.expiresAt < slack) return;
+    this.expiresAt = now + ms;
+    this.ctx.storage.kv.put("expiresAt", this.expiresAt);
   }
 
-  private sendTable(socket: WebSocket, playerId: string) {
+  /**
+   * Sets the alarm for the earliest of `times`. Every setting is a write, so an
+   * earlier alarm is left alone: when it rings, this runs again.
+   */
+  private async wakeBy(times: (number | false | null | undefined)[]) {
+    const next = Math.min(...times.filter((time): time is number => typeof time === "number"));
+    if (this.alarmAt !== null && this.alarmAt <= next) return;
+    this.alarmAt = next;
+    await this.ctx.storage.setAlarm(next);
+  }
+
+  /** Tells the lobby how a public table looks, if that has changed or is due. */
+  private report(room: Room | null) {
+    const now = Date.now();
+    const listing = room && listingOf(room, this.connected());
+    const text = JSON.stringify(listing);
+    const last = this.reported;
+    if (!last && !listing) return;
+    if (last?.listing === text && (!listing || now - last.at < RENEW_MS)) return;
+    const { kv } = this.ctx.storage;
+    const details = kv.get<Details>("details");
+    if (!details) return;
+    const version = (last?.version ?? 0) + 1;
+    this.reported = { version, listing: text, at: now };
+    kv.put("reported", this.reported);
+    this.ctx.waitUntil(
+      lobbyFor(this.env, details.lobby ?? MAIN_LOBBY)
+        .report(details.id, version, listing)
+        .catch(async (error) => {
+          console.error(error);
+          if (!this.room || this.reported?.version !== version) return;
+          this.reported = { ...this.reported, listing: null };
+          kv.put("reported", this.reported);
+          await this.wakeBy([Date.now() + REPORT_RETRY_MS]);
+        }),
+    );
+  }
+
+  private sendTable(socket: WebSocket, { playerId, guest }: Connection) {
     if (!this.room) return;
-    const around = { now: Date.now(), connected: this.connected() };
+    const around = { now: Date.now(), connected: this.connected(), guest: !!guest };
     this.send(socket, { type: "table", table: viewRoom(this.room, playerId, around) });
   }
 
@@ -163,4 +305,13 @@ export class TableRoom extends DurableObject<TablesEnv> {
       // The connection is closing; its close event follows.
     }
   }
+}
+
+function logChanges(before: Room, after: Room) {
+  if (isPublic(after))
+    for (const seat of SEAT_ORDER) {
+      const [was, is] = [before.seats[seat]?.playerId, after.seats[seat]?.playerId];
+      if (was !== is) log(is ? "seat taken" : "seat freed", { midHand: handInProgress(after) });
+    }
+  if (after.bot && after.bot.deadline === null && before.bot?.deadline !== null) log("bot failed");
 }

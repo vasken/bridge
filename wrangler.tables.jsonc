@@ -6,11 +6,20 @@
   "name": "play-tables-dev",
   "compatibility_date": "2025-03-25",
   "compatibility_flags": ["nodejs_compat"],
-  "vars": { "ANY_ORIGIN": "1" },
+  "vars": {
+    "ANY_ORIGIN": "1",
+    "PUBLIC_TABLES": "on",
+    // Not a secret: the deployed Worker has its own.
+    "GUEST_SECRET": "for-local-development-only"
+  },
   "durable_objects": {
-    "bindings": [{ "name": "TABLES", "class_name": "TableRoom" }]
+    "bindings": [
+      { "name": "TABLES", "class_name": "TableRoom" },
+      { "name": "LOBBY", "class_name": "Lobby" }
+    ]
   },
   "exports": {
-    "TableRoom": { "type": "durable-object", "storage": "sqlite" }
+    "TableRoom": { "type": "durable-object", "storage": "sqlite" },
+    "Lobby": { "type": "durable-object", "storage": "sqlite" }
   }
 }

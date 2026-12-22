@@ -46,7 +46,7 @@ export function ContractLine({ contract }: { contract: DerivedContract }) {
   );
 }
 
-/** "You have 5 of 9 tricks": what the player's side has won, and what it needs. */
+/** "We 3/9 They 2/5": the tricks each side has won, and how many it needs. */
 export function Score({
   contract,
   tricks,
@@ -55,16 +55,29 @@ export function Score({
   tricks: { NS: number; EW: number };
 }) {
   const needed = tricksNeeded(contract);
-  const declaring = sideOf(contract.declarer) === "NS";
+  const sides = [
+    { name: "We", won: tricks.NS, target: needed },
+    // One side or the other always reaches its number.
+    { name: "They", won: tricks.EW, target: 14 - needed },
+  ];
+  const goal = (side: "NS" | "EW") =>
+    sideOf(contract.declarer) === side ? "make" : "beat";
   return (
-    <p className={css.score}>
-      <span>You have</span>{" "}
-      <span>
-        <strong>{tricks.NS}</strong>
-        {tricks.NS < needed
-          ? ` of ${needed} tricks`
-          : ` tricks, ${declaring ? "made it" : "beat it"}`}
-      </span>
+    <p
+      className={css.score}
+      title={`We need ${needed} tricks to ${goal("NS")} the contract; they need ${14 - needed} to ${goal("EW")} it`}
+    >
+      {sides.map(({ name, won, target }) => (
+        <span key={name} className={won >= target ? css.reached : undefined}>
+          <span>{name}</span>{" "}
+          <span aria-hidden>
+            <strong>{won}</strong>/{target}
+          </span>
+          <span className={css.srOnly}>
+            {won} of {target} tricks needed.{" "}
+          </span>
+        </span>
+      ))}
     </p>
   );
 }

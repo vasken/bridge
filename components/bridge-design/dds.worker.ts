@@ -27,8 +27,15 @@ const methods = {
       rng: Math.random,
     });
   },
-  claimHolds: ({ view, tricks }: { view: PlayerView; tricks: number }) =>
-    claimHolds(view, tricks),
+  claimHolds: ({
+    view,
+    tricks,
+    maxPositions,
+  }: {
+    view: PlayerView;
+    tricks: number;
+    maxPositions?: number;
+  }) => claimHolds(view, tricks, maxPositions),
   findCostlyPlays: (hand: PlayedHand) => findCostlyPlays(hand, solve),
 };
 export type CardPlayMethods = typeof methods;
