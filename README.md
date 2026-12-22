@@ -1,4 +1,4 @@
-# Bridge
+# BridgeSeat
 
 Contract bridge table built with Next.js. You play South with three computer players, who bid SAYC or 2/1 and play by simulating the hands they can't see. Solo games run entirely in the browser.
 

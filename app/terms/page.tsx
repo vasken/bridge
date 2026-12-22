@@ -10,12 +10,12 @@ export default function TermsPage() {
   return (
     <SitePage>
       <h1 className={css.heading}>Terms of use</h1>
-      <p className={css.lead}>These terms cover the Bridge app and website.</p>
+      <p className={css.lead}>These terms cover the BridgeSeat app and website.</p>
       <p className={css.small}>Last updated: 22 December 2026</p>
       <div className={css.prose}>
-        <h2>Playing Bridge</h2>
+        <h2>Playing on BridgeSeat</h2>
         <p>
-          Bridge is free to play. Solo games work offline; playing with others needs an internet
+          BridgeSeat is free to play. Solo games work offline; playing with others needs an internet
           connection. There are no cash prizes or wagering. The mobile apps may show an ad between hands.
         </p>
         <h2>Your name</h2>
@@ -52,14 +52,14 @@ export default function TermsPage() {
           to run a computer player.
         </p>
         <p>
-          We may change Bridge or stop running the service. We can’t guarantee uninterrupted
+          We may change BridgeSeat or stop running the service. We can’t guarantee uninterrupted
           access or that saved games and scores will always be available. These terms do not
           limit any rights you have under applicable law.
         </p>
         <h2>Your privacy</h2>
         <p>
           The <Link href="/privacy" className={css.textLink}>privacy policy</Link> explains what
-          data Bridge uses, who receives it, and how to request deletion.
+          data BridgeSeat uses, who receives it, and how to request deletion.
         </p>
         <Contact />
       </div>

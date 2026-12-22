@@ -13,7 +13,7 @@ export default function PrivacyPage() {
     <SitePage>
       <h1 className={css.heading}>Privacy policy</h1>
       <p className={css.lead}>
-        Bridge doesn’t require an account. This policy explains the data used by the app and website.
+        BridgeSeat doesn’t require an account. This policy explains the data used by the app and website.
       </p>
       <p className={css.small}>Last updated: 22 December 2026</p>
       <div className={css.prose}>
@@ -90,7 +90,7 @@ export default function PrivacyPage() {
           advance while you play. Non-personalised ads still involve data collection: Google may
           receive your IP address, approximate location, app- or developer-scoped device identifiers,
           app interactions, crash and performance data, and information about ads shown or tapped.
-          This data is used for advertising, measurement and fraud prevention. Bridge doesn’t
+          This data is used for advertising, measurement and fraud prevention. BridgeSeat doesn’t
           request access to Apple’s advertising identifier or Android’s advertising ID.
         </p>
         <p>

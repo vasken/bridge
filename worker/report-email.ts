@@ -1,4 +1,5 @@
 // Tells the owner of the site about a report, with a link to worker/review.ts.
+import settings from "@/app-settings.json";
 import { REASONS, type Reason } from "@/lib/table/moderation";
 import type { TablesEnv } from "./env";
 import { reviewLink } from "./signing";
@@ -13,8 +14,8 @@ export async function emailReport(env: TablesEnv, report: ReportToSend, suspende
   const link = await reviewLink(GUEST_SECRET, SITE_ORIGIN, report.target);
   await EMAIL.send({
     to: REPORTS_TO,
-    from: { email: REPORTS_FROM, name: "Bridge" },
-    subject: suspended ? `Bridge: a player is on hold (${REASONS[report.reason]})` : `Bridge: ${REASONS[report.reason]}`,
+    from: { email: REPORTS_FROM, name: settings.name },
+    subject: suspended ? `${settings.name}: a player is on hold (${REASONS[report.reason]})` : `${settings.name}: ${REASONS[report.reason]}`,
     text: [
       `A player called “${report.name}” was reported at ${new Date(report.at).toUTCString()}.`,
       `Reason: ${REASONS[report.reason]}`,

@@ -1,6 +1,6 @@
 {
-  "name": "Bridge",
-  "storeName": "PLACEHOLDER store name",
+  "name": "BridgeSeat",
+  "storeName": "BridgeSeat",
   "appId": "com.example.bridge",
   "version": "1.0.0",
   "build": 1,

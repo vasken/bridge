@@ -62,7 +62,7 @@ export function MultiplayerGame({ id }: { id: string }) {
   if (status === "outdated")
     return (
       <Message
-        title={isApp ? "Update Bridge" : "Reload Bridge"}
+        title={isApp ? "Update BridgeSeat" : "Reload BridgeSeat"}
         actions={
           <>
             {!isApp && (

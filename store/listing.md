@@ -5,10 +5,8 @@ folder. Check each answer yourself: both stores hold the account's owner to them
 
 ## Name
 
-“Bridge” alone is probably taken, and a name is only yours once the store accepts it. Ideas,
-none of them checked for availability or trademarks: “Bridge: Play and Learn”, “Kitchen Table
-Bridge”, “Linen Bridge”. At most 30 characters. The phone’s home screen shows `name` from
-`app-settings.json`, which can stay “Bridge”.
+**BridgeSeat**, in both stores and under the icon: `storeName` and `name` in `app-settings.json`. The name
+is only yours once each store accepts it. Its availability and trademarks haven’t been checked.
 
 ## App Store
 
@@ -28,7 +26,8 @@ Bridge”, “Linen Bridge”. At most 30 characters. The phone’s home screen 
 
 ## Description, for both
 
-Play contract bridge against the computer, with friends, or at a public table. No account needed.
+BridgeSeat lets you play contract bridge against the computer, with friends, or at a public table.
+No account needed.
 
 PLAY SOLO, EVEN OFFLINE
 Play with a computer partner and two computer opponents. Solo games work offline.
