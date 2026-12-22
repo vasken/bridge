@@ -3,7 +3,7 @@ import { AnalysisApp } from "@/components/analysis/AnalysisApp";
 export const metadata = {
   title: "Pair analysis",
   description:
-    "Post-session analysis: compare each pair's board scores and review hands against best-play estimates.",
+    "Compare pairs’ scores after a session and review the bidding and play on each board.",
 };
 
 export default function AnalysisPage() {

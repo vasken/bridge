@@ -26,29 +26,29 @@ is only yours once each store accepts it. Its availability and trademarks haven�
 
 ## Description, for both
 
-BridgeSeat lets you play contract bridge against the computer, with friends, or at a public table.
-No account needed.
+Play contract bridge against the computer, invite friends, or join a public table.
+You don’t need an account.
 
 PLAY SOLO, EVEN OFFLINE
-Play with a computer partner and two computer opponents. Solo games work offline.
+Play with a computer partner and two computer opponents, even without an internet connection.
 
 LEARN AS YOU PLAY
 Learning mode explains your partner’s and opponents’ bids. Preview what your own bid means
 before you make it, and follow the card count during play.
 
 REVIEW A HAND
-See all four hands and the contracts that make with best play. Review plays that lost a trick,
-then return to the table to try them again.
+See all four hands and which contracts make with best play. Go back to a play that lost a trick
+and try it again.
 
 PLAY WITH FRIENDS
 Start a table and send the link. Friends can join from the app or a browser, and the computer
-plays the empty seats.
+fills any empty seats.
 
 FIND A TABLE
 Join a public table, or open your own.
 
-Choose SAYC or 2/1 Game Force for bidding, with four colour themes and light or dark mode.
-Free to play. An ad may appear with the result after a hand; there are no ads during play.
+Choose SAYC or 2/1 Game Force for bidding. Pick from four colour themes, each with light and dark mode.
+It’s free to play. An ad may appear with the result after a hand, never during play.
 
 ## Pictures
 

@@ -261,7 +261,7 @@ function SeatedGame({
     if (real.botFailed)
       return (
         <TableAlert action="Try again" onAction={() => send({ type: "retryBot" })}>
-            Computer play has stopped. Try again to continue.
+            The computer couldn’t choose a move.
         </TableAlert>
       );
     if (absent)

@@ -293,7 +293,7 @@ export function SoloGame() {
       alert={
         botFailed ? (
           <TableAlert action="Try again" onAction={retryBot}>
-            Computer play has stopped. Try again to continue.
+            The computer couldn’t choose a move.
           </TableAlert>
         ) : null
       }

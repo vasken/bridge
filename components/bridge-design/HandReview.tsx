@@ -148,9 +148,9 @@ function DoubleDummy({ data }: { data: HandReviewData }) {
         </span>
       </p>
       <p className={css.fine}>
-        This analysis assumes all four hands are visible. Bold numbers show makeable contracts;
-        shaded numbers show tricks when fewer than seven can be taken. Par is the score with
-        best bidding and play by both sides.
+        With all four hands visible, bold numbers show which contracts make. Shaded numbers
+        show tricks when fewer than seven can be taken. Par is the score if both sides bid
+        and play as well as possible.
       </p>
     </div>
   );
@@ -208,8 +208,7 @@ function CostlyPlays({
             })}
           </ul>
           <p className={css.fine}>
-            This review assumes all four hands are visible. It doesn’t account for guesses
-            you faced at the table.
+            The review uses all four hands, including cards you couldn’t see at the table.
           </p>
         </>
       )}
