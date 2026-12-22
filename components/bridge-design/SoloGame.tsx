@@ -3,6 +3,7 @@
 import Link from "next/link";
 import * as React from "react";
 import { HapticsSwitch } from "@/components/app/HapticsSwitch";
+import { ResultsAd } from "@/components/app/ResultsAd";
 import { AppTabs, SiteLinks, SiteNav, usePeople } from "@/components/site/SiteNav";
 import { ThemePicker } from "@/components/site/ThemePicker";
 import { isApp } from "@/lib/platform";
@@ -97,6 +98,8 @@ export function SoloGame() {
   // `attempt` re-runs a turn that failed.
   const [botFailed, setBotFailed] = React.useState(false);
   const [attempt, setAttempt] = React.useState(0);
+  // The turn that has already been tried again with fresh engines.
+  const retried = React.useRef<GameState | null>(null);
   const yourTurn = state.turnSeat !== null && game.controls.includes(state.turnSeat);
   const botSeat = yourTurn ? null : state.turnSeat;
   const claimDue = claimAnswersDue(state, isYou).people;
@@ -131,8 +134,12 @@ export function SoloGame() {
         if (!cancelled) dispatch(action);
       },
       (error) => {
-        console.error(error);
-        if (!cancelled) setBotFailed(true);
+        console.error(`A computer player failed: ${error}`);
+        if (cancelled) return;
+        if (retried.current === state) return setBotFailed(true);
+        retried.current = state;
+        resetBridgeEngines();
+        setAttempt((n) => n + 1);
       },
     );
     return () => {
@@ -141,6 +148,7 @@ export function SoloGame() {
   }, [state, botSeat, openClaim, botPause, attempt]);
   const retryBot = () => {
     resetBridgeEngines();
+    retried.current = null;
     setBotFailed(false);
     setAttempt((n) => n + 1);
   };
@@ -249,7 +257,14 @@ export function SoloGame() {
           <SiteNav current="solo" people={people} inGame />
         )
       }
-      footer={isApp && <AppTabs current="solo" people={people} />}
+      footer={
+        isApp && (
+          <>
+            <ResultsAd aboveTabs />
+            <AppTabs current="solo" people={people} />
+          </>
+        )
+      }
       controls={
         <>
           <button type="button" className={css.quiet} popoverTarget="solo-options">

@@ -20,6 +20,7 @@ import { SeatLabelsContext, type SeatLabels } from "@/components/bridge-design/s
 import css from "@/components/bridge-design/Table.module.css";
 import { SEAT_NAMES, type Seat } from "@/components/bridge-design/tokens";
 import { useHandReview } from "@/components/bridge-design/use-hand-review";
+import { ResultsAd } from "@/components/app/ResultsAd";
 import { isApp } from "@/lib/platform";
 import type { TableView } from "@/lib/table/protocol";
 import { useTable, type TableConnection } from "@/lib/table/use-table";
@@ -298,6 +299,7 @@ function SeatedGame({
             </>
           )
         }
+        footer={isApp && <ResultsAd />}
         menu={isPublic ? <Players table={real} send={send} /> : isApp && leaving.button}
         auctionPanel={
           showContract ? (

@@ -17,7 +17,12 @@ const nextConfig: NextConfig = {
   // The app loads each page as a folder's index.html.
   trailingSlash: isApp,
   env: isApp
-    ? { NEXT_PUBLIC_APP: "1", NEXT_PUBLIC_SITE_URL: process.env.APP_SERVER ?? settings.siteUrl }
+    ? {
+        NEXT_PUBLIC_APP: "1",
+        NEXT_PUBLIC_SITE_URL: process.env.APP_SERVER ?? settings.siteUrl,
+        NEXT_PUBLIC_RELEASE: process.env.APP_RELEASE ?? "",
+        NEXT_PUBLIC_ADS_REGION: process.env.APP_ADS_REGION ?? "",
+      }
     : { NEXT_PUBLIC_APP: "" },
   // Deployed, worker/index.ts answers these before Next sees them. Locally they
   // go to `npm run dev:tables`.

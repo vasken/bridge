@@ -1,6 +1,7 @@
 // Builds the files that the phone apps contain and copies them into ios/ and android/.
 //   npm run app:build                 for testing
 //   npm run app:build -- --release    for the stores; refuses while anything is left to fill in
+// APP_ADS_REGION=EEA makes a test build that asks for consent to ads as in Europe.
 // APP_SERVER=http://localhost:8787 makes a test build that talks to a server on this computer.
 import { execFileSync } from "node:child_process";
 import { cpSync, rmSync, writeFileSync } from "node:fs";
@@ -25,7 +26,10 @@ if (release) {
 const run = (command: string, args: string[], env: Record<string, string> = {}) =>
   execFileSync(command, args, { stdio: "inherit", env: { ...process.env, ...env } });
 
-run("npx", ["next", "build", "--webpack"], { APP_BUILD: "1" });
+run("npx", ["next", "build", "--webpack"], {
+  APP_BUILD: "1",
+  APP_RELEASE: release ? "1" : "",
+});
 // This lists only the app's pages, and `npx tsc` would take it for the website's.
 rmSync(".next/types", { recursive: true, force: true });
 cpSync("app-static", "out", { recursive: true });

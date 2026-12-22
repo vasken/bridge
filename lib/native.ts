@@ -20,3 +20,5 @@ export async function share(link: { title: string; url: string }) {
     if (!/cancel/i.test(String(error))) throw error;
   });
 }
+
+export { hasAdChoices, showAdChoices, showBanner } from "./native-ads";
