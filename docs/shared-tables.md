@@ -110,8 +110,8 @@ Public tables are off until these are done:
 2. `npx wrangler secret put TURNSTILE_SECRET --env=""`, with the widget's secret.
 3. `npx wrangler secret put GUEST_SECRET --env=""`, with a long random value
    (`openssl rand -hex 32`). Changing it later makes everyone a new guest.
-4. Set `NEXT_PUBLIC_SITE_URL` to the site's address when building, so that shared links
-   have a picture.
+4. If the site moves to another address, change `NEXT_PUBLIC_SITE_URL` in the `cf:deploy`
+   script in `package.json`. Shared links need it for their picture.
 5. Set `PUBLIC_TABLES` to `"on"` and deploy. `"off"` closes `/play` again; tables that
    exist go on.
 
