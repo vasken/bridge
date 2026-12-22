@@ -8,7 +8,10 @@
   "contactEmail": "support@bridgeseat.com",
   "appleTeamId": "NR6PWSH499",
   "androidCertificates": [
-    "65:AC:CE:E1:53:E7:BA:8F:E4:5B:58:E4:4F:E0:52:9E:8E:7A:06:AF:EB:A0:E2:D2:08:0F:64:91:22:C2:24:1C"
+    "65:AC:CE:E1:53:E7:BA:8F:E4:5B:58:E4:4F:E0:52:9E:8E:7A:06:AF:EB:A0:E2:D2:08:0F:64:91:22:C2:24:1C",
+    "7C:35:CB:63:06:31:50:AF:BB:3A:8B:51:9D:93:7D:06:82:AB:2B:7B:3C:06:4B:49:70:A5:BD:BB:47:4E:42:8D",
+    "7D:D4:5B:9B:4F:D7:74:81:AA:CA:F7:BE:09:3A:D5:D6:39:12:88:0B:A7:E5:85:D7:73:A9:80:9F:E3:6D:A8:D6",
+    "20:14:FB:08:0D:F6:BD:DC:4D:13:F6:F6:92:D1:C9:5D:FF:98:97:96:2D:4C:7B:00:F3:E9:3E:81:29:9D:7D:5F"
   ],
   "publicTables": false,
   "adsense": {
