@@ -5,7 +5,7 @@ import Link from "next/link";
 import * as React from "react";
 import { loadFloor } from "@/lib/table/create";
 import { isApp } from "@/lib/platform";
-import { SITE } from "@/lib/site";
+import { PUBLIC_TABLES, SITE } from "@/lib/site";
 import css from "./Site.module.css";
 import { ThemePicker } from "./ThemePicker";
 
@@ -17,6 +17,7 @@ const COUNT_MS = 60_000;
 export function usePeople(): number | null {
   const [people, setPeople] = React.useState<number | null>(null);
   React.useEffect(() => {
+    if (!PUBLIC_TABLES) return;
     let gone = false;
     const check = () => {
       if (document.visibilityState !== "visible") return;

@@ -1,25 +1,28 @@
 {
   "name": "BridgeSeat",
   "storeName": "BridgeSeat",
-  "appId": "com.example.bridge",
+  "appId": "com.bridgeseat.app",
   "version": "1.0.0",
   "build": 1,
   "siteUrl": "https://bridgeseat.com",
   "contactEmail": "support@bridgeseat.com",
-  "appleTeamId": "XXXXXXXXXX",
-  "androidCertificates": [],
+  "appleTeamId": "NR6PWSH499",
+  "androidCertificates": [
+    "65:AC:CE:E1:53:E7:BA:8F:E4:5B:58:E4:4F:E0:52:9E:8E:7A:06:AF:EB:A0:E2:D2:08:0F:64:91:22:C2:24:1C"
+  ],
+  "publicTables": false,
   "adsense": {
     "client": "",
     "unit": ""
   },
   "admob": {
     "ios": {
-      "app": "ca-app-pub-3940256099942544~1458002511",
-      "banner": "ca-app-pub-3940256099942544/2435281174"
+      "app": "ca-app-pub-9249418533119626~1909410519",
+      "banner": "ca-app-pub-9249418533119626/6778593814"
     },
     "android": {
-      "app": "ca-app-pub-3940256099942544~3347511713",
-      "banner": "ca-app-pub-3940256099942544/9214589741"
+      "app": "ca-app-pub-9249418533119626~4344002161",
+      "banner": "ca-app-pub-9249418533119626/1046745825"
     }
   }
 }

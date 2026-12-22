@@ -296,6 +296,12 @@
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+.startFriends {
+  min-width: 220px;
+  min-height: 56px;
+  margin: 28px 0;
+  font-size: 19px;
+}
 .failure {
   margin: 0;
   padding: 10px 14px;

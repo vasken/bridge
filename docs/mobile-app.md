@@ -55,10 +55,9 @@ Done for `bridgeseat.com`. For another domain:
 
 ### 3. Android signing key
 
-In Android Studio: Build, Generate Signed App Bundle, Create new. **Keep the key file and its
-passwords somewhere safe, outside this folder.** Then
-`keytool -list -v -keystore <file>` prints a SHA-256 fingerprint: put it in
-`androidCertificates`.
+Done. The key is `~/.bridgeseat-signing/upload.jks`, with its password beside it; Gradle signs releases
+with it. **Keep a copy of both files somewhere safe, such as a password manager.** Its SHA-256
+fingerprint is in `androidCertificates`.
 
 ### 4. AdMob
 
@@ -92,7 +91,7 @@ on the table: Google’s rules forbid ads in floating boxes and beside buttons s
 ### 6. Reports by email, Turnstile and secrets
 
 `docs/shared-tables.md` has the steps, under “Reports and blocks” and “Deploying”. Do all of them
-before turning on public tables. Turnstile’s widget must list the new domain.
+before turning on public tables. Version 1 of the apps goes out without them. Turnstile’s widget must list the new domain.
 
 ### 7. Try it on staging, then go live
 
@@ -100,7 +99,8 @@ before turning on public tables. Turnstile’s widget must list the new domain.
 2. `APP_SERVER=https://<staging> npm run app:build`, and play from a real iPhone and a real
    Android phone. Send a report and follow the email’s link.
 3. Read `/terms` and `/privacy`: they are your promises, and no lawyer has seen them.
-4. Set `PUBLIC_TABLES` to `"on"` and run `npm run cf:deploy`.
+4. Set `publicTables` to `true` in `app-settings.json` and `PUBLIC_TABLES` to `"on"`, and run
+   `npm run cf:deploy`. Installed apps show public tables only after an update.
 5. Open `https://<domain>/.well-known/apple-app-site-association` and
    `/.well-known/assetlinks.json`. Both should show the app’s ID.
 
@@ -109,8 +109,8 @@ before turning on public tables. Turnstile’s widget must list the new domain.
 1. `npm run app:build -- --release`
 2. **iPhone:** `npx cap open ios`, choose Any iOS Device, Product, Archive, Distribute App. It
    appears in TestFlight.
-3. **Android:** `npx cap open android`, Build, Generate Signed App Bundle, release. Upload it to
-   a closed test in the Play Console.
+3. **Android:** `./gradlew bundleRelease` in `android/`, then upload
+   `app/build/outputs/bundle/release/app-release.aab` to a closed test in the Play Console.
 4. **Then** copy Google’s own fingerprint from the Play Console (App signing) into
    `androidCertificates`, beside yours, and run `npm run cf:deploy` again. Google signs the app
    again with its own key, so invitations don’t open the app until this is done. The app needs

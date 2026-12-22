@@ -3,6 +3,10 @@
 Text and answers to paste into App Store Connect and the Play Console. Pictures are in this
 folder. Check each answer yourself: both stores hold the account's owner to them.
 
+Version 1 has no public tables, so nothing here mentions them. The update that adds them must bring back
+their description, the report rows below, and how reviewers find Report and Block: see this file at
+commit `3aefea1`.
+
 ## Name
 
 **BridgeSeat**, in both stores and under the icon: `storeName` and `name` in `app-settings.json`. The name
@@ -20,13 +24,13 @@ is only yours once each store accepts it. Its availability and trademarks haven�
 
 ## Google Play
 
-- **Short description** (80): Play bridge against the computer, with friends, or at a public table.
+- **Short description** (80): Play bridge against the computer or with friends. No account needed.
 - **Category**: Game, Card. **Contains ads**: yes. **Price**: free.
 - **Privacy address**: as above.
 
 ## Description, for both
 
-Play contract bridge against the computer, invite friends, or join a public table.
+Play contract bridge against the computer or invite friends.
 You don’t need an account.
 
 PLAY SOLO, EVEN OFFLINE
@@ -44,9 +48,6 @@ PLAY WITH FRIENDS
 Start a table and send the link. Friends can join from the app or a browser, and the computer
 fills any empty seats.
 
-FIND A TABLE
-Join a public table, or open your own.
-
 Choose SAYC or 2/1 Game Force for bidding. Pick from four colour themes, each with light and dark mode.
 It’s free to play. An ad may appear with the result after a hand, never during play.
 
@@ -55,6 +56,7 @@ It’s free to play. An ad may appear with the result after a hand, never during
 | Store | Folder | Size |
 | --- | --- | --- |
 | App Store, iPhone 6.9″ | `screenshots/iphone` | 1320 × 2868 |
+| App Store, iPhone 6.3″ (required) | `screenshots/iphone-6.3`, scaled from the above | 1206 × 2622 |
 | App Store, iPad 13″ | `screenshots/ipad` | 2048 × 2732 |
 | Play, phone | `screenshots/android-phone` | 1080 × 2160 |
 | Play, tablet | `screenshots/android-tablet` | 2560 × 1600 |
@@ -70,8 +72,8 @@ Both questionnaires. Answer no to everything about violence, sex, drugs, horror 
 no money, chips or bets are involved. Answer yes to:
 
 - **Advertising.**
-- **Players interact or see what others wrote:** names are the only text, they are filtered,
-  and players can report and block. There is no chat, no pictures and no location sharing.
+- **Players interact or see what others wrote:** only people with a private link can play together, and
+  names are the only text they see. There is no chat, no pictures and no location sharing.
 
 On Play, choose an audience of 13 and over. Including children brings extra rules for ads.
 
@@ -79,10 +81,9 @@ On Play, choose an audience of 13 and over. Including children brings extra rule
 
 | Data | Who and why | App Store label | Play category |
 | --- | --- | --- | --- |
-| Random player ID | Us: seats, reports, blocks | User ID | User IDs |
+| Random player ID | Us: keeping your seat | User ID | User IDs |
 | Name typed by the player | Us: shown at the table | Name, or Other user content | Name |
 | Cards and scores at shared tables | Us: the game | Gameplay content | Other actions |
-| Reports | Us: safety | Other user content | Other user-generated content |
 | IP address, rough location | Google: ads, fraud | Coarse location | Approximate location |
 | Device ID bound to our apps | Google: ads, analytics | Device ID | Device or other IDs |
 | Taps and ads seen | Google: ads, analytics | Product interaction, Advertising data | App interactions |
@@ -105,15 +106,11 @@ On Play, choose an audience of 13 and over. Including children brings extra rule
 > Solo play works in flight mode. Bidding and card play run on the device. An unfinished
 > solo hand can resume when the app is reopened.
 >
-> With others: open Tables, then Play now. If nobody is waiting, a table opens and the computer
-> takes the empty seats. Friends only makes a private table with a link to share.
+> With others: open Tables, then Start a table, and send the link to a second device. The computer
+> takes the empty seats. Tables are private: only people with the link can join, and there is no
+> way to find or meet strangers.
 >
-> There is no chat. The only text that other people see is a player’s name, which is filtered.
-> To report or block someone, open Players at a public table and choose Report or Block beside
-> their name. Three qualifying reports within a week can temporarily restrict access to public
-> tables pending review. Reports are stored; email delivery requires the reporting service to
-> be configured. Blocks apply to future public-table joins using saved player IDs, for up to
-> 180 days. Players accept the terms before their first public table and after material updates.
+> There is no chat. The only text that other people see is a player’s name.
 >
 > An ad may appear with the result after a hand, never during play. Ads are requested as
 > non-personalised. The SDK still processes the data disclosed in the privacy policy.

@@ -5,6 +5,8 @@ apply plugin: 'com.android.application'
 // The names and ids to fill in before a release; see docs/mobile-app.md.
 def settings = new JsonSlurper().parse(file('../../app-settings.json'))
 def siteHost = new URI(settings.siteUrl).host
+// The key and its password stay out of this folder; see docs/mobile-app.md.
+def signing = new File(System.getProperty('user.home'), '.bridgeseat-signing')
 
 android {
     namespace = "bridge.app"
@@ -24,8 +26,20 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    if (new File(signing, 'upload.jks').exists()) {
+        def password = new File(signing, 'password.txt').text.trim()
+        signingConfigs {
+            upload {
+                storeFile new File(signing, 'upload.jks')
+                storePassword password
+                keyAlias 'upload'
+                keyPassword password
+            }
+        }
+    }
     buildTypes {
         release {
+            signingConfig signingConfigs.findByName('upload')
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
