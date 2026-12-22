@@ -14,6 +14,7 @@ which holds the deal and is the only judge of what is legal.
 - `lib/table/table-list.ts`: the order of the list on `/play`, and how it stays still while
   it refreshes.
 - `worker/guests.ts`: who a visitor to a public table is.
+- `lib/table/moderation.ts` and `worker/moderation.ts`: reports, blocks and suspensions.
 - `worker/index.ts`: the deployed entry point. It answers `/api/tables` and leaves
   the rest to Next.js. `worker/dev.ts` is the same without Next.js.
 
@@ -85,6 +86,31 @@ A chair pressed on `/play` travels as `/t/<id>?seat=E`, and is asked for on arri
 There is one lobby, so that people find each other. If it nears 200 reports a second,
 add others through `lobbyFor`; each table remembers which one it reports to.
 
+## Reports and blocks
+
+Under Players at a public table, someone can report or block anyone seated with them. A
+report has a fixed reason and no free text. One `Moderation` object keeps reports, blocks
+and decisions by guest id for 180 days.
+
+- **Reports** by three different people within a week put someone out of public tables until
+  the owner decides. The one reported on that table loses the seat at once; at other tables
+  they finish, but can't sit down again.
+- **Blocks** work both ways: the two are never seated together again, and a request to join
+  is declined without saying why.
+- A guest who clears their cookies, or reinstalls the app, is somebody new. Only accounts
+  would prevent that.
+- Each report is emailed to the owner, at most 50 a day, with a signed link to `/review`
+  that works for 30 days. The page has two buttons: let them play, or suspend them.
+
+Email needs a domain on Cloudflare. Without these settings reports are stored, not sent:
+
+1. `npx wrangler email sending enable <domain>`
+2. In `wrangler.jsonc` add `"send_email": [{ "name": "EMAIL" }]`, and to `vars`:
+   `REPORTS_TO` (your address), `REPORTS_FROM` (such as `reports@<domain>`) and
+   `SITE_ORIGIN` (`https://<domain>`).
+
+Do this before turning public tables on: nobody else reads the reports.
+
 ## Players
 
 There are no accounts. At a private table the server gives each browser a secret token,
@@ -99,7 +125,7 @@ A private table is deleted after about 30 days without use, a public one after a
 
 ## Deploying
 
-`npm run cf:deploy` creates the storage for `TableRoom` the first time, from
+`npm run cf:deploy` creates the storage for new Durable Objects, from
 `exports` in `wrangler.jsonc`. Each deploy drops open connections; browsers
 reconnect within a few seconds.
 

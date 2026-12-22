@@ -8,12 +8,14 @@
 import type { BridgeSystem } from "@/components/bridge-design/rbb-core";
 import { randomId } from "@/lib/random-id";
 import type { Floor } from "@/lib/table/lobby";
+import { SUSPENDED } from "@/lib/table/moderation";
 import { isAccess, isSystem, type Access } from "@/lib/table/protocol";
 import type { TablesEnv } from "./env";
 import { guestOf, handleGuest, publicTablesOn } from "./guests";
 import { withinLimit } from "./limits";
 import { lobbyFor, MAIN_LOBBY } from "./lobby";
 import { log } from "./log";
+import { moderationFor } from "./moderation";
 import { allowApp, appOrigin, forApp, reply } from "./reply";
 import { GUEST_HEADER } from "./table-room";
 
@@ -40,6 +42,7 @@ function fromOurPages(request: Request, url: URL, env: TablesEnv) {
 
 const tooMany = () => reply({ error: "Too many requests. Try again in a minute." }, 429);
 const closed = () => reply({ error: "Public tables are closed." }, 503);
+const suspended = () => reply({ error: SUSPENDED, suspended: true }, 403);
 const guestsOnly = () => reply({ error: "Only guests can do that." }, 401);
 
 export async function handleTables(request: Request, env: TablesEnv): Promise<Response> {
@@ -108,7 +111,9 @@ async function openTable(request: Request, env: TablesEnv) {
   if (access === "private") return create(env, access, system, null);
   if (!publicTablesOn(env)) return closed();
   const guest = await guestOf(request, env);
-  return guest ? create(env, access, system, guest) : guestsOnly();
+  if (!guest) return guestsOnly();
+  if ((await moderationFor(env).standing(guest)).suspended) return suspended();
+  return create(env, access, system, guest);
 }
 
 // Everyone looking at the list polls it, so each server asks the lobby only now and then.
@@ -130,12 +135,14 @@ async function playNow(request: Request, env: TablesEnv) {
   if (!(await withinLimit(env.CREATE_LIMIT, request))) return tooMany();
   const guest = await guestOf(request, env);
   if (!guest) return guestsOnly();
+  const standing = await moderationFor(env).standing(guest);
+  if (standing.suspended) return suspended();
   const { system, not } = await optionsOf(request);
   const tried = [...not];
   for (let attempt = 1; attempt <= TRIES; attempt++) {
     const id = await lobbyFor(env).pick(system, tried);
     if (!id) break;
-    if (await env.TABLES.getByName(id).hold(guest)) {
+    if (await env.TABLES.getByName(id).hold(guest, standing)) {
       log("matched", { attempt });
       return reply({ id });
     }

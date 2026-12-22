@@ -6,21 +6,12 @@ import type { TablesEnv } from "./env";
 import { withinLimit } from "./limits";
 import { log } from "./log";
 import { appOrigin, reply } from "./reply";
+import { isSigned, sign } from "./signing";
 
 const COOKIE = "bridge_guest";
 const MAX_AGE = 180 * 24 * 60 * 60;
 const VERIFY = "https://challenges.cloudflare.com/turnstile/v0/siteverify";
 const GUEST = /^([0-9a-f-]{36})\.(\d{1,12})\.([0-9a-f]{64})$/;
-
-const encode = (text: string) => new TextEncoder().encode(text);
-const signingKey = (secret: string) =>
-  crypto.subtle.importKey("raw", encode(secret), { name: "HMAC", hash: "SHA-256" }, false, [
-    "sign",
-    "verify",
-  ]);
-const toHex = (bytes: ArrayBuffer) =>
-  Array.from(new Uint8Array(bytes), (byte) => byte.toString(16).padStart(2, "0")).join("");
-const fromHex = (hex: string) => Uint8Array.from(hex.match(/../g) ?? [], (pair) => parseInt(pair, 16));
 
 export const publicTablesOn = (env: TablesEnv) => env.PUBLIC_TABLES === "on" && !!env.GUEST_SECRET;
 
@@ -42,9 +33,7 @@ export async function guestOf(request: Request, env: TablesEnv): Promise<string 
   if (!match || !env.GUEST_SECRET) return null;
   const [, id, issued, signature] = match;
   if (Date.now() / 1000 - Number(issued) > MAX_AGE) return null;
-  const key = await signingKey(env.GUEST_SECRET);
-  const genuine = await crypto.subtle.verify("HMAC", key, fromHex(signature), encode(`${id}.${issued}`));
-  return genuine ? id : null;
+  return (await isSigned(env.GUEST_SECRET, `${id}.${issued}`, signature)) ? id : null;
 }
 
 async function isPerson(request: Request, env: TablesEnv): Promise<boolean> {
@@ -82,8 +71,7 @@ export async function handleGuest(request: Request, env: TablesEnv): Promise<Res
   if (!(await isPerson(request, env))) return reply({ error: "The check failed." }, 403);
 
   const signed = `${crypto.randomUUID()}.${Math.floor(Date.now() / 1000)}`;
-  const key = await signingKey(env.GUEST_SECRET!);
-  const signature = toHex(await crypto.subtle.sign("HMAC", key, encode(signed)));
+  const signature = await sign(env.GUEST_SECRET!, signed);
   log("guest issued");
   if (appOrigin(request)) return reply({ guest: true, token: `${signed}.${signature}` });
   // Local development is served over plain HTTP.

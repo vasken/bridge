@@ -1,11 +1,13 @@
 "use client";
 
 // What a seated player at a public table has besides the game: people asking to
-// join, and a way to leave or to remove someone.
+// join, and ways to leave, or to remove, block or report someone.
+import * as React from "react";
 import css from "@/components/bridge-design/Table.module.css";
 import { SEAT_ORDER } from "@/components/bridge-design/game-engine";
-import { SEAT_NAMES } from "@/components/bridge-design/tokens";
-import type { ClientMessage, TableView } from "@/lib/table/protocol";
+import { SEAT_NAMES, type Seat } from "@/components/bridge-design/tokens";
+import { REASONS, type Reason } from "@/lib/table/moderation";
+import type { ClientMessage, SeatView, TableView } from "@/lib/table/protocol";
 
 type Props = { table: TableView; send: (message: ClientMessage) => void };
 
@@ -36,6 +38,78 @@ export function JoinRequests({
   );
 }
 
+function PlayerItem({
+  seat,
+  player: { name, votes, yourVote, reported, blocked },
+  canVote,
+  send,
+}: {
+  seat: Seat;
+  player: SeatView;
+  canVote: boolean;
+  send: Props["send"];
+}) {
+  const [reporting, setReporting] = React.useState(false);
+  const report = (reason: Reason) => {
+    setReporting(false);
+    send({ type: "report", seat, reason });
+  };
+  return (
+    <li>
+      <span>
+        {name}
+        <span className={css.seatNote}>
+          {SEAT_NAMES[seat]}
+          {votes > 0 && `, ${votes} ${votes === 1 ? "vote" : "votes"} to remove`}
+        </span>
+      </span>
+      <div className={css.playerActions}>
+        {canVote && (
+          <button
+            type="button"
+            className={css.textButton}
+            onClick={() => send({ type: "voteRemove", seat, on: !yourVote })}
+          >
+            {yourVote ? "Cancel vote" : "Vote to remove"}
+          </button>
+        )}
+        <button
+          type="button"
+          className={css.textButton}
+          aria-label={`${blocked ? "Unblock" : "Block"} ${name}`}
+          onClick={() => send({ type: "block", seat, on: !blocked })}
+        >
+          {blocked ? "Unblock" : "Block"}
+        </button>
+        {!reported && (
+          <button
+            type="button"
+            className={css.textButton}
+            aria-label={`Report ${name}`}
+            aria-expanded={reporting}
+            onClick={() => setReporting(!reporting)}
+          >
+            Report
+          </button>
+        )}
+      </div>
+      {reporting && (
+        <div role="group" aria-label={`Why are you reporting ${name}?`} className={css.reasons}>
+          {(Object.keys(REASONS) as Reason[]).map((reason) => (
+            <button key={reason} type="button" className={css.quiet} onClick={() => report(reason)}>
+              {REASONS[reason]}
+            </button>
+          ))}
+        </div>
+      )}
+      <p role="status">
+        {reported && "Reported. We’ll look into it. "}
+        {blocked && "Blocked. You won’t be seated together again."}
+      </p>
+    </li>
+  );
+}
+
 /** `table` must show real compass directions. */
 export function Players({ table: { seat: yours, seats, handInProgress }, send }: Props) {
   const others = SEAT_ORDER.filter((seat) => seat !== yours && seats[seat]);
@@ -44,29 +118,9 @@ export function Players({ table: { seat: yours, seats, handInProgress }, send }:
       <h2>Players</h2>
       {others.length === 0 && <p>You’re the only player here. Others can join at any time.</p>}
       <ul>
-        {others.map((seat) => {
-          const { name, votes, yourVote } = seats[seat]!;
-          return (
-            <li key={seat}>
-              <span>
-                {name}
-                <span className={css.seatNote}>
-                  {SEAT_NAMES[seat]}
-                  {votes > 0 && `, ${votes} ${votes === 1 ? "vote" : "votes"} to remove`}
-                </span>
-              </span>
-              {others.length > 1 && (
-                <button
-                  type="button"
-                  className={css.textButton}
-                  onClick={() => send({ type: "voteRemove", seat, on: !yourVote })}
-                >
-                  {yourVote ? "Cancel vote" : "Vote to remove"}
-                </button>
-              )}
-            </li>
-          );
-        })}
+        {others.map((seat) => (
+          <PlayerItem key={`${seat} ${seats[seat]!.name}`} seat={seat} player={seats[seat]!} canVote={others.length > 1} send={send} />
+        ))}
       </ul>
       {others.length > 1 && <p>Removing a player requires at least two votes and a majority of the other players.</p>}
       <button type="button" className={css.quiet} onClick={() => send({ type: "stand" })}>

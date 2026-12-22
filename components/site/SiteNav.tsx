@@ -61,6 +61,7 @@ const SOLO = { href: "/", section: "solo" } as const;
 const TABLES = { href: "/play", section: "tables" } as const;
 const ANALYSIS = { href: "/analysis", section: "analysis" } as const;
 const PRIVACY = { href: "/privacy" };
+const TERMS = { href: "/terms" };
 
 function TablesLabel({ people }: { people: number | null }) {
   return (
@@ -90,6 +91,7 @@ export function SiteLinks({ current, people }: Props) {
         Analysis
       </NavLink>
       <NavLink to={PRIVACY}>Privacy</NavLink>
+      <NavLink to={TERMS}>Terms</NavLink>
     </nav>
   );
 }

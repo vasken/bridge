@@ -5,6 +5,7 @@ import { reply } from "./reply";
 import { ourAnswer } from "./routes";
 
 export { Lobby } from "./lobby";
+export { Moderation } from "./moderation";
 export { TableRoom } from "./table-room";
 
 export default {

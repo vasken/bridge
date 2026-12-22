@@ -7,6 +7,7 @@ import { SEAT_ORDER } from "../components/bridge-design/game-engine";
 import type { Seat } from "../components/bridge-design/tokens";
 import { MAX_CONNECTIONS, MAX_EACH } from "../lib/table/connections";
 import { CLIENT_OUTDATED, CONNECTION_REPLACED, MIN_VERSION } from "../lib/table/protocol";
+import { reviewLink } from "../worker/signing";
 import { APP, newAppGuest, newGuest, Player, post, SERVER, until } from "./player";
 
 async function newTable() {
@@ -281,6 +282,83 @@ async function appAndWebsite() {
   bob.leave();
 }
 
+/** The guest's id, which is the first part of a cookie or token. */
+const idOf = (guest: string) => guest.replace(/^.*=/, "").split(".")[0];
+
+/** Three people report Eve, who is put out until the owner decides. */
+async function reports() {
+  const [eves, ...cookies] = await Promise.all([newGuest(), newGuest(), newGuest(), newGuest()]);
+  // "Play now" sends nobody to an ask-first table, so its seats stay free for this.
+  const eve = await new Player(await publicTable("ask", eves), "Eve", eves).connect();
+  await join(eve);
+  const others: Player[] = [];
+  for (const [i, cookie] of cookies.entries()) {
+    const player = await new Player(eve.id, `R${i}`, cookie).connect();
+    player.send({ type: "ask", name: "Guest" });
+    await until("Eve is asked", () => eve.table!.requests.length === 1);
+    eve.send({ type: "answerAsk", id: eve.table!.requests[0].id, agree: true });
+    await until("the guest is let in", () => !!player.table!.seat);
+    others.push(player);
+  }
+  const seat = eve.table!.seat!;
+  for (const [i, player] of others.entries()) {
+    assert.equal(eve.table!.seat, seat, `${i} reports are not enough`);
+    player.send({ type: "report", seat, reason: "spoiling" });
+    await until("the report is noted", () => !player.table!.seats[seat] || player.table!.seats[seat].reported);
+  }
+  await until("Eve is put out", () => eve.table!.seat === null);
+  const refused = await post("/quick", eves);
+  assert.equal(refused.status, 403);
+  assert.equal(((await refused.json()) as { suspended: boolean }).suspended, true);
+  assert.equal((await post("", eves, { access: "open" })).status, 403);
+  assert.equal((await post("", eves, { access: "private" })).status, 200, "friends are not affected");
+  const elsewhere = await new Player(await publicTable("open", cookies[0]), "Eve", eves).connect();
+  elsewhere.send({ type: "join", name: "Eve" });
+  await until("Eve is refused elsewhere", () => elsewhere.errors.length === 1);
+
+  // The owner's page. Only a local server has a secret that this script knows.
+  if (SERVER.includes("localhost")) {
+    const link = await reviewLink("for-local-development-only", SERVER, idOf(eves));
+    const text = async (init?: RequestInit) => (await fetch(link, init)).text();
+    const decide = (decision: string) => text({ method: "POST", body: new URLSearchParams({ decision }) });
+    assert.match(await text(), /Spoiling the game, as “Guest”.*Spoiling.*Spoiling/);
+    assert.equal((await post("/quick", eves)).status, 403, "looking changes nothing");
+    assert.match(await decide("clear"), /can join/);
+    assert.equal((await post("/quick", eves)).status, 200);
+    assert.match(await decide("suspend"), /You suspended them/);
+    assert.equal((await post("/quick", eves)).status, 403);
+    for (const bad of [link.replace(/signature=./, "signature=x"), link.replace(idOf(eves), idOf(cookies[0]))])
+      assert.equal((await fetch(bad)).status, 403);
+  }
+  for (const p of [eve, elsewhere, ...others]) p.leave();
+}
+
+/** People who don't want to meet again aren't seated together. */
+async function blocks() {
+  const [a, b] = await Promise.all([newGuest(), newGuest()]);
+  const ann = await new Player(await publicTable("open", a), "Ann", a).connect();
+  await join(ann);
+  const bob = await new Player(ann.id, "Bob", b).connect();
+  await join(bob);
+  const seat = bob.table!.seat!;
+  ann.send({ type: "block", seat, on: true });
+  await until("the block is noted", () => ann.table!.seats[seat]!.blocked);
+  bob.send({ type: "stand" });
+  await until("Bob stands", () => !bob.table!.seat);
+  bob.send({ type: "join", name: "Bob" });
+  await until("Bob is refused", () => bob.errors.length === 1);
+  const { id } = (await (await post("/quick", b)).json()) as { id: string };
+  assert.notEqual(id, ann.id);
+  // It works both ways: Bob's own table is no longer open to Ann.
+  const bobs = await new Player(await publicTable("ask", b), "Bob", b).connect();
+  await join(bobs);
+  const visit = await new Player(bobs.id, "Ann", a).connect();
+  visit.send({ type: "ask", name: "Ann" });
+  await until("Ann is declined", () => visit.table!.entry?.asked === "declined");
+  assert.deepEqual(bobs.table!.requests, []);
+  for (const p of [ann, bob, bobs, visit]) p.leave();
+}
+
 async function outdated() {
   const old = new Player(await newTable(), "Old");
   old.version = MIN_VERSION - 1;
@@ -353,7 +431,7 @@ async function manyTabs() {
   for (const p of [...tabs, ...onlookers]) p.leave();
 }
 
-const checks = { fourPlayers, claims, dropAndStandIn, botTimeout, badRequests, joinMidHand, sameChair, asking, listing, onlyGuests, votes, manyTabs, appAndWebsite, outdated, vanish };
+const checks = { fourPlayers, claims, dropAndStandIn, botTimeout, badRequests, joinMidHand, sameChair, asking, listing, onlyGuests, votes, manyTabs, appAndWebsite, reports, blocks, outdated, vanish };
 let failed = false;
 const run = async (name: string, check: () => Promise<void>) => {
   const start = Date.now();

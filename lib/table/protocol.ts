@@ -4,6 +4,7 @@ import type { GameView } from "@/components/bridge-design/game-state";
 import type { PlayerView } from "@/components/bridge-design/player-view";
 import type { AuctionContext, BridgeSystem } from "@/components/bridge-design/rbb-core";
 import type { ScoreLine, Totals } from "@/components/bridge-design/score-pad";
+import { isReason, type Reason } from "./moderation";
 import {
   RANKS,
   type Bid,
@@ -58,6 +59,10 @@ export type ClientMessage =
   | { type: "answerAsk"; id: number; agree: boolean }
   /** Vote to remove whoever has this seat, or take the vote back. */
   | { type: "voteRemove"; seat: Seat; on: boolean }
+  /** Tell the owner of the site about whoever has this seat. */
+  | { type: "report"; seat: Seat; reason: Reason }
+  /** Never sit at a public table with whoever has this seat again, or allow it again. */
+  | { type: "block"; seat: Seat; on: boolean }
   | { type: "stand" }
   | { type: "freeSeat"; seat: Seat }
   | { type: "setSystem"; system: BridgeSystem }
@@ -92,6 +97,9 @@ export type SeatView = {
   /** How many people have voted to remove them, and whether you have. */
   votes: number;
   yourVote: boolean;
+  /** Whether you have reported or blocked them. */
+  reported: boolean;
+  blocked: boolean;
 };
 
 /** What someone without a seat at a public table can do about it. */
@@ -209,6 +217,9 @@ export function parseClientMessage(text: string): ClientMessage | null {
       return Number.isSafeInteger(data.id) && typeof data.agree === "boolean"
         ? { type, id: Number(data.id), agree: data.agree }
         : null;
+    case "report":
+      return isSeat(seat) && isReason(data.reason) ? { type, seat, reason: data.reason } : null;
+    case "block":
     case "voteRemove":
       return isSeat(seat) && typeof data.on === "boolean" ? { type, seat, on: data.on } : null;
     case "freeSeat":

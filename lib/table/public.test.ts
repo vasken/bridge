@@ -36,6 +36,7 @@ import {
   holdSeat,
   idleDummy,
   nextBotJob,
+  putOut,
   seatOf,
   tick,
   viewRoom,
@@ -98,8 +99,52 @@ test("anyone may join an open table, but only as a guest with a decent name", ()
 });
 
 test("names", () => {
-  for (const good of ["Ann", "Dickinson", "José", "Scunthorpe Al", "Peacock", "李雷"]) assert.ok(nameIsAllowed(good), good);
-  for (const bad of ["FUCK", "f.u.c.k you", "a dick", "n4zi", "Admin"]) assert.ok(!nameIsAllowed(bad), bad);
+  for (const good of ["Ann", "Dickinson", "José", "Scunthorpe Al", "Peacock", "李雷", "Van Dyke", "Enrique (Kike)", "Dikshit", "Nigeria Bob", "Aaaron"]) assert.ok(nameIsAllowed(good), good);
+  for (const bad of ["FUCK", "f.u.c.k you", "a dick", "n4zi", "Admin", "fuuuuck", "Sieg Heil", "Support"]) assert.ok(!nameIsAllowed(bad), bad);
+});
+
+test("people who blocked each other are kept apart, and are not told why", () => {
+  const standing = { suspended: false, apart: ["secret-Ann"] };
+  const room = join(table(), "Ann");
+  const meet = (room: Room, message: ClientMessage) =>
+    applyMessage(room, "secret-Bob", message, { now: 0, connected: all, guest: true, rng: seededRng(1), standing });
+  const refused = meet(room, { type: "join", name: "Bob" });
+  assert.equal(seatFor(refused.room, "Bob"), null);
+  assert.doesNotMatch(refused.refused!, /block/i);
+  assert.equal(holdSeat(room, "secret-Bob", 0, standing), null);
+  assert.ok(holdSeat(room, "secret-Cat", 0));
+
+  const asked = meet(join(table("ask"), "Ann"), { type: "ask", name: "Bob" });
+  assert.deepEqual(asked.room.requests ?? [], [], "Ann is not bothered");
+  assert.equal(viewRoom(asked.room, "secret-Bob", { now: 0, connected: all, guest: true }).entry!.asked, "declined");
+});
+
+test("a suspended guest gets no seat, and loses the one they have", () => {
+  const standing = { suspended: true, apart: [] };
+  const outcome = applyMessage(table(), "secret-Bob", { type: "join", name: "Bob" }, { now: 0, connected: all, guest: true, rng: seededRng(1), standing });
+  assert.ok(outcome.refused);
+  assert.equal(holdSeat(table(), "secret-Bob", 0, standing), null);
+  const playing = deal(join(join(table(), "Ann"), "Bob"), "Ann");
+  const out = putOut(playing, "secret-Bob", 0);
+  assert.equal(seatFor(out, "Bob"), null);
+  assert.ok(send(out, "Bob", { type: "join", name: "Bob" }).refused);
+  assert.ok(out.game, "the hand goes on with a bot");
+});
+
+test("someone sees whom they have reported and blocked, and nobody else does", () => {
+  let room = join(join(join(table(), "Ann"), "Bob"), "Cat");
+  const bob = seatFor(room, "Bob")!;
+  room = must(room, "Ann", { type: "report", seat: bob, reason: "name" });
+  room = must(room, "Ann", { type: "block", seat: bob, on: true });
+  assert.equal(send(room, "Ann", { type: "report", seat: bob, reason: "name" }).room, room, "one report each");
+  assert.equal(send(room, "Bob", { type: "report", seat: bob, reason: "name" }).room, room, "not oneself");
+  const seen = (name: string) => viewRoom(room, `secret-${name}`, { now: 0, connected: all, guest: true }).seats[bob]!;
+  assert.deepEqual([seen("Ann").reported, seen("Ann").blocked], [true, true]);
+  for (const name of ["Bob", "Cat"]) assert.deepEqual([seen(name).reported, seen(name).blocked], [false, false]);
+  room = must(room, "Ann", { type: "block", seat: bob, on: false });
+  assert.equal(seen("Ann").blocked, false);
+  const friends = must(createRoom(0), "Ann", { type: "sit", seat: "N", name: "Ann" });
+  assert.equal(send(friends, "Ann", { type: "block", seat: "S", on: true }).room, friends);
 });
 
 test("at an ask-first table a seated player lets people in", () => {

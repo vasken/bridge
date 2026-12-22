@@ -352,6 +352,19 @@
   outline: 3px solid var(--amber-line);
   outline-offset: 1px;
 }
+.dialog .agree {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  font-size: 16px;
+}
+.dialog .agree input {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  accent-color: var(--text);
+}
 .dialog .wrong {
   color: var(--sheet-red);
   font-weight: 600;

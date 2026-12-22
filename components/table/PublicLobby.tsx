@@ -12,7 +12,7 @@ import type { TableConnection } from "@/lib/table/use-table";
 import { useGuest } from "@/lib/table/use-guest";
 import { Chair, FreeSeat, TableMap } from "./TableMap";
 import css from "./Tables.module.css";
-import { savedName, usePlayerName } from "./use-player-name";
+import { agreedToTerms, savedName, usePlayerName } from "./use-player-name";
 
 /** What the list of tables sent someone here to do: ?seat=E, or ?join=1 for any seat. */
 function arrival(): { seat: Seat | null; join: boolean } {
@@ -50,7 +50,7 @@ export function PublicLobby({
       const name = savedName();
       const free = wanted.seat ? !seats[wanted.seat] : wanted.join;
       if (window.location.search) window.history.replaceState(window.history.state, "", tableHref(id));
-      if (name && free && !closed && !asked)
+      if (name && agreedToTerms() && free && !closed && !asked)
         waiting.current ??= mustAsk
           ? { type: "ask", name }
           : wanted.seat

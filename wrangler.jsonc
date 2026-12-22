@@ -13,16 +13,19 @@
   // TURNSTILE_SITE_KEY here, and the secrets GUEST_SECRET and TURNSTILE_SECRET.
   // See docs/shared-tables.md.
   "vars": { "PUBLIC_TABLES": "off" },
-  // One TableRoom per shared table, and one Lobby that lists the public ones.
+  // One TableRoom per shared table, and one Lobby that lists the public ones,
+  // and one Moderation with the reports and blocks.
   "durable_objects": {
     "bindings": [
       { "name": "TABLES", "class_name": "TableRoom" },
-      { "name": "LOBBY", "class_name": "Lobby" }
+      { "name": "LOBBY", "class_name": "Lobby" },
+      { "name": "MODERATION", "class_name": "Moderation" }
     ]
   },
   "exports": {
     "TableRoom": { "type": "durable-object", "storage": "sqlite" },
-    "Lobby": { "type": "durable-object", "storage": "sqlite" }
+    "Lobby": { "type": "durable-object", "storage": "sqlite" },
+    "Moderation": { "type": "durable-object", "storage": "sqlite" }
   },
   // Requests a minute from one address, in each Cloudflare location.
   "ratelimits": [
@@ -49,12 +52,14 @@
       "durable_objects": {
         "bindings": [
           { "name": "TABLES", "class_name": "TableRoom" },
-          { "name": "LOBBY", "class_name": "Lobby" }
+          { "name": "LOBBY", "class_name": "Lobby" },
+          { "name": "MODERATION", "class_name": "Moderation" }
         ]
       },
       "exports": {
         "TableRoom": { "type": "durable-object", "storage": "sqlite" },
-        "Lobby": { "type": "durable-object", "storage": "sqlite" }
+        "Lobby": { "type": "durable-object", "storage": "sqlite" },
+        "Moderation": { "type": "durable-object", "storage": "sqlite" }
       },
       // High enough for `npm run check:load`, which comes from one address.
       "ratelimits": [

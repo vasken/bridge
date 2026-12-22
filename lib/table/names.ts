@@ -6,15 +6,20 @@ const LOOKALIKES: Record<string, string> = {
 };
 
 /** Refused wherever they appear; none is found inside an ordinary name. */
-const ANYWHERE = ["fuck", "nigger", "nigga", "faggot", "hitler", "cunts", "whore", "bitch", "asshole"];
+const ANYWHERE = ["fuck", "nigger", "nigga", "faggot", "hitler", "cunts", "whore", "bitch", "asshole", "arsehole",
+  "motherf", "wanker", "tranny", "retard", "dildo", "jizz", "pussy", "blowjob", "childporn", "pedophile", "paedophile",
+  "siegheil", "whitepower", "killyourself", "killjews", "gasthe"];
 /** Refused only as whole words, as they appear inside ordinary names. */
-const WHOLE = ["cunt", "shit", "nazi", "rape", "rapist", "fag", "slut", "dick", "cock", "penis", "admin", "moderator"];
+const WHOLE = ["cunt", "shit", "nazi", "rape", "rapist", "fag", "slut", "dick", "cock", "penis", "admin", "moderator",
+  "twat", "tits", "porn", "porno", "cum", "anal", "wank", "bastard", "prick", "spic", "chink", "gook", "paki", "homo",
+  "raping", "nazis", "kkk", "isil", "pedo", "paedo", "kys", "support", "staff"];
 
 export function nameIsAllowed(name: string) {
   const plain = Array.from(name.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase())
     .map((letter) => LOOKALIKES[letter] ?? letter)
     .join("");
-  const joined = plain.replace(/[^\p{L}]/gu, "");
+  // Letters drawn out, as in "fuuuck", count once; no name has three in a row.
+  const joined = plain.replace(/[^\p{L}]/gu, "").replace(/(.)\1{2,}/gu, "$1");
   if (ANYWHERE.some((word) => joined.includes(word)) || WHOLE.includes(joined)) return false;
   return !plain.split(/[^\p{L}]+/u).some((word) => WHOLE.includes(word));
 }

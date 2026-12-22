@@ -27,9 +27,9 @@ export function TableLobby({
   /** Set when there is a finished hand to return to. */
   onBack: (() => void) | null;
 }) {
-  const { withName, dialog } = usePlayerName();
-  const { seat: yours, seats, handInProgress, game } = table;
   const isPublic = table.access !== "private";
+  const { withName, dialog } = usePlayerName({ forStrangers: isPublic });
+  const { seat: yours, seats, handInProgress, game } = table;
 
   const sit = (seat: Seat) => {
     const yourName = yours && seats[yours]?.name;

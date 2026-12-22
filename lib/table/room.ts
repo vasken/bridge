@@ -43,6 +43,7 @@ import {
   type SeatView,
   type TableView,
 } from "./protocol";
+import { CLEAN, SUSPENDED, type Standing } from "./moderation";
 import { nameIsAllowed } from "./names";
 
 export const BOT_TIMEOUT_MS = 10_000;
@@ -101,6 +102,9 @@ export type Room = {
    *  start afresh by standing up. */
   votes?: Record<string, string[]>;
   removed?: string[];
+  /** Whom each person here has reported or blocked, so that they can see that they have. */
+  reported?: Record<string, string[]>;
+  blocked?: Record<string, string[]>;
 };
 
 export type Surroundings = {
@@ -109,9 +113,11 @@ export type Surroundings = {
   connected: ReadonlySet<string>;
   /** Whether the player concerned is a guest, as public tables require. */
   guest?: boolean;
+  /** For a newcomer to a public table; see worker/moderation.ts. */
+  standing?: Standing;
   rng: () => number;
 };
-type Around = Omit<Surroundings, "rng">;
+type Around = Omit<Surroundings, "rng" | "standing">;
 
 /** `refused` explains a refusal; an out-of-date move is dropped without one. */
 export type Outcome = { room: Room; refused?: string };
@@ -250,9 +256,18 @@ function welcome(room: Room, seat: Seat, playerId: string, name: string, now: nu
 const mustAsk = (room: Room) =>
   accessOf(room) === "ask" && SEAT_ORDER.some((seat) => room.seats[seat]);
 
+/** Whether someone here has blocked this person, or the other way round. */
+const mustKeepApart = (room: Room, { apart }: Standing) =>
+  SEAT_ORDER.some((seat) => apart.includes(room.seats[seat]?.playerId ?? ""));
+
 /** Keeps a seat at an open table for someone on their way, or returns null. */
-export function holdSeat(room: Room, playerId: string, now: number): Room | null {
-  if (accessOf(room) !== "open") return null;
+export function holdSeat(
+  room: Room,
+  playerId: string,
+  now: number,
+  standing: Standing = CLEAN,
+): Room | null {
+  if (accessOf(room) !== "open" || standing.suspended || mustKeepApart(room, standing)) return null;
   if (seatOf(room, playerId)) return room;
   if ("refused" in seatForNewcomer(room, playerId, now)) return null;
   return { ...room, holds: { ...room.holds, [playerId]: now + HOLD_MS } };
@@ -328,6 +343,13 @@ function applyMove(room: Room, game: GameState, move: Move, now: number): Room {
     next = reducer(next, { type: "BEGIN_PLAY" });
   if (trickIsFull(next.trick)) next = reducer(next, { type: "SETTLE_TRICK" });
   return advance(room, next, now);
+}
+
+/** Removes someone who may no longer play at public tables. */
+export function putOut(room: Room, playerId: string, now: number): Room {
+  const seat = seatOf(room, playerId);
+  if (!seat || !isPublic(room)) return room;
+  return { ...vacate(room, seat, now), removed: [...(room.removed ?? []), playerId].slice(-MAX_REMOVED) };
 }
 
 /** Starts the next turn, adding up the score if the hand is over. */
@@ -448,6 +470,18 @@ export function applyMessage(
       return { room: { ...left, votes: omit(left.votes, target.playerId), removed } };
     }
 
+    case "report":
+    case "block": {
+      const target = room.seats[message.seat]?.playerId;
+      if (!isPublic(room) || !target || message.seat === seat) return unchanged;
+      const on = message.type === "report" || message.on;
+      const field = message.type === "report" ? "reported" : "blocked";
+      const before = room[field]?.[playerId] ?? [];
+      if (before.includes(target) === on) return unchanged;
+      const list = on ? [...before, target] : before.filter((each) => each !== target);
+      return { room: { ...room, [field]: { ...room[field], [playerId]: list } } };
+    }
+
     case "setSystem":
       if (isPublic(room)) return refuse("The bidding system is fixed at this table.");
       return { room: { ...room, system: message.system } };
@@ -551,7 +585,7 @@ function applyFromNewcomer(
   room: Room,
   playerId: string,
   message: ClientMessage,
-  { now, guest }: Surroundings,
+  { now, guest, standing = CLEAN }: Surroundings,
 ): Outcome {
   const refuse = (refused: string): Outcome => ({ room, refused });
   switch (message.type) {
@@ -560,8 +594,14 @@ function applyFromNewcomer(
     case "ask": {
       if (!guest) return refuse("Reload the page to join this table.");
       if (!nameIsAllowed(message.name)) return refuse("Please choose another name.");
+      if (standing.suspended) return refuse(SUSPENDED);
       const found = seatForNewcomer(room, playerId, now, message.type === "sit" ? message.seat : undefined);
       if ("refused" in found) return refuse(found.refused);
+      if (mustKeepApart(room, standing)) {
+        // Nobody is told that they were blocked.
+        if (message.type !== "ask") return refuse("You can’t join this table. Try another one.");
+        return { room: { ...room, declined: { ...room.declined, [playerId]: now + DECLINED_MS } } };
+      }
       if (message.type !== "ask")
         return !mustAsk(room)
           ? { room: welcome(room, found.seat, playerId, message.name, now) }
@@ -677,6 +717,8 @@ export function viewRoom(
       canStandIn: canStandInFor(room, each, around),
       votes: (occupant && room.votes?.[occupant.playerId]?.length) ?? 0,
       yourVote: (occupant && room.votes?.[occupant.playerId]?.includes(playerId)) ?? false,
+      reported: room.reported?.[playerId]?.includes(occupant.playerId) ?? false,
+      blocked: room.blocked?.[playerId]?.includes(occupant.playerId) ?? false,
     };
   }
   const { game } = room;

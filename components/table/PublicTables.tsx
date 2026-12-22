@@ -10,8 +10,9 @@ import { SEAT_NAMES, type Seat } from "@/components/bridge-design/tokens";
 import site from "@/components/site/Site.module.css";
 import { SitePage } from "@/components/site/SitePage";
 import { tableHref } from "@/lib/platform";
-import { createTable, loadFloor, playNow } from "@/lib/table/create";
+import { createTable, loadFloor, playNow, Suspended } from "@/lib/table/create";
 import type { Floor, ListedTable } from "@/lib/table/lobby";
+import { SUSPENDED } from "@/lib/table/moderation";
 import type { Access } from "@/lib/table/protocol";
 import { oppositeOf } from "@/lib/table/room";
 import { partnersAt, refresh, type ShownTable } from "@/lib/table/table-list";
@@ -79,7 +80,7 @@ export function PublicTables() {
   const { name, withName, changeName, dialog } = usePlayerName();
   const { checkBox, becomeGuest } = useGuest();
   const [filter, setFilter] = React.useState<Filter>("any");
-  const [status, setStatus] = React.useState<"idle" | "busy" | "failed">("idle");
+  const [status, setStatus] = React.useState<"idle" | "busy" | "failed" | "suspended">("idle");
   const busy = status === "busy";
   const system = filter === "any" ? soloSystem() : filter;
   const closed = floor !== null && !floor.enabled;
@@ -96,16 +97,19 @@ export function PublicTables() {
       router.push(tableHref(await find(), query));
     } catch (error) {
       console.error(error);
-      setStatus("failed");
+      setStatus(error instanceof Suspended ? "suspended" : "failed");
     }
   };
   const start = (access: Access, seat?: Seat) =>
-    withName(seat ? `Sit ${SEAT_NAMES[seat]}` : "Start the table", () =>
-      go(
-        () => createTable({ access, system }),
-        seat ? { seat } : { join: "1" },
-        access !== "private",
-      ),
+    withName(
+      seat ? `Sit ${SEAT_NAMES[seat]}` : "Start the table",
+      () =>
+        go(
+          () => createTable({ access, system }),
+          seat ? { seat } : { join: "1" },
+          access !== "private",
+        ),
+      access !== "private",
     );
   // The table the player has just left, or could not join.
   const not = new URLSearchParams(window.location.search).get("not");
@@ -252,6 +256,11 @@ export function PublicTables() {
                   That didn’t work. Try again in a moment.
                 </span>
               )}
+              {status === "suspended" && (
+                <span role="alert" className={css.failure}>
+                  {SUSPENDED}
+                </span>
+              )}
             </div>
           )}
           <section aria-labelledby="start-heading">
@@ -279,6 +288,9 @@ export function PublicTables() {
               can be inspected.{" "}
               <Link href="/privacy" className={site.textLink}>
                 Privacy
+              </Link>{" "}
+              <Link href="/terms" className={site.textLink}>
+                Terms
               </Link>
             </p>
           )}

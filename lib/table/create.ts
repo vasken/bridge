@@ -3,11 +3,18 @@ import type { Floor } from "./lobby";
 import type { Access } from "./protocol";
 import { callServer } from "./server";
 
+/** The guest may not use public tables for now; see moderation.ts. */
+export class Suspended extends Error {}
+
 async function ask<T>(path: string, body?: unknown): Promise<T> {
   const response = await callServer(
     path,
     body === undefined ? undefined : { method: "POST", body: JSON.stringify(body) },
   );
+  if (response.status === 403) {
+    const { suspended } = (await response.json().catch(() => ({}))) as { suspended?: boolean };
+    if (suspended) throw new Suspended();
+  }
   if (!response.ok) throw new Error(`${path} failed: ${response.status}`);
   return (await response.json()) as T;
 }

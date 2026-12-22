@@ -15,11 +15,13 @@
   "durable_objects": {
     "bindings": [
       { "name": "TABLES", "class_name": "TableRoom" },
-      { "name": "LOBBY", "class_name": "Lobby" }
+      { "name": "LOBBY", "class_name": "Lobby" },
+      { "name": "MODERATION", "class_name": "Moderation" }
     ]
   },
   "exports": {
     "TableRoom": { "type": "durable-object", "storage": "sqlite" },
-    "Lobby": { "type": "durable-object", "storage": "sqlite" }
+    "Lobby": { "type": "durable-object", "storage": "sqlite" },
+    "Moderation": { "type": "durable-object", "storage": "sqlite" }
   }
 }

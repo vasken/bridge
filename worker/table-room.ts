@@ -6,6 +6,7 @@ import { SEAT_ORDER } from "@/components/bridge-design/game-engine";
 import { makeWay } from "@/lib/table/connections";
 import { listingOf, RENEW_MS } from "@/lib/table/lobby";
 import { MessageLimit } from "@/lib/table/message-limit";
+import { CLEAN, type Standing } from "@/lib/table/moderation";
 import {
   CLIENT_OUTDATED,
   CONNECTION_REPLACED,
@@ -13,6 +14,7 @@ import {
   parseClientMessage,
   SOCKET_PROTOCOL,
   type Access,
+  type ClientMessage,
   type ServerMessage,
 } from "@/lib/table/protocol";
 import {
@@ -24,14 +26,17 @@ import {
   idleDummy,
   isPublic,
   nextBotJob,
+  putOut,
   seatOf,
   tick,
   viewRoom,
   welcomeBack,
+  type Occupant,
   type Room,
 } from "@/lib/table/room";
 import type { TablesEnv } from "./env";
 import { lobbyFor, MAIN_LOBBY } from "./lobby";
+import { moderationFor } from "./moderation";
 import { log } from "./log";
 
 const HOUR = 60 * 60 * 1000;
@@ -94,11 +99,11 @@ export class TableRoom extends DurableObject<TablesEnv> {
   }
 
   /** Keeps a seat for a guest who is on their way, if there is one. */
-  async hold(guest: string): Promise<boolean> {
+  async hold(guest: string, standing: Standing): Promise<boolean> {
     if (!this.room) return false;
     // Nobody wants to be sent to a table that everyone has left.
     if (!listingOf(this.room, this.connected()) && !seatOf(this.room, guest)) return false;
-    const room = holdSeat(this.room, guest, Date.now());
+    const room = holdSeat(this.room, guest, Date.now(), standing);
     if (room) await this.update(room);
     return room !== null;
   }
@@ -168,16 +173,49 @@ export class TableRoom extends DurableObject<TablesEnv> {
       return;
     }
 
-    const { room, refused } = applyMessage(this.room, connection.playerId, message, {
+    const { playerId, guest } = connection;
+    const wantsSeat = message.type === "sit" || message.type === "join" || message.type === "ask";
+    const standing =
+      guest && wantsSeat && isPublic(this.room) && !seatOf(this.room, playerId)
+        ? await this.standingOf(guest)
+        : CLEAN;
+    if (!this.room) return; // It was deleted while waiting.
+    const target = "seat" in message ? this.room.seats[message.seat] : null;
+    const { room, refused } = applyMessage(this.room, playerId, message, {
       now: Date.now(),
       connected: this.connected(),
-      guest: !!connection.guest,
+      guest: !!guest,
+      standing,
       rng: secureRandom,
     });
+    if (room !== this.room && target && (message.type === "report" || message.type === "block"))
+      this.ctx.waitUntil(this.moderate(playerId, target, message).catch(console.error));
     if (refused) this.send(socket, { type: "error", message: refused });
     if (room !== this.room) await this.update(room);
     // A dropped move means the sender is out of date.
     else this.sendTable(socket, connection);
+  }
+
+  /** If the answer doesn't come, letting people play matters more. */
+  private standingOf = (guest: string): Promise<Standing> =>
+    moderationFor(this.env)
+      .standing(guest)
+      .catch((error) => {
+        console.error(error);
+        return CLEAN;
+      });
+
+  private async moderate(
+    playerId: string,
+    { playerId: target, name }: Occupant,
+    message: Extract<ClientMessage, { type: "report" | "block" }>,
+  ) {
+    const moderation = moderationFor(this.env);
+    if (message.type === "block") return moderation.block(playerId, target, message.on);
+    const table = this.ctx.storage.kv.get<Details>("details")?.id ?? "";
+    const { reason } = message;
+    const suspended = await moderation.report({ table, reporter: playerId, target, name, reason });
+    if (suspended && this.room) await this.update(putOut(this.room, target, Date.now()));
   }
 
   async webSocketClose(socket: WebSocket) {
