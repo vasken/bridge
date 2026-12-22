@@ -1,7 +1,7 @@
 import { AnalysisApp } from "@/components/analysis/AnalysisApp";
 
 export const metadata = {
-  title: "Pair Analysis — Bridge",
+  title: "Pair analysis",
   description:
     "Post-session analysis: compare each pair's board scores and review hands against best-play estimates.",
 };

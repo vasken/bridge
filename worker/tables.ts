@@ -1,13 +1,13 @@
 // HTTP entrance to the shared tables:
 //   POST /api/tables              creates a table and returns its id
-//   GET  /api/tables/open         the public tables with a free seat
+//   GET  /api/tables/open         the public tables with a free seat, and how many people are playing
 //   POST /api/tables/quick        finds or creates a table for a guest, and holds a seat
 //   GET  /api/tables/<id>         200 if it exists, 404 if not
 //   GET  /api/tables/<id>/socket  connects a player
 //   /api/guest                    see guests.ts
 import type { BridgeSystem } from "@/components/bridge-design/rbb-core";
 import { randomId } from "@/lib/random-id";
-import type { ListedTable } from "@/lib/table/lobby";
+import type { Floor } from "@/lib/table/lobby";
 import { isAccess, isSystem, type Access } from "@/lib/table/protocol";
 import type { TablesEnv } from "./env";
 import { guestOf, handleGuest, publicTablesOn } from "./guests";
@@ -106,15 +106,16 @@ async function openTable(request: Request, env: TablesEnv) {
 }
 
 // Everyone looking at the list polls it, so each server asks the lobby only now and then.
-let latest: { at: number; tables: ListedTable[] } | null = null;
+let latest: { at: number; floor: Floor } | null = null;
+const CLOSED: Floor = { enabled: false, tables: [], people: 0, tableCount: 0 };
 
 async function listTables(request: Request, env: TablesEnv) {
   if (request.method !== "GET") return reply({ error: "Use GET." }, 405);
-  if (!publicTablesOn(env)) return closed();
+  if (!publicTablesOn(env)) return reply(CLOSED);
   if (!(await withinLimit(env.READ_LIMIT, request))) return tooMany();
   if (!latest || Date.now() - latest.at > LIST_MS)
-    latest = { tables: await lobbyFor(env).list(), at: Date.now() };
-  return reply({ tables: latest.tables });
+    latest = { floor: await lobbyFor(env).floor(), at: Date.now() };
+  return reply(latest.floor);
 }
 
 async function playNow(request: Request, env: TablesEnv) {

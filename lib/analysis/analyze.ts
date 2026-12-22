@@ -289,25 +289,25 @@ function buildRecommendations(
     make(
       "declarer",
       "Declarer play",
-      "Plan the play before card one — these contracts came up short of the tricks the cards were worth.",
+      "You took fewer tricks than the best-play estimate on these boards. Review the deal for other lines of play.",
       declarer,
     ),
     make(
       "defense",
       "Defense",
-      "Sharpen opening leads, signals, and counting — declarers made tricks here they shouldn't have.",
+      "Declarer took more tricks than the best-play estimate on these boards. Review the opening lead and defensive options.",
       lists.defenseSlips,
     ),
     make(
       "overbidding",
-      "Bidding too high",
-      "Ease off in the auction and trust partner's limit bids — these contracts had no play and went down.",
+      "Contracts that went down",
+      "These contracts went down. Review whether the bidding justified the contract.",
       overbidding,
     ),
     make(
       "underbidding",
-      "Bidding too low",
-      "Push harder with invitational values — a game the cards could make was left in partscore.",
+      "Possible missed games",
+      "You stopped in partscore where the best-play estimate suggests game was makeable. Review whether you had enough information to bid it.",
       lists.missedGames,
     ),
   ].filter((r): r is Recommendation => r !== null);
@@ -322,16 +322,16 @@ function attachNarrative(r: PairReport): void {
   const improvements: string[] = [];
 
   // Overall.
-  if (r.avgPct >= 55) strengths.push(`Strong overall game — averaging ${r.avgPct}% across ${r.nBoards} boards.`);
-  else if (r.avgPct <= 45) improvements.push(`Overall result of ${r.avgPct}% leaves room to climb the field.`);
+  if (r.avgPct >= 55) strengths.push(`You averaged ${r.avgPct}% across ${r.nBoards} boards, above the field average.`);
+  else if (r.avgPct <= 45) improvements.push(`You averaged ${r.avgPct}%. Start with the lowest-scoring boards below.`);
 
   // Declarer play.
   if (r.declarerDeltaAvg !== null && r.boardsDeclared >= 4) {
     if (r.declarerDeltaAvg >= 0.1 && r.misplays.length <= 1) {
-      strengths.push(`Sharp declarer play — averaging ${fmtDelta(r.declarerDeltaAvg)} tricks vs. the best-play estimate as declarer.`);
+      strengths.push(`As declarer, you averaged ${fmtDelta(r.declarerDeltaAvg)} tricks compared with the best-play estimate.`);
     } else if (r.declarerDeltaAvg <= -0.2 || r.misplays.length >= 3) {
       improvements.push(
-        `Declarer play is leaking tricks (${fmtDelta(r.declarerDeltaAvg)} avg; ${r.misplays.length} board${plural(r.misplays.length)} below the best-play estimate). Review: ${boardList(r.misplays)}.`,
+        `As declarer, you took fewer tricks than the best-play estimate on ${r.misplays.length} board${plural(r.misplays.length)} (${fmtDelta(r.declarerDeltaAvg)} tricks on average). Review: ${boardList(r.misplays)}.`,
       );
     }
   }
@@ -339,29 +339,29 @@ function attachNarrative(r: PairReport): void {
   // Defense.
   if (r.boardsDefended >= 4) {
     if (r.defenseSlips.length === 0) {
-      strengths.push(`Excellent defense — never let a declarer beat the best-play estimate.`);
+      strengths.push(`On defense, you kept every declarer to the best-play estimate or fewer tricks.`);
     } else if (r.defenseSlips.length >= 3) {
       improvements.push(
-        `Defense let declarers overperform on ${r.defenseSlips.length} boards: ${boardList(r.defenseSlips)}. Tighten signaling and count.`,
+        `Declarers took more tricks than the best-play estimate on ${r.defenseSlips.length} boards. Review the defense on ${boardList(r.defenseSlips)}.`,
       );
     } else {
-      strengths.push(`Generally solid defense — only ${r.defenseSlips.length} board${plural(r.defenseSlips.length)} where declarer beat the expected trick count.`);
+      strengths.push(`You held declarer to the best-play estimate or fewer tricks on all but ${r.defenseSlips.length} board${plural(r.defenseSlips.length)}.`);
     }
   }
 
   // Bidding — overbidding.
   if (r.setContracts.length >= 3) {
     improvements.push(
-      `Bidding overreached on ${r.setContracts.length} boards that went down: ${boardList(r.setContracts)}. Trust partner's limit bids.`,
+      `${r.setContracts.length} of your contracts went down. Review the bidding and play on ${boardList(r.setContracts)}.`,
     );
   } else if (r.boardsDeclared >= 6 && r.setContracts.length === 0) {
-    strengths.push(`Disciplined bidding — every contract you declared made.`);
+    strengths.push(`You made every contract you declared.`);
   }
 
   // Bidding — missed games.
   if (r.missedGames.length >= 2) {
     improvements.push(
-      `Possibly underbidding — stopped short of a game that the cards could make on ${r.missedGames.length} boards (${boardList(r.missedGames)}). Worth reviewing whether the values were there.`,
+      `The best-play estimate suggests game was makeable on ${r.missedGames.length} boards where you stopped in partscore (${boardList(r.missedGames)}). Check whether your hands justified bidding game.`,
     );
   }
 
@@ -372,7 +372,7 @@ function attachNarrative(r: PairReport): void {
   }
   const slamDown = r.slams.filter((o) => o.result.startsWith("-"));
   if (slamDown.length >= 1) {
-    improvements.push(`Slam${plural(slamDown.length)} that failed: ${boardList(slamDown)} — check the slam-going methods.`);
+    improvements.push(`You went down in ${slamDown.length} slam${plural(slamDown.length)} (${boardList(slamDown)}). Review how you reached the contract and played it.`);
   }
 
   if (strengths.length === 0) {
@@ -380,10 +380,10 @@ function attachNarrative(r: PairReport): void {
     strengths.push(
       best
         ? `Best result was ${best.pct.toFixed(0)}% on board #${best.board} (${best.contract || "passed out"}).`
-        : "Plenty of upside to target next session.",
+        : "No board results to review yet.",
     );
   }
-  if (improvements.length === 0) improvements.push("No systematic weaknesses stood out — keep doing what you're doing.");
+  if (improvements.length === 0) improvements.push("No further boards flagged for review.");
 
   r.strengths = strengths;
   r.improvements = improvements;

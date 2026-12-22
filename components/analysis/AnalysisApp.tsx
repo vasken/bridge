@@ -1,5 +1,7 @@
 "use client";
 
+import site from "@/components/site/Site.module.css";
+import { SiteNav, usePeople } from "@/components/site/SiteNav";
 import * as React from "react";
 import {
   ArrowLeft,
@@ -86,9 +88,12 @@ function parsePairParam(value: string | null): PairId | null {
   return m ? { side: m[1] as Side, number: Number(m[2]) } : null;
 }
 
-const FELT = "#0f4b38";
-const GOLD = "#d4a84f";
-const INK = "#2a251f";
+// The site's colours (app/theme.css), as values, since some are mixed below.
+const FELT = "#17505a";
+const GOLD = "#f4b740";
+const INK = "#17191f";
+/** Quiet text. Amber is too pale to read on white. */
+const SOFT = "#565c66";
 
 /** Matchpoint heat: oxblood (low) → warm sand (~50%) → felt green (high). */
 function heat(pct: number): string {
@@ -146,7 +151,7 @@ export function AnalysisApp() {
       }
     } catch (err) {
       setAnalysis(null);
-      setError(err instanceof Error ? err.message : "Failed to analyze files.");
+      setError(err instanceof Error ? err.message : "Couldn’t read these files. Try selecting them again.");
     }
   }, [pbnText, bwsBytes]);
 
@@ -184,7 +189,7 @@ export function AnalysisApp() {
         setError(
           err instanceof Error && err.message === "missing"
             ? "That short link has expired or doesn’t exist."
-            : "This share link is invalid or corrupted.",
+            : "Couldn’t open this shared session. Check that you copied the full link.",
         ),
       )
       .finally(() => setImporting(false));
@@ -288,6 +293,7 @@ export function AnalysisApp() {
 
   return (
     <main className="cr-paper min-h-screen" style={{ color: INK }}>
+      <SiteBar />
       <TooltipProvider delayDuration={150}>
         <div className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-8 sm:py-12">
           <Masthead
@@ -304,18 +310,18 @@ export function AnalysisApp() {
                     fallback={getLongUrl}
                     label="Copy link"
                     fallbackLabel="Copied full link"
-                    tooltip="Creates a short link (play…/s/abc) that opens this pair. The session is stored on this site for 90 days, then expires."
+                    tooltip="Share this pair’s results. The link expires after 90 days."
                   />
                   <CopyLinkButton
                     resolve={getLongUrl}
                     label="Full link"
-                    tooltip="Copies one long link with the whole session embedded in it. Nothing is stored on any server."
+                    tooltip="Copy a link containing the full session. The session isn’t saved on the server."
                   />
                   <GhostButton onClick={() => window.print()}>
                     <Printer className="size-3.5" /> Print
                   </GhostButton>
                   <GhostButton onClick={reset}>
-                    <ArrowLeft className="size-3.5" /> New Files
+                    <ArrowLeft className="size-3.5" /> New session
                   </GhostButton>
                 </div>
               )
@@ -399,6 +405,15 @@ export function AnalysisApp() {
 
 /* ──────────────────────────────────────────────────────────────────── */
 
+/** The site's header. It is not printed. */
+function SiteBar() {
+  return (
+    <header className={site.header}>
+      <SiteNav current="analysis" people={usePeople()} />
+    </header>
+  );
+}
+
 function Masthead({
   subtitle,
   actions,
@@ -424,7 +439,7 @@ function Masthead({
             className="mt-2 font-display text-5xl font-medium leading-none tracking-tight sm:text-6xl"
             style={{ color: INK }}
           >
-            Pair Analysis
+            Pair analysis
           </h1>
         </div>
         {actions}
@@ -445,8 +460,8 @@ function GhostButton({
     <button
       type="button"
       onClick={onClick}
-      className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 font-mono text-xs uppercase tracking-wider transition-colors hover:bg-[#0f4b38] hover:text-[#fff8e7]"
-      style={{ borderColor: "rgba(15,75,56,0.35)", color: FELT }}
+      className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 font-mono text-xs uppercase tracking-wider transition-colors hover:bg-[#17505a] hover:text-[#ffffff]"
+      style={{ borderColor: "rgba(23,80,90,0.35)", color: FELT }}
     >
       {children}
     </button>
@@ -519,14 +534,14 @@ function CopyLinkButton({
           type="button"
           onClick={onClick}
           disabled={state === "busy"}
-          className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 font-mono text-xs uppercase tracking-wider transition-colors hover:bg-[#0f4b38] hover:text-[#fff8e7] disabled:opacity-60"
-          style={{ borderColor: "rgba(15,75,56,0.35)", color: FELT }}
+          className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 font-mono text-xs uppercase tracking-wider transition-colors hover:bg-[#17505a] hover:text-[#ffffff] disabled:opacity-60"
+          style={{ borderColor: "rgba(23,80,90,0.35)", color: FELT }}
         >
           {copied ? <Check className="size-3.5" /> : <Link2 className="size-3.5" />}
           {text}
         </button>
       </TooltipTrigger>
-      <TooltipContent className="max-w-64 border-[rgba(15,75,56,0.25)] bg-[#fff8e7] font-sans text-[11px] leading-relaxed text-[#2a251f]">
+      <TooltipContent className="max-w-64 border-[rgba(23,80,90,0.25)] bg-[#ffffff] font-sans text-[11px] leading-relaxed text-[#17191f]">
         {tooltip}
       </TooltipContent>
     </Tooltip>
@@ -535,15 +550,15 @@ function CopyLinkButton({
 
 function ImportingPanel() {
   return (
-    <section className="cr-rise mx-auto mt-12 max-w-2xl rounded-2xl border p-12 text-center" style={{ borderColor: "rgba(15,75,56,0.25)", background: "rgba(255,255,255,0.5)" }}>
-      <p className="font-mono text-[11px] uppercase tracking-[0.3em]" style={{ color: GOLD }}>
+    <section className="cr-rise mx-auto mt-12 max-w-2xl rounded-2xl border p-12 text-center" style={{ borderColor: "rgba(23,80,90,0.25)", background: "rgba(255,255,255,0.5)" }}>
+      <p className="font-mono text-[11px] uppercase tracking-[0.3em]" style={{ color: SOFT }}>
         Opening shared session
       </p>
       <h2 className="mt-3 font-display text-3xl font-medium" style={{ color: INK }}>
         Loading the analysis…
       </h2>
       <p className="mx-auto mt-3 max-w-md text-sm leading-relaxed text-muted-foreground">
-        Unpacking the session from the link. Everything stays in your browser.
+        Your results will appear here in a moment.
       </p>
     </section>
   );
@@ -566,14 +581,14 @@ function TermHelp({
           <button
             type="button"
             aria-label={`What ${typeof label === "string" ? label : "this term"} means`}
-            className="cr-no-print inline-grid size-4 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:text-[#0f4b38] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0f4b38] focus-visible:ring-offset-1"
+            className="cr-no-print inline-grid size-4 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:text-[#17505a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#17505a] focus-visible:ring-offset-1"
           >
             <Info className="size-3" aria-hidden="true" />
           </button>
         </TooltipTrigger>
         <TooltipContent
           align={align}
-          className="max-w-64 border-[rgba(15,75,56,0.25)] bg-[#fff8e7] font-sans text-[11px] leading-relaxed text-[#2a251f]"
+          className="max-w-64 border-[rgba(23,80,90,0.25)] bg-[#ffffff] font-sans text-[11px] leading-relaxed text-[#17191f]"
         >
           {help}
         </TooltipContent>
@@ -625,25 +640,25 @@ function UploadPanel({
         dragOver && "scale-[1.01]",
       )}
       style={{
-        borderColor: dragOver ? FELT : "rgba(15,75,56,0.25)",
+        borderColor: dragOver ? FELT : "rgba(23,80,90,0.25)",
         background: dragOver
-          ? "rgba(15,75,56,0.06)"
+          ? "rgba(23,80,90,0.06)"
           : "rgba(255,255,255,0.5)",
-        boxShadow: dragOver ? "0 24px 60px rgba(15,75,56,0.18)" : undefined,
+        boxShadow: dragOver ? "0 24px 60px rgba(23,80,90,0.18)" : undefined,
       }}
     >
       <p
         className="font-mono text-[11px] uppercase tracking-[0.3em]"
-        style={{ color: GOLD }}
+        style={{ color: SOFT }}
       >
         Load a session
       </p>
       <h2 className="mt-3 font-display text-3xl font-medium" style={{ color: INK }}>
-        Drop the hand record &amp; scoring file
+        Review your session
       </h2>
       <p className="mx-auto mt-3 max-w-md text-sm leading-relaxed text-muted-foreground">
-        Drag both files anywhere onto this card, or click a slot to browse.
-        Everything is read locally in your browser — nothing is uploaded.
+        Add your hand record (.pbn) and scoring file (.bws) below, or drag them here.
+        Files stay in your browser unless you share a link.
       </p>
       <div className="mt-7 grid gap-3 sm:grid-cols-2">
         <FileDrop label="Hand record" hint=".pbn" accept=".pbn" fileName={pbnName} onFile={onPbn} />
@@ -694,22 +709,22 @@ function FileDrop({
       }}
       className={cn(
         "group flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border border-dashed bg-white/40 px-4 py-7 text-center transition-colors",
-        dragOver && "bg-[#0f4b38]/[0.08]",
+        dragOver && "bg-[#17505a]/[0.08]",
       )}
-      style={{ borderColor: done ? FELT : "rgba(15,75,56,0.3)" }}
+      style={{ borderColor: done ? FELT : "rgba(23,80,90,0.3)" }}
     >
       <span
         className="grid size-9 place-items-center rounded-full transition-colors"
         style={{
-          background: done ? FELT : "rgba(15,75,56,0.1)",
-          color: done ? "#fff8e7" : FELT,
+          background: done ? FELT : "rgba(23,80,90,0.1)",
+          color: done ? "#ffffff" : FELT,
         }}
       >
         {done ? <Check className="size-4" /> : <FileUp className="size-4" />}
       </span>
       <span className="font-display text-base" style={{ color: INK }}>
         {label}{" "}
-        <span className="font-mono text-xs" style={{ color: GOLD }}>
+        <span className="font-mono text-xs" style={{ color: SOFT }}>
           {hint}
         </span>
       </span>
@@ -785,8 +800,8 @@ function Roster({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search players…"
-            className="w-full rounded-full border bg-white/60 py-2 pl-9 pr-3 font-mono text-xs outline-none transition-colors focus:border-[#0f4b38]"
-            style={{ borderColor: "rgba(15,75,56,0.2)" }}
+            className="w-full rounded-full border bg-white/60 py-2 pl-9 pr-3 font-mono text-xs outline-none transition-colors focus:border-[#17505a]"
+            style={{ borderColor: "rgba(23,80,90,0.2)" }}
           />
         </div>
         <div className="flex gap-1 font-mono text-[11px] uppercase tracking-wider">
@@ -798,8 +813,8 @@ function Roster({
               className="flex-1 rounded-full border py-1.5 transition-colors"
               style={
                 side === s
-                  ? { background: FELT, color: "#fff8e7", borderColor: FELT }
-                  : { borderColor: "rgba(15,75,56,0.2)", color: FELT }
+                  ? { background: FELT, color: "#ffffff", borderColor: FELT }
+                  : { borderColor: "rgba(23,80,90,0.2)", color: FELT }
               }
             >
               {s === "ALL" ? "All" : s === "NS" ? "N-S" : "E-W"}
@@ -819,9 +834,9 @@ function Roster({
                 onClick={() => onSelect(row.pair)}
                 className={cn(
                   "flex w-full items-center gap-2.5 rounded-lg px-2 py-2 text-left transition-colors",
-                  !isSel && "hover:bg-[#0f4b38]/[0.06]",
+                  !isSel && "hover:bg-[#17505a]/[0.06]",
                 )}
-                style={isSel ? { background: FELT, color: "#fff8e7" } : undefined}
+                style={isSel ? { background: FELT, color: "#ffffff" } : undefined}
               >
                 <span
                   className="w-5 shrink-0 text-center font-mono text-xs tabular-nums"
@@ -829,8 +844,8 @@ function Roster({
                     color: isSel
                       ? GOLD
                       : rank <= 3
-                        ? GOLD
-                        : "rgba(42,37,31,0.4)",
+                        ? FELT
+                        : "rgba(23,25,31,0.4)",
                   }}
                 >
                   {rank}
@@ -849,7 +864,7 @@ function Roster({
                   </div>
                   <div
                     className="cr-bar mt-1 h-1 overflow-hidden rounded-full"
-                    style={{ background: isSel ? "rgba(255,248,231,0.2)" : "rgba(15,75,56,0.1)" }}
+                    style={{ background: isSel ? "rgba(255,255,255,0.2)" : "rgba(23,80,90,0.1)" }}
                   >
                     <span
                       className="block h-full rounded-full"
@@ -905,23 +920,23 @@ function MobilePairBar({
 }) {
   return (
     <div
-      className="cr-no-print sticky top-0 z-30 -mx-4 mb-6 flex items-center gap-2 border-b px-4 py-2.5 sm:-mx-8 sm:px-8 lg:hidden"
+      className="cr-no-print sticky top-[52px] z-[9] -mx-4 mb-6 flex items-center gap-2 border-b px-4 py-2.5 sm:-mx-8 sm:px-8 lg:hidden"
       style={{
-        background: "rgba(243,241,234,0.92)",
+        background: "rgba(255,255,255,0.92)",
         backdropFilter: "blur(10px)",
         WebkitBackdropFilter: "blur(10px)",
-        borderColor: "rgba(15,75,56,0.16)",
+        borderColor: "rgba(23,80,90,0.16)",
       }}
     >
       <button
         type="button"
         onClick={onOpenRoster}
         aria-label="Choose a different pair"
-        className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg py-1 pr-1 text-left transition-colors active:bg-[#0f4b38]/[0.06]"
+        className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg py-1 pr-1 text-left transition-colors active:bg-[#17505a]/[0.06]"
       >
         <span
           className="grid size-8 shrink-0 place-items-center rounded-full font-mono text-xs font-semibold tabular-nums"
-          style={{ background: FELT, color: GOLD }}
+          style={{ background: FELT, color: "#ffffff" }}
         >
           {rank ?? "–"}
         </span>
@@ -945,11 +960,11 @@ function MobilePairBar({
           {avgPct.toFixed(1)}%
         </span>
       </button>
-      <div className="flex shrink-0 items-center overflow-hidden rounded-full border" style={{ borderColor: "rgba(15,75,56,0.25)" }}>
+      <div className="flex shrink-0 items-center overflow-hidden rounded-full border" style={{ borderColor: "rgba(23,80,90,0.25)" }}>
         <Stepper label="Higher-ranked pair" disabled={!canPrev} onClick={() => onStep(-1)}>
           <ChevronLeft className="size-4" />
         </Stepper>
-        <span className="h-5 w-px" style={{ background: "rgba(15,75,56,0.2)" }} />
+        <span className="h-5 w-px" style={{ background: "rgba(23,80,90,0.2)" }} />
         <Stepper label="Lower-ranked pair" disabled={!canNext} onClick={() => onStep(1)}>
           <ChevronRight className="size-4" />
         </Stepper>
@@ -975,7 +990,7 @@ function Stepper({
       aria-label={label}
       disabled={disabled}
       onClick={onClick}
-      className="grid size-9 place-items-center transition-colors active:bg-[#0f4b38]/10 disabled:opacity-30"
+      className="grid size-9 place-items-center transition-colors active:bg-[#17505a]/10 disabled:opacity-30"
       style={{ color: FELT }}
     >
       {children}
@@ -998,7 +1013,7 @@ function RosterSheet({
 }) {
   return (
     <Drawer open={open} onOpenChange={onOpenChange} shouldScaleBackground={false}>
-      <DrawerContent className="border-[rgba(15,75,56,0.25)] bg-[#f3f1ea] lg:hidden" style={{ color: INK }}>
+      <DrawerContent className="border-[rgba(23,80,90,0.25)] bg-[#ffffff] lg:hidden" style={{ color: INK }}>
         <div className="flex items-baseline justify-between px-4 pb-1 pt-3">
           <DrawerTitle className="font-display text-2xl font-medium" style={{ color: INK }}>
             All Pairs
@@ -1027,10 +1042,10 @@ function RosterSheet({
 /* ── Report ──────────────────────────────────────────────────────────── */
 
 function verdict(pct: number): string {
-  if (pct >= 58) return "Top of the field — a polished, error-light set.";
-  if (pct >= 52) return "An above-average game with clear bright spots.";
-  if (pct >= 48) return "A middle-of-the-field result with room to climb.";
-  return "Below average this time — the notes show where the board scores went.";
+  if (pct >= 58) return "Well above the field average.";
+  if (pct >= 52) return "Above the field average.";
+  if (pct >= 48) return "Close to the field average.";
+  return "Below the field average.";
 }
 
 function ReportView({
@@ -1071,14 +1086,14 @@ function ReportView({
       <section className="cr-rise">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <div className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.28em]" style={{ color: GOLD }}>
+            <div className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.28em]" style={{ color: SOFT }}>
               <span>
                 Pair {report.pair.side}
                 {report.pair.number}
               </span>
               {rank && (
                 <>
-                  <span style={{ color: "rgba(42,37,31,0.3)" }}>·</span>
+                  <span style={{ color: "rgba(23,25,31,0.3)" }}>·</span>
                   <span style={{ color: FELT }}>
                     {ordinal(rank)} of {total}
                   </span>
@@ -1098,11 +1113,11 @@ function ReportView({
               style={{ color: heat(report.avgPct) }}
             >
               {report.avgPct.toFixed(1)}
-              <span className="text-2xl" style={{ color: "rgba(42,37,31,0.4)" }}>%</span>
+              <span className="text-2xl" style={{ color: "rgba(23,25,31,0.4)" }}>%</span>
             </div>
             <div className="mt-1 font-mono text-[10px] uppercase tracking-[0.2em] text-muted-foreground">
               <TermHelp
-                label="Average Board Score"
+                label="Average board score"
                 help="Your average percentage across the boards you played. Around 50% is average for the field; higher is better."
                 align="end"
               />
@@ -1117,19 +1132,19 @@ function ReportView({
       {/* Skill pillars */}
       <section className="cr-rise grid gap-4 sm:grid-cols-3" style={{ animationDelay: "80ms" }}>
         <Pillar
-          label="Score When Declaring"
+          label="When declaring"
           value={report.declaringPct}
           sub={`${report.boardsDeclared} boards declared`}
           help="Average board score on hands where your side was declarer."
         />
         <Pillar
-          label="Score When Defending"
+          label="When defending"
           value={report.defendingPct}
           sub={`${report.boardsDefended} boards defended`}
           help="Average board score on hands where the opponents declared."
         />
         <Pillar
-          label="Tricks Gained/Lost"
+          label="Tricks gained/lost"
           value={delta === null ? null : 50 + delta * 22}
           display={delta === null ? "—" : `${delta >= 0 ? "+" : ""}${delta.toFixed(2)}`}
           sub="vs. best-play estimate"
@@ -1145,16 +1160,16 @@ function ReportView({
 
       {/* Strengths & improvements */}
       <section className="cr-rise grid gap-4 md:grid-cols-2" style={{ animationDelay: "120ms" }}>
-        <Callout title="Doing well" tone="good" items={report.strengths} />
-        <Callout title="Needs improvement" tone="warn" items={report.improvements} />
+        <Callout title="What went well" tone="good" items={report.strengths} />
+        <Callout title="What to review" tone="warn" items={report.improvements} />
       </section>
 
       {/* Scorecards */}
       {report.misplays.length > 0 && (
-        <Scorecard title="Declarer play — fewer tricks than the hand was worth" outcomes={report.misplays} delta onOpen={setOpenBoard} />
+        <Scorecard title="Declarer play: tricks below the estimate" outcomes={report.misplays} delta onOpen={setOpenBoard} />
       )}
       {report.defenseSlips.length > 0 && (
-        <Scorecard title="Defense — declarer took more tricks than expected" outcomes={report.defenseSlips} delta onOpen={setOpenBoard} />
+        <Scorecard title="Defense: extra tricks for declarer" outcomes={report.defenseSlips} delta onOpen={setOpenBoard} />
       )}
       {report.setContracts.length > 0 && (
         <Scorecard title="Contracts that went down" outcomes={report.setContracts} onOpen={setOpenBoard} />
@@ -1163,7 +1178,7 @@ function ReportView({
         <Scorecard title="Partscores where a game was makeable" outcomes={report.missedGames} onOpen={setOpenBoard} />
       )}
 
-      <details className="cr-rise overflow-hidden rounded-xl border" style={{ borderColor: "rgba(15,75,56,0.18)" }}>
+      <details className="cr-rise overflow-hidden rounded-xl border" style={{ borderColor: "rgba(23,80,90,0.18)" }}>
         <summary className="cursor-pointer bg-white/40 px-4 py-3 font-display text-base" style={{ color: INK }}>
           All {report.nBoards} boards
         </summary>
@@ -1179,12 +1194,11 @@ function ReportView({
         pairSide={report.pair.side}
       />
 
-      <p className="flex items-start gap-2 border-t pt-4 text-xs leading-relaxed text-muted-foreground" style={{ borderColor: "rgba(15,75,56,0.15)" }}>
-        <Info className="mt-0.5 size-3.5 shrink-0" style={{ color: GOLD }} />
-        The trick notes compare what happened at the table with a best-play
-        estimate for the contract played. A makeable game stopped short can still
-        score well, so treat those boards as review prompts rather than automatic
-        mistakes.
+      <p className="flex items-start gap-2 border-t pt-4 text-xs leading-relaxed text-muted-foreground" style={{ borderColor: "rgba(23,80,90,0.15)" }}>
+        <Info className="mt-0.5 size-3.5 shrink-0" style={{ color: SOFT }} />
+        These estimates assume all four hands are visible. Use them to explore
+        other ways to bid and play; the best choice at the table can be different
+        when you can’t see the opponents’ cards.
       </p>
     </div>
   );
@@ -1193,23 +1207,23 @@ function ReportView({
 function ReadingGuide() {
   const points = [
     "50% is average for the field.",
-    "Green board tiles were better results; darker red tiles were tougher boards.",
+    "Green means a higher board score; red means a lower one.",
     "Tricks +/- compares your result with the best-play estimate for that contract.",
-    "Flagged boards are review prompts, not automatic mistakes.",
+    "Select a board to see the deal and compare results.",
   ];
 
   return (
     <section
       className="cr-rise rounded-xl border bg-white/45 p-4"
-      style={{ animationDelay: "70ms", borderColor: "rgba(15,75,56,0.18)" }}
+      style={{ animationDelay: "70ms", borderColor: "rgba(23,80,90,0.18)" }}
     >
       <div className="flex items-center gap-2">
-        <Info className="size-4 shrink-0" style={{ color: GOLD }} aria-hidden="true" />
+        <Info className="size-4 shrink-0" style={{ color: SOFT }} aria-hidden="true" />
         <h3
           className="font-mono text-[11px] font-medium uppercase tracking-[0.18em]"
           style={{ color: FELT }}
         >
-          How to Read This
+          Reading your results
         </h3>
       </div>
       <ul className="mt-3 grid gap-2 text-sm leading-relaxed text-muted-foreground sm:grid-cols-2">
@@ -1242,16 +1256,16 @@ function Pillar({
 }) {
   const clamped = value === null ? 0 : Math.max(0, Math.min(100, value));
   return (
-    <div className="rounded-xl border bg-white/45 p-4" style={{ borderColor: "rgba(15,75,56,0.18)" }}>
+    <div className="rounded-xl border bg-white/45 p-4" style={{ borderColor: "rgba(23,80,90,0.18)" }}>
       <div className="flex items-baseline justify-between">
         <span className="font-mono text-[11px] uppercase tracking-[0.18em]" style={{ color: FELT }}>
           {help ? <TermHelp label={label} help={help} /> : label}
         </span>
-        <span className="font-display text-2xl font-medium tabular-nums" style={{ color: value === null ? "rgba(42,37,31,0.3)" : INK }}>
+        <span className="font-display text-2xl font-medium tabular-nums" style={{ color: value === null ? "rgba(23,25,31,0.3)" : INK }}>
           {display ?? (value === null ? "—" : value.toFixed(1))}
         </span>
       </div>
-      <div className="cr-bar mt-3 h-1.5 overflow-hidden rounded-full" style={{ background: "rgba(15,75,56,0.1)" }}>
+      <div className="cr-bar mt-3 h-1.5 overflow-hidden rounded-full" style={{ background: "rgba(23,80,90,0.1)" }}>
         <span
           className="block h-full rounded-full"
           style={{ width: `${clamped}%`, background: heat(clamped) }}
@@ -1275,14 +1289,14 @@ function Recommendations({
     return (
       <section
         className="cr-rise rounded-xl border bg-white/45 p-5"
-        style={{ animationDelay: "110ms", borderColor: "rgba(15,75,56,0.18)" }}
+        style={{ animationDelay: "110ms", borderColor: "rgba(23,80,90,0.18)" }}
       >
         <h3 className="font-display text-lg font-medium" style={{ color: INK }}>
           Where the points went
         </h3>
         <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">
-          No systematic leak stood out — the boards you dropped look more like
-          variance than a fixable pattern. Keep doing what you&apos;re doing.
+          No below-average boards matched the categories checked here. You can
+          still select any board below to review the deal.
         </p>
       </section>
     );
@@ -1295,8 +1309,8 @@ function Recommendations({
         </h3>
         <span className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
           <TermHelp
-            label="Biggest leaks first"
-            help="Each board you scored below average is charged to a single cause. The percentage is how much that cause dragged down your session average — fixing the top item recovers the most."
+            label="Largest score gaps first"
+            help="Each below-average board is grouped once. The percentage shows how much those boards lowered your session average compared with a 50% score."
             align="end"
           />
         </span>
@@ -1306,13 +1320,13 @@ function Recommendations({
           <li
             key={rec.category}
             className="rounded-xl border bg-white/45 p-4"
-            style={{ borderColor: "rgba(15,75,56,0.18)", borderLeft: `3px solid ${GOLD}` }}
+            style={{ borderColor: "rgba(23,80,90,0.18)", borderLeft: `3px solid ${GOLD}` }}
           >
             <div className="flex items-start justify-between gap-4">
               <div className="flex items-start gap-3">
                 <span
                   className="grid size-7 shrink-0 place-items-center rounded-full font-mono text-sm font-semibold tabular-nums"
-                  style={{ background: FELT, color: "#fff8e7" }}
+                  style={{ background: FELT, color: "#ffffff" }}
                 >
                   {i + 1}
                 </span>
@@ -1424,10 +1438,10 @@ function Callout({
   return (
     <div
       className="rounded-xl border bg-white/45 p-5"
-      style={{ borderColor: "rgba(15,75,56,0.18)", borderLeft: `3px solid ${accent}` }}
+      style={{ borderColor: "rgba(23,80,90,0.18)", borderLeft: `3px solid ${accent}` }}
     >
       <div className="mb-3 flex items-center gap-2">
-        <span className="grid size-6 place-items-center rounded-full" style={{ background: accent, color: tone === "good" ? "#fff8e7" : INK }}>
+        <span className="grid size-6 place-items-center rounded-full" style={{ background: accent, color: tone === "good" ? "#ffffff" : INK }}>
           <Icon className="size-3.5" />
         </span>
         <h3 className="font-display text-lg font-medium" style={{ color: INK }}>
@@ -1499,11 +1513,11 @@ function Scorecard({
             onClick={onOpen ? () => onOpen(o.board) : undefined}
             className={cn(
               "border-t",
-              onOpen && "cursor-pointer transition-colors hover:bg-[#0f4b38]/[0.05]",
+              onOpen && "cursor-pointer transition-colors hover:bg-[#17505a]/[0.05]",
             )}
-            style={{ borderColor: "rgba(15,75,56,0.1)" }}
+            style={{ borderColor: "rgba(23,80,90,0.1)" }}
           >
-            <td className="px-4 py-1.5 tabular-nums" style={{ color: "rgba(42,37,31,0.55)" }}>
+            <td className="px-4 py-1.5 tabular-nums" style={{ color: "rgba(23,25,31,0.55)" }}>
               {o.board}
             </td>
             <td className="px-4 py-1.5" style={{ color: INK }}>{o.contract || "Pass"}</td>
@@ -1532,7 +1546,7 @@ function Scorecard({
 
   if (flat) return <div className="overflow-x-auto bg-white/30">{body}</div>;
   return (
-    <section className="cr-rise overflow-hidden rounded-xl border bg-white/45" style={{ borderColor: "rgba(15,75,56,0.18)" }}>
+    <section className="cr-rise overflow-hidden rounded-xl border bg-white/45" style={{ borderColor: "rgba(23,80,90,0.18)" }}>
       <h3 className="px-4 pt-4 font-display text-base font-medium" style={{ color: INK }}>
         {title}
       </h3>
@@ -1543,7 +1557,7 @@ function Scorecard({
 
 /* ── Board detail (the deal) ─────────────────────────────────────────── */
 
-const RED = "hsl(8 72% 44%)";
+const RED = "#c4202e";
 const SUIT_META: { key: keyof Hands["N"]; sym: string; red: boolean }[] = [
   { key: "S", sym: "♠", red: false },
   { key: "H", sym: "♥", red: true },
@@ -1592,7 +1606,7 @@ function Tag({ children, gold }: { children: React.ReactNode; gold?: boolean }) 
       style={
         gold
           ? { background: GOLD, color: INK }
-          : { background: "rgba(15,75,56,0.12)", color: FELT }
+          : { background: "rgba(23,80,90,0.12)", color: FELT }
       }
     >
       {children}
@@ -1619,8 +1633,8 @@ function HandBox({
     <div
       className="rounded-lg px-3 py-2"
       style={{
-        background: isPair ? "rgba(212,168,79,0.14)" : "rgba(255,255,255,0.6)",
-        border: `1px solid ${isPair ? "rgba(212,168,79,0.55)" : "rgba(15,75,56,0.15)"}`,
+        background: isPair ? "rgba(244,183,64,0.14)" : "rgba(255,255,255,0.6)",
+        border: `1px solid ${isPair ? "rgba(244,183,64,0.55)" : "rgba(23,80,90,0.15)"}`,
       }}
     >
       <div className="mb-1 flex flex-wrap items-center gap-1">
@@ -1692,8 +1706,8 @@ function DdGrid({ dd }: { dd: Board["dd"] }) {
                     <div
                       className="rounded py-1 text-center tabular-nums"
                       style={{
-                        background: `rgba(15,75,56,${(tricks / 13) * 0.55})`,
-                        color: tricks >= 9 ? "#fff8e7" : INK,
+                        background: `rgba(23,80,90,${(tricks / 13) * 0.55})`,
+                        color: tricks >= 9 ? "#ffffff" : INK,
                       }}
                     >
                       {tricks}
@@ -1750,7 +1764,7 @@ function BoardDealDialog({
   return (
     <Dialog open={open} onOpenChange={(o) => (!o ? onClose() : undefined)}>
       <DialogContent
-        className="max-h-[90vh] overflow-y-auto border-[rgba(15,75,56,0.25)] bg-[#f3f1ea] shadow-table sm:w-[min(calc(100vw-2rem),44rem)]"
+        className="max-h-[90vh] overflow-y-auto border-[rgba(23,80,90,0.25)] bg-[#ffffff] shadow-table sm:w-[min(calc(100vw-2rem),44rem)]"
         style={{ color: INK }}
       >
         {board && (
@@ -1773,7 +1787,7 @@ function BoardDealDialog({
                 {handBox("N")}
                 <div />
                 {handBox("W")}
-                <div className="flex flex-col items-center justify-center rounded-lg p-2 text-center" style={{ background: FELT, color: "#fff8e7" }}>
+                <div className="flex flex-col items-center justify-center rounded-lg p-2 text-center" style={{ background: FELT, color: "#ffffff" }}>
                   <span className="font-mono text-[9px] uppercase tracking-[0.2em] opacity-70">Board</span>
                   <span className="font-display text-3xl font-medium leading-none">{board.number}</span>
                   <span className="mt-1 font-mono text-[9px] uppercase tracking-wider opacity-80">
@@ -1786,12 +1800,12 @@ function BoardDealDialog({
                 <div />
               </div>
             ) : (
-              <p className="text-sm text-muted-foreground">Deal data unavailable for this board.</p>
+              <p className="text-sm text-muted-foreground">No hand record for this board.</p>
             )}
 
             {outcome && (
-              <div className="rounded-lg border px-4 py-3" style={{ borderColor: "rgba(212,168,79,0.5)", background: "rgba(212,168,79,0.1)" }}>
-                <p className="font-mono text-[10px] uppercase tracking-wider" style={{ color: GOLD }}>
+              <div className="rounded-lg border px-4 py-3" style={{ borderColor: "rgba(244,183,64,0.5)", background: "rgba(244,183,64,0.1)" }}>
+                <p className="font-mono text-[10px] uppercase tracking-wider" style={{ color: SOFT }}>
                   At your table
                 </p>
                 <div className="mt-1 flex flex-wrap items-baseline justify-between gap-2">
@@ -1822,7 +1836,7 @@ function BoardDealDialog({
                   <p className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
                     <TermHelp
                       label="Best Theoretical Result"
-                      help="The contract and score expected if both sides bid and play with perfect information. Use it as a guide, not a blame label."
+                      help="The contract and score if both sides bid and play with all four hands visible."
                     />
                   </p>
                   <p className="mt-0.5 font-display text-base" style={{ color: INK }}>

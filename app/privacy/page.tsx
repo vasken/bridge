@@ -1,49 +1,37 @@
 import type { Metadata } from "next";
-import Link from "next/link";
-import { Page } from "@/components/table/Page";
-import css from "@/components/bridge-design/Table.module.css";
-import { archivo } from "../fonts";
+import css from "@/components/site/Site.module.css";
+import { SitePage } from "@/components/site/SitePage";
 
-export const metadata: Metadata = { title: "Privacy — Bridge" };
+export const metadata: Metadata = { title: "Privacy" };
 
 export default function PrivacyPage() {
   return (
-    <div className={archivo.className}>
-      <Page>
-        <div className={css.lobby}>
-          <div className={css.lobbyHead}>
-            <h2>Privacy</h2>
-          </div>
-          <div className={css.prose}>
-            <p>There are no accounts, and nothing here is used for advertising.</p>
-            <h3>What other people see</h3>
-            <p>
-              The name you type is shown to everyone at your table. At a public table it is also
-              shown in the list of tables, so choose one you’re happy for strangers to read.
-            </p>
-            <h3>What is kept</h3>
-            <p>
-              A shared table stores its players’ names, its cards and its scores. Public tables are
-              deleted about an hour after everyone leaves, and private ones about 30 days after
-              they were last used. Solo games stay in your browser.
-            </p>
-            <h3>Cookies</h3>
-            <p>
-              To play at a public table, your browser gets a cookie holding a random number, which
-              returns you to your seat. It lasts 180 days. Your browser also remembers your name and
-              settings.
-            </p>
-            <h3>Who else is involved</h3>
-            <p>
-              Cloudflare runs our servers and, before you join a public table, checks that you are a
-              person. It handles your internet address to do so.
-            </p>
-          </div>
-          <Link href="/" className={css.textButton}>
-            Go to the main page
-          </Link>
-        </div>
-      </Page>
-    </div>
+    <SitePage>
+      <h1 className={css.heading}>Privacy</h1>
+      <p className={css.lead}>No account needed. We don’t use your data for advertising.</p>
+      <div className={css.prose}>
+        <h2>Your name</h2>
+        <p>
+          Other players can see your name at the table. At public tables, it also appears in the
+          table list. You can use a nickname.
+        </p>
+        <h2>Game data</h2>
+        <p>
+          Shared tables save player names, cards and scores. Public tables are deleted about an
+          hour after everyone leaves. Private tables are deleted about 30 days after their last
+          use. Solo games stay in your browser.
+        </p>
+        <h2>Cookies</h2>
+        <p>
+          A cookie with a random ID lets you return to your seat at public tables. It lasts
+          180 days. Your name and settings are also saved in your browser.
+        </p>
+        <h2>Hosting</h2>
+        <p>
+          Cloudflare hosts the site and checks for bots before you join a public table.
+          It processes your IP address for this check.
+        </p>
+      </div>
+    </SitePage>
   );
 }

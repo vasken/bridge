@@ -1,0 +1,201 @@
+/* The frame around every page but the card table: header, links and page body. */
+
+.page {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  background: var(--cloth);
+  color: #fff;
+  font-size: 17px;
+  line-height: 1.45;
+}
+.page button {
+  cursor: pointer;
+}
+.page button:disabled {
+  cursor: default;
+}
+.page :focus-visible,
+.nav :focus-visible {
+  outline: 3px solid var(--amber);
+  outline-offset: 2px;
+}
+
+.header {
+  position: sticky;
+  z-index: 10;
+  top: 0;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 56px;
+  padding: 0 24px;
+  background: var(--tray);
+  color: #fff;
+}
+.extra {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-left: auto;
+}
+
+.nav {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 16px;
+}
+.wordmark {
+  margin-right: 14px;
+  font-size: 21px;
+  font-weight: 700;
+  font-stretch: 115%;
+}
+.link {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 6px;
+  color: var(--on-cloth);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.link:hover {
+  background: rgb(255 255 255 / 0.1);
+}
+.link[aria-current="page"] {
+  color: #fff;
+  box-shadow: inset 0 -3px #fff;
+  border-radius: 0;
+}
+.count {
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.menuButton {
+  display: none;
+}
+.menu {
+  position: fixed;
+  inset: 60px auto auto 12px;
+  width: min(280px, 100vw - 24px);
+  padding: 8px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--tray);
+  box-shadow: 0 10px 28px rgb(4 18 22 / 0.5);
+  color: #fff;
+  font-size: 17px;
+}
+.linkList {
+  display: grid;
+}
+.linkList .link[aria-current="page"] {
+  box-shadow: inset 3px 0 #fff;
+}
+
+.body {
+  flex: 1;
+  width: min(100%, 1180px);
+  margin: 0 auto;
+  padding: 40px 24px 56px;
+}
+.heading {
+  margin: 0;
+  font-size: 40px;
+  font-weight: 700;
+  font-stretch: 115%;
+  line-height: 1.1;
+}
+.lead {
+  max-width: 60ch;
+  margin: 10px 0 0;
+  color: var(--on-cloth);
+}
+.prose {
+  max-width: 64ch;
+  margin-top: 28px;
+}
+.prose h2 {
+  margin: 28px 0 4px;
+  font-size: 21px;
+  font-weight: 700;
+}
+.prose p {
+  margin: 0;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 28px;
+}
+.primary,
+.secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  padding: 0 24px;
+  border-radius: 8px;
+  font-weight: 700;
+}
+.primary {
+  background: var(--amber);
+  color: var(--ink);
+}
+.primary:hover {
+  background: #ffcb62;
+}
+.primary:disabled {
+  opacity: 0.6;
+}
+.secondary {
+  background: rgb(255 255 255 / 0.12);
+  color: #fff;
+}
+.secondary:hover {
+  background: rgb(255 255 255 / 0.22);
+}
+.textLink {
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+@media (max-width: 800px) {
+  .header {
+    gap: 8px;
+    min-height: 52px;
+    padding: 0 12px;
+  }
+  .nav {
+    flex: 1;
+  }
+  .nav > .wideOnly,
+  .inGame .wordmark {
+    display: none;
+  }
+  .menuButton {
+    display: flex;
+  }
+  .body {
+    padding: 24px 16px 40px;
+  }
+  .heading {
+    font-size: 28px;
+  }
+}
+
+@media print {
+  .header {
+    display: none;
+  }
+  .page {
+    background: none;
+    color: var(--ink);
+  }
+}

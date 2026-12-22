@@ -1,11 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import * as React from "react";
-import { Globe, Users } from "lucide-react";
-import { createTable } from "@/lib/table/create";
-import { usePublicTables } from "@/lib/table/use-guest";
+import { SiteLinks, SiteNav, usePeople } from "@/components/site/SiteNav";
 import { AuctionResult, BridgeTable, SystemSwitch, TableAlert, UNDO_HINT } from "./BridgeTable";
 import { engines, resetBridgeEngines } from "./engines";
 import { dealRandomHands, deriveContract, isAuctionComplete, sideOf } from "./game-engine";
@@ -54,6 +51,7 @@ export function SoloGame() {
   });
   React.useEffect(() => saveLines(lines), [lines]);
   const choose = (action: Action) => dispatch({ type: "CHOOSE", action });
+  const people = usePeople();
   const [system, setSystem] = React.useState(state.system);
   const [review, retryReview] = useHandReview(state.phase === "complete" ? state : null);
 
@@ -191,7 +189,7 @@ export function SoloGame() {
         );
       return (
         <section className={css.auctionResult}>
-          <p className={css.resultLine}>Everyone passed, so there is no play.</p>
+          <p className={css.resultLine}>Everyone passed.</p>
           <div className={css.choices}>
             <button type="button" className={css.primary} onClick={newDeal}>
               New deal
@@ -206,7 +204,7 @@ export function SoloGame() {
     if (!autoBid) return null;
     return (
       <section className={css.auctionResult}>
-        <p className={css.resultLine}>Bidding your hand for you</p>
+        <p className={css.resultLine}>The computer is bidding for you.</p>
         <button type="button" className={css.quiet} onClick={() => chooseAutoBid(false)}>
           Bid it myself
         </button>
@@ -222,21 +220,25 @@ export function SoloGame() {
         totals: addUp(lines),
         onClear: () => dispatch({ type: "CLEAR_SCORES" }),
       }}
+      nav={<SiteNav current="solo" people={people} inGame />}
       controls={
         <>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={autoBid}
-            className={css.switch}
-            onClick={() => chooseAutoBid(!autoBid)}
-          >
-            Auto-bid
-            <span className={css.switchTrack} />
+          <button type="button" className={css.quiet} popoverTarget="solo-options">
+            Options
           </button>
-          <SystemSwitch value={system} current={state.system} onChange={chooseSystem} />
-          <PlayOnline />
-          <PlayWithFriends />
+          <div id="solo-options" popover="auto" className={`${css.menu} ${css.options}`}>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={autoBid}
+              className={css.switch}
+              onClick={() => chooseAutoBid(!autoBid)}
+            >
+              Bid my hand for me
+              <span className={css.switchTrack} />
+            </button>
+            <SystemSwitch labelled value={system} current={state.system} onChange={chooseSystem} />
+          </div>
           {state.phase !== "complete" && (
             <button type="button" className={css.quiet} onClick={newDeal}>
               New deal
@@ -245,15 +247,18 @@ export function SoloGame() {
         </>
       }
       menu={
-        <button type="button" className={css.quiet} onClick={newDeal}>
-          New deal
-        </button>
+        <>
+          <button type="button" className={css.quiet} onClick={newDeal}>
+            New deal
+          </button>
+          <SiteLinks current="solo" people={people} />
+        </>
       }
       auctionPanel={auctionPanel()}
       alert={
         botFailed ? (
           <TableAlert action="Try again" onAction={retryBot}>
-            The other players stopped responding.
+            The computer players stopped responding.
           </TableAlert>
         ) : null
       }
@@ -271,6 +276,11 @@ export function SoloGame() {
                 Undo
               </button>
             )}
+            {!!people && (
+              <Link href="/play" className={css.textButton}>
+                {people === 1 ? "1 person is" : `${people} people are`} at the tables
+              </Link>
+            )}
           </>
         ),
       }}
@@ -282,51 +292,5 @@ export function SoloGame() {
       onClaim={(tricks) => choose({ type: "CLAIM", seat: "S", tricks })}
       onAnswerClaim={answerClaim}
     />
-  );
-}
-
-/** Leads to the public tables, if they are open. */
-function PlayOnline() {
-  if (!usePublicTables()) return null;
-  return (
-    <Link href="/play" className={`${css.quiet} ${css.friends}`} aria-label="Play online" title="Play online">
-      <Globe size={18} aria-hidden />
-      <span>Play online</span>
-    </Link>
-  );
-}
-
-/** Opens a new shared table. */
-function PlayWithFriends() {
-  const router = useRouter();
-  const [status, setStatus] = React.useState<"idle" | "busy" | "failed">("idle");
-  const open = async () => {
-    setStatus("busy");
-    try {
-      router.push(`/t/${await createTable()}`);
-    } catch (error) {
-      console.error(error);
-      setStatus("failed");
-    }
-  };
-  return (
-    <div className={css.system}>
-      <button
-        type="button"
-        className={`${css.quiet} ${css.friends}`}
-        aria-label="Play with friends"
-        title="Play with friends"
-        disabled={status === "busy"}
-        onClick={open}
-      >
-        <Users size={18} aria-hidden />
-        <span>Play with friends</span>
-      </button>
-      {status === "failed" && (
-        <span role="alert" className={css.headerNote}>
-          Couldn’t open a table. Try again.
-        </span>
-      )}
-    </div>
   );
 }

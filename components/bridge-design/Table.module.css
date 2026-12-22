@@ -1,18 +1,6 @@
-/* The card table. Amber always means "your move"; red on a seat means vulnerable. */
+/* The card table; its colours are in app/theme.css. Amber always means "your move"; red on a seat means vulnerable. */
 
 .app {
-  --cloth: #17505a;
-  --tray: #0f3a43;
-  --on-cloth: #bfd6d8;
-  --stock: #ffffff;
-  --ink: #17191f;
-  --ink-soft: #565c66;
-  --pip-red: #c4202e;
-  --amber: #f4b740;
-  --pass: #1c7c45;
-  --redouble: #2c5fb8;
-  --back: #8b2231;
-
   --card-w: clamp(60px, min(10vw, 17.5dvh), 176px);
   --partner-w: clamp(50px, min(9vw, 15dvh), 150px);
   --trick-w: clamp(54px, min(11.5vw, 21.5dvh - 32px), 190px);
@@ -101,6 +89,7 @@
   font-weight: 700;
   font-size: 16px;
 }
+.primary,
 .app .primary {
   color: var(--ink);
 }
@@ -166,11 +155,6 @@
 .systemLabel {
   color: var(--on-cloth);
   font-size: 14px;
-}
-.friends {
-  display: flex;
-  align-items: center;
-  gap: 7px;
 }
 .headerNote {
   position: absolute;
@@ -442,9 +426,6 @@
 
 .app .auctionSeat .name {
   max-width: calc(100% - 10px);
-}
-.app .seatCard .name {
-  max-width: 100%;
 }
 
 /* ── Table layout ────────────────────────────────────── */
@@ -1321,121 +1302,6 @@ button.costlyRow:hover .better {
 
 /* ── Shared tables ───────────────────────────────────── */
 
-.lobby {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 26px;
-  padding: 36px 16px 40px;
-}
-.lobby > * {
-  flex: none;
-}
-.lobby .choices {
-  flex-wrap: wrap;
-  justify-content: center;
-}
-.lobbyHead {
-  width: min(100%, 640px);
-  text-align: center;
-}
-.lobbyHead h2 {
-  margin: 0;
-  font-size: clamp(26px, 4vw, 38px);
-  font-weight: 700;
-  font-stretch: 108%;
-  line-height: 1.15;
-}
-.lobbyHead p {
-  margin: 8px 0 0;
-  color: var(--on-cloth);
-  font-size: 17px;
-}
-.nameField {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  width: min(100%, 300px);
-  font-weight: 600;
-}
-.app .nameField input {
-  height: 46px;
-  padding: 0 14px;
-  border: 0;
-  border-radius: 8px;
-  background: var(--stock);
-  color: var(--ink);
-  font-size: 17px;
-}
-.seating {
-  display: grid;
-  grid-template:
-    ". north ." auto
-    "west middle east" auto
-    ". south ." auto / minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr);
-  gap: 12px;
-  width: min(100%, 640px);
-}
-.seatCard {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-height: 108px;
-  padding: 12px 8px;
-  border-radius: 10px;
-  background: var(--tray);
-  text-align: center;
-}
-.seatCard h3 {
-  margin: 0;
-  color: var(--on-cloth);
-  font-size: 14px;
-  font-weight: 600;
-}
-.seatCard .name {
-  font-size: 18px;
-  font-weight: 700;
-}
-.yourCard {
-  background: #fff;
-  color: var(--ink);
-}
-.yourCard h3 {
-  color: var(--ink-soft);
-}
-.seatN {
-  grid-area: north;
-}
-.seatE {
-  grid-area: east;
-}
-.seatS {
-  grid-area: south;
-}
-.seatW {
-  grid-area: west;
-}
-.seatNote {
-  color: var(--on-cloth);
-  font-size: 14px;
-}
-.yourCard .seatNote {
-  color: var(--ink-soft);
-}
-.invite {
-  grid-area: middle;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  text-align: center;
-}
 .asking {
   position: fixed;
   z-index: 5;
@@ -1458,62 +1324,54 @@ button.costlyRow:hover .better {
   height: 46px;
   border-radius: 8px;
 }
-.finder {
-  width: min(100%, 560px);
+.news {
+  padding: 10px 16px;
+  font-weight: 600;
 }
-.finder h3 {
-  margin: 0 0 12px;
-  font-size: 18px;
-  font-weight: 700;
+.computer {
+  margin-left: 7px;
+  color: var(--on-cloth);
+  font-size: 14px;
+  font-weight: 400;
 }
-.finder p {
-  margin: 10px 0 0;
+.options {
+  gap: 18px;
+  width: min(300px, 100vw - 24px);
 }
-.tableList,
+.options:popover-open {
+  display: grid;
+}
+.options .switch {
+  justify-content: space-between;
+  height: 44px;
+  font-size: 16px;
+}
+.options .system {
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.menu nav {
+  margin-top: 12px;
+}
+.menu nav + .pad {
+  margin-top: 18px;
+}
 .players ul {
   margin: 0;
   padding: 0;
   list-style: none;
 }
-.tableList {
-  display: grid;
-  gap: 8px;
-}
-.tableList li,
 .players li {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 14px;
 }
-.tableList li {
-  padding: 12px 14px;
-  border-radius: 10px;
-  background: var(--tray);
-}
-.tablePeople {
-  min-width: 0;
-  overflow-wrap: anywhere;
-  font-weight: 600;
-}
-.tablePeople .seatNote,
-.players li .seatNote {
+.players .seatNote {
+  color: var(--on-cloth);
+  font-size: 14px;
   display: block;
   font-weight: 400;
-}
-.startRow {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
-}
-.lobby .finePrint {
-  max-width: 560px;
-  margin: 0;
-  text-align: center;
-}
-.finePrint a {
-  text-decoration: underline;
 }
 .players {
   display: grid;
@@ -1533,27 +1391,6 @@ button.costlyRow:hover .better {
 }
 .players + .pad {
   margin-top: 18px;
-}
-.prose {
-  width: min(100%, 600px);
-  font-size: 17px;
-  line-height: 1.5;
-}
-.prose h3 {
-  margin: 22px 0 4px;
-  font-weight: 700;
-}
-.prose p {
-  margin: 0;
-}
-.totals {
-  margin: 8px 0 0;
-  color: var(--on-cloth);
-  font-size: 16px;
-  font-variant-numeric: tabular-nums;
-}
-.totals strong {
-  color: #fff;
 }
 
 /* ── Score pad ───────────────────────────────────────── */
@@ -1747,18 +1584,8 @@ button.costlyRow:hover .better {
 }
 
 @media (max-width: 800px) {
-  .friends span {
-    display: none;
-  }
   .name {
     max-width: 7em;
-  }
-  .lobby {
-    gap: 20px;
-    padding-top: 22px;
-  }
-  .seating {
-    gap: 8px;
   }
   .app {
     --card-w: clamp(64px, min(20vw, 12dvh), 112px);
@@ -2051,17 +1878,7 @@ button.costlyRow:hover .better {
   }
 }
 
-/* The solo header is full. The score is still in the menu and on the results sheet. */
-@media (max-width: 600px) {
-  .topbar:has(.friends) .boardName {
-    margin-right: auto;
-  }
-  .topbar:has(.friends) .scoreButton {
-    display: none;
-  }
-}
-
-/* Narrow phones: no room for the board number, which the results sheet shows. */
+/* Narrow phones: no room for the board number beside the score or the site links. */
 @media (max-width: 430px) {
   .topbar {
     justify-content: space-between;
@@ -2084,7 +1901,18 @@ button.costlyRow:hover .better {
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  .boardName {
+  .withNav .boardName,
+  .boardName:has(+ .scoreButton) {
+    display: none;
+  }
+}
+
+/* Site links leave no room for the score, which the menu and results also show. */
+@media (max-width: 600px) {
+  .withNav .boardName {
+    margin-right: auto;
+  }
+  .withNav .scoreButton {
     display: none;
   }
 }

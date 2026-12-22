@@ -58,32 +58,15 @@ const config = {
         sm: "calc(var(--radius) - 4px)",
       },
       boxShadow: {
-        card: "0 10px 25px rgb(20 24 24 / 0.16)",
         table: "0 28px 80px rgb(0 0 0 / 0.32)",
       },
-      fontFamily: {
-        sans: [
-          "Inter Tight",
-          "Inter",
-          "ui-sans-serif",
-          "system-ui",
-          "sans-serif",
-        ],
-        display: [
-          "Fraunces",
-          "Georgia",
-          "Cambria",
-          "Times New Roman",
-          "serif",
-        ],
-        mono: [
-          "var(--font-jetbrains-mono)",
-          "JetBrains Mono",
-          "ui-monospace",
-          "SFMono-Regular",
-          "monospace",
-        ],
-      },
+      // One typeface. Analysis still names three roles.
+      fontFamily: Object.fromEntries(
+        ["sans", "display", "mono"].map((role) => [
+          role,
+          ["var(--font-archivo)", "ui-sans-serif", "system-ui", "sans-serif"],
+        ]),
+      ),
     },
   },
   plugins: [tailwindcssAnimate],

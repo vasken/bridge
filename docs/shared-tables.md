@@ -11,6 +11,8 @@ which holds the deal and is the only judge of what is legal.
 - `lib/table/use-table.ts`: the browser's connection.
 - `worker/table-room.ts`: connections, storage and timers around `room.ts`.
 - `lib/table/lobby.ts` and `worker/lobby.ts`: the index of public tables.
+- `lib/table/table-list.ts`: the order of the list on `/play`, and how it stays still while
+  it refreshes.
 - `worker/guests.ts`: who a visitor to a public table is.
 - `worker/index.ts`: the deployed entry point. It answers `/api/tables` and leaves
   the rest to Next.js. `worker/dev.ts` is the same without Next.js.
@@ -76,6 +78,10 @@ The lobby is an index and may be out of date; the table decides. **Play now** as
 lobby for a table, then asks that table to hold a seat for 20 seconds, trying three
 before opening a new one. Tables report when their listing changes and every 5 minutes.
 
+A listing says who has each seat, the board number and whether a hand is under way. It
+never has cards, scores or player ids. Full tables are counted but not sent to browsers.
+A chair pressed on `/play` travels as `/t/<id>?seat=E`, and is asked for on arrival.
+
 There is one lobby, so that people find each other. If it nears 200 reports a second,
 add others through `lobbyFor`; each table remembers which one it reports to.
 
@@ -104,7 +110,9 @@ Public tables are off until these are done:
 2. `npx wrangler secret put TURNSTILE_SECRET --env=""`, with the widget's secret.
 3. `npx wrangler secret put GUEST_SECRET --env=""`, with a long random value
    (`openssl rand -hex 32`). Changing it later makes everyone a new guest.
-4. Set `PUBLIC_TABLES` to `"on"` and deploy. `"off"` closes `/play` again; tables that
+4. Set `NEXT_PUBLIC_SITE_URL` to the site's address when building, so that shared links
+   have a picture.
+5. Set `PUBLIC_TABLES` to `"on"` and deploy. `"off"` closes `/play` again; tables that
    exist go on.
 
 Staging is a separate Worker with its own data: `npm run cf:deploy:staging`. It uses

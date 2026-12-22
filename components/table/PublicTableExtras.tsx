@@ -9,9 +9,17 @@ import type { ClientMessage, TableView } from "@/lib/table/protocol";
 
 type Props = { table: TableView; send: (message: ClientMessage) => void };
 
-export function JoinRequests({ table: { requests }, send }: Props) {
+/** The person asking to join, or else `news` of someone who has come or gone. */
+export function JoinRequests({
+  table: { requests },
+  send,
+  news = null,
+}: Props & { news?: string | null }) {
   const [first] = requests;
-  if (!first) return null;
+  if (!first)
+    return (
+      <div role="status">{news && <div className={`${css.asking} ${css.news}`}>{news}</div>}</div>
+    );
   const answer = (agree: boolean) => send({ type: "answerAsk", id: first.id, agree });
   return (
     <div role="alert" className={css.asking}>
@@ -19,7 +27,7 @@ export function JoinRequests({ table: { requests }, send }: Props) {
         <strong>{first.name}</strong> would like to join.
       </span>
       <button type="button" className={css.primary} onClick={() => answer(true)}>
-        Let in
+        Accept
       </button>
       <button type="button" className={css.quiet} onClick={() => answer(false)}>
         Decline
@@ -34,7 +42,7 @@ export function Players({ table: { seat: yours, seats, handInProgress }, send }:
   return (
     <div className={css.players}>
       <h2>Players</h2>
-      {others.length === 0 && <p>Only you so far. Others can join at any time.</p>}
+      {others.length === 0 && <p>You’re the only player here. Others can join at any time.</p>}
       <ul>
         {others.map((seat) => {
           const { name, votes, yourVote } = seats[seat]!;
@@ -53,14 +61,14 @@ export function Players({ table: { seat: yours, seats, handInProgress }, send }:
                   className={css.textButton}
                   onClick={() => send({ type: "voteRemove", seat, on: !yourVote })}
                 >
-                  {yourVote ? "Take back vote" : "Vote to remove"}
+                  {yourVote ? "Cancel vote" : "Vote to remove"}
                 </button>
               )}
             </li>
           );
         })}
       </ul>
-      {others.length > 1 && <p>Two votes and most of the other players remove someone.</p>}
+      {others.length > 1 && <p>Removing a player requires at least two votes and a majority of the other players.</p>}
       <button type="button" className={css.quiet} onClick={() => send({ type: "stand" })}>
         Leave the table
       </button>

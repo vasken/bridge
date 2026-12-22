@@ -1,5 +1,5 @@
 import type { BridgeSystem } from "@/components/bridge-design/rbb-core";
-import type { ListedTable } from "./lobby";
+import type { Floor } from "./lobby";
 import type { Access } from "./protocol";
 
 async function ask<T>(path: string, body?: unknown): Promise<T> {
@@ -23,6 +23,4 @@ export async function playNow(system: BridgeSystem, not: string | null): Promise
   return (await ask<{ id: string }>("/api/tables/quick", { system, not })).id;
 }
 
-export async function listTables(): Promise<ListedTable[]> {
-  return (await ask<{ tables: ListedTable[] }>("/api/tables/open")).tables;
-}
+export const loadFloor = () => ask<Floor>("/api/tables/open");

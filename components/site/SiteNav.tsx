@@ -1,0 +1,120 @@
+"use client";
+
+import Link from "next/link";
+import * as React from "react";
+import { loadFloor } from "@/lib/table/create";
+import { SITE } from "@/lib/site";
+import css from "./Site.module.css";
+
+export type Section = "solo" | "tables" | "analysis";
+
+const COUNT_MS = 60_000;
+
+/** How many people are at the public tables, or null if unknown. Checked while in view. */
+export function usePeople(): number | null {
+  const [people, setPeople] = React.useState<number | null>(null);
+  React.useEffect(() => {
+    let gone = false;
+    const check = () => {
+      if (document.visibilityState !== "visible") return;
+      loadFloor().then(
+        (floor) => gone || setPeople(floor.enabled ? floor.people : null),
+        () => gone || setPeople(null),
+      );
+    };
+    check();
+    const timer = setInterval(check, COUNT_MS);
+    return () => {
+      gone = true;
+      clearInterval(timer);
+    };
+  }, []);
+  return people;
+}
+
+type Props = { current?: Section; people: number | null };
+
+function NavLink({
+  to,
+  current,
+  className = "",
+  children,
+}: {
+  to: { href: string; section?: Section };
+  current?: Section;
+  className?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <Link
+      href={to.href}
+      className={`${css.link} ${className}`}
+      aria-current={to.section && to.section === current ? "page" : undefined}
+    >
+      {children}
+    </Link>
+  );
+}
+
+const SOLO = { href: "/", section: "solo" } as const;
+const TABLES = { href: "/play", section: "tables" } as const;
+const ANALYSIS = { href: "/analysis", section: "analysis" } as const;
+const PRIVACY = { href: "/privacy" };
+
+function TablesLabel({ people }: { people: number | null }) {
+  return (
+    <>
+      Tables
+      {!!people && (
+        <span className={css.count}>
+          {people}
+          <span className="sr-only"> {people === 1 ? "person" : "people"} playing</span>
+        </span>
+      )}
+    </>
+  );
+}
+
+/** Every link, one above another, for a menu. */
+export function SiteLinks({ current, people }: Props) {
+  return (
+    <nav aria-label="Site" className={css.linkList}>
+      <NavLink to={SOLO} current={current}>
+        Solo
+      </NavLink>
+      <NavLink to={TABLES} current={current}>
+        <TablesLabel people={people} />
+      </NavLink>
+      <NavLink to={ANALYSIS} current={current}>
+        Analysis
+      </NavLink>
+      <NavLink to={PRIVACY}>Privacy</NavLink>
+    </nav>
+  );
+}
+
+/** The links in a header. `inGame` leaves out the site's name on a phone, for room. */
+export function SiteNav({ current, people, inGame = false }: Props & { inGame?: boolean }) {
+  return (
+    <div className={`${css.nav} ${inGame ? css.inGame : ""}`}>
+      <Link href="/" className={css.wordmark}>
+        {SITE.name}
+      </Link>
+      <NavLink to={SOLO} current={current} className={css.wideOnly}>
+        Solo
+      </NavLink>
+      <NavLink to={TABLES} current={current}>
+        <TablesLabel people={people} />
+      </NavLink>
+      <NavLink to={ANALYSIS} current={current} className={css.wideOnly}>
+        Analysis
+      </NavLink>
+      <button type="button" className={`${css.link} ${css.menuButton}`} popoverTarget="site-menu">
+        More
+      </button>
+      <div id="site-menu" popover="auto" className={css.menu}>
+        <SiteLinks current={current} people={people} />
+      </div>
+    </div>
+  );
+}

@@ -140,7 +140,7 @@ function DoubleDummy({ data }: { data: HandReviewData }) {
           ))}
         </span>
       </p>
-      <p className={css.fine}>Shaded suits take fewer than 7 tricks, so the number is tricks.</p>
+      <p className={css.fine}>Shaded numbers show tricks won; other numbers show the makeable contract level.</p>
     </div>
   );
 }
@@ -167,7 +167,7 @@ function CostlyPlays({
         <p>None of the cards played gave a trick away.</p>
       ) : (
         <>
-          {onGoBack && <p>Choose one to go back to that trick and play on from there.</p>}
+          {onGoBack && <p>Select a play to return to that trick and try again.</p>}
           <ul className={css.costly}>
             {data.costly.map((play) => {
               const row = (
@@ -197,8 +197,8 @@ function CostlyPlays({
             })}
           </ul>
           <p className={css.fine}>
-            Judged with all four hands visible, so a card listed here may still have been a
-            sensible choice at the table.
+            This analysis sees all four hands. Your choice may have made sense with the cards
+            you could see.
           </p>
         </>
       )}
@@ -234,7 +234,7 @@ export function HandReview({
 
   const analysis = (show: (data: HandReviewData) => React.ReactNode) => {
     if (review.status === "ready") return show(review.data);
-    if (review.status === "loading") return <p role="status">Working it out…</p>;
+    if (review.status === "loading") return <p role="status">Analysing the hand…</p>;
     return (
       <p role="alert">
         The analysis didn’t load.{" "}
@@ -259,7 +259,7 @@ export function HandReview({
                 }. You score ${signed(yourScore)}.${
                   claim ? ` ${claimText(claim, tricksLeft(game), labels)}.` : ""
                 }`
-              : "There was no play, and nobody scores."}
+              : "No score for this hand."}
           </p>
           {scores.lines.length > 1 && (
             <p className={css.totals}>

@@ -1,0 +1,15 @@
+/* The colours of the whole site. Amber always means "your move", so a screen has
+   one amber thing at most; red is only for red suits and vulnerability. */
+:root {
+  --cloth: #17505a;
+  --tray: #0f3a43;
+  --on-cloth: #bfd6d8;
+  --stock: #ffffff;
+  --ink: #17191f;
+  --ink-soft: #565c66;
+  --pip-red: #c4202e;
+  --amber: #f4b740;
+  --pass: #1c7c45;
+  --redouble: #2c5fb8;
+  --back: #8b2231;
+}

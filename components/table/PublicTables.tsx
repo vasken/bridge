@@ -3,197 +3,346 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import * as React from "react";
-import { SystemSwitch } from "@/components/bridge-design/BridgeTable";
+import { SEAT_ORDER } from "@/components/bridge-design/game-engine";
 import type { BridgeSystem } from "@/components/bridge-design/rbb-core";
 import { load } from "@/components/bridge-design/storage";
-import css from "@/components/bridge-design/Table.module.css";
-import { createTable, listTables, playNow } from "@/lib/table/create";
-import type { ListedTable } from "@/lib/table/lobby";
+import { SEAT_NAMES, type Seat } from "@/components/bridge-design/tokens";
+import site from "@/components/site/Site.module.css";
+import { SitePage } from "@/components/site/SitePage";
+import { createTable, loadFloor, playNow } from "@/lib/table/create";
+import type { Floor, ListedTable } from "@/lib/table/lobby";
 import type { Access } from "@/lib/table/protocol";
-import { useGuest, usePublicTables } from "@/lib/table/use-guest";
-import { useName } from "./NameField";
-import { Page } from "./Page";
+import { oppositeOf } from "@/lib/table/room";
+import { partnersAt, refresh, type ShownTable } from "@/lib/table/table-list";
+import { useGuest } from "@/lib/table/use-guest";
+import { BoardOnTable, Chair, FreeSeat, TableMap } from "./TableMap";
+import css from "./Tables.module.css";
+import { usePlayerName } from "./use-player-name";
 
 const REFRESH_MS = 5_000;
-/** The system last chosen for a solo game. */
-const savedSystem = (): BridgeSystem => (load("bridge.system") === "2/1" ? "2/1" : "SAYC");
-const ACCESS: { value: Access; label: string; meaning: string }[] = [
-  { value: "open", label: "Open", meaning: "Anyone can sit down." },
-  { value: "ask", label: "Ask first", meaning: "People ask, and you let them in." },
-  { value: "private", label: "Private", meaning: "Only people you send the link to." },
+const NOBODY: Record<Seat, null> = { N: null, E: null, S: null, W: null };
+
+type Filter = BridgeSystem | "any";
+const FILTERS: { value: Filter; label: string }[] = [
+  { value: "any", label: "Any" },
+  { value: "SAYC", label: "SAYC" },
+  { value: "2/1", label: "2/1" },
+];
+/** The system last chosen for a solo game, for when any will do. */
+const soloSystem = (): BridgeSystem => (load("bridge.system") === "2/1" ? "2/1" : "SAYC");
+
+const STARTS: { access: Access; label: string; meaning: string }[] = [
+  { access: "open", label: "Open to anyone", meaning: "Anyone can join your table." },
+  { access: "ask", label: "Ask to join", meaning: "Players need approval to join." },
+  { access: "private", label: "Friends only", meaning: "Invite friends with a private link." },
 ];
 
-/** Where strangers find each other. Browser only: see app/play/page.tsx. */
-export function PublicTables() {
-  const enabled = usePublicTables();
-  if (enabled === null)
-    return (
-      <Page>
-        <div className={css.lobby} role="status">
-          Looking for tables…
-        </div>
-      </Page>
-    );
-  if (!enabled)
-    return (
-      <Page>
-        <div className={css.lobby}>
-          <div className={css.lobbyHead}>
-            <h2>Public tables are closed</h2>
-            <p>You can still play with friends or against the computer.</p>
-          </div>
-          <Link href="/" className={css.textButton}>
-            Go to the main page
-          </Link>
-        </div>
-      </Page>
-    );
-  return <FindTable />;
-}
-
-/** The public tables, or null until they are known. Refreshed while the page is in view. */
-function useTables() {
-  const [tables, setTables] = React.useState<ListedTable[] | null>(null);
+/** The public tables, kept up to date while the page is in view. */
+function useFloor() {
+  const [floor, setFloor] = React.useState<Floor | null>(null);
+  const [shown, setShown] = React.useState<ShownTable[]>([]);
   const [failed, setFailed] = React.useState(false);
   React.useEffect(() => {
     let gone = false;
-    const refresh = async () => {
+    const update = async () => {
       if (document.visibilityState !== "visible") return;
       try {
-        const latest = await listTables();
+        const latest = await loadFloor();
         if (gone) return;
-        setTables(latest);
+        setFloor(latest);
+        setShown((before) => refresh(before, latest.tables));
         setFailed(false);
       } catch (error) {
         console.error(error);
         if (!gone) setFailed(true);
       }
     };
-    void refresh();
-    const timer = setInterval(refresh, REFRESH_MS);
-    document.addEventListener("visibilitychange", refresh);
+    void update();
+    const timer = setInterval(update, REFRESH_MS);
+    document.addEventListener("visibilitychange", update);
     return () => {
       gone = true;
       clearInterval(timer);
-      document.removeEventListener("visibilitychange", refresh);
+      document.removeEventListener("visibilitychange", update);
     };
   }, []);
-  return { tables, failed };
+  return { floor, shown, failed };
 }
 
-function FindTable() {
-  const router = useRouter();
-  const { tables, failed } = useTables();
-  const { field, take } = useName("Enter your name first.");
-  const { checkBox, becomeGuest } = useGuest();
-  const [system, setSystem] = React.useState(savedSystem);
-  const [access, setAccess] = React.useState<Access>("open");
-  const [status, setStatus] = React.useState<"idle" | "busy" | "failed">("idle");
+const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-  /** Goes to the table that `find` returns, to sit down or ask to. */
-  const go = async (find: () => string | Promise<string>, asGuest = true) => {
-    if (!take()) return;
+/** Where people find a table. Browser only: see app/play/page.tsx. */
+export function PublicTables() {
+  const router = useRouter();
+  const { floor, shown, failed } = useFloor();
+  const { name, withName, changeName, dialog } = usePlayerName();
+  const { checkBox, becomeGuest } = useGuest();
+  const [filter, setFilter] = React.useState<Filter>("any");
+  const [status, setStatus] = React.useState<"idle" | "busy" | "failed">("idle");
+  const busy = status === "busy";
+  const system = filter === "any" ? soloSystem() : filter;
+  const closed = floor !== null && !floor.enabled;
+
+  /** Goes to the table that `find` returns; `query` says what to do on arrival. */
+  const go = async (find: () => string | Promise<string>, query: string, asGuest = true) => {
     setStatus("busy");
     try {
       if (asGuest) await becomeGuest();
-      router.push(`/t/${await find()}?join=1`);
+      router.push(`/t/${await find()}${query}`);
     } catch (error) {
       console.error(error);
       setStatus("failed");
     }
   };
-  const busy = status === "busy";
-  // The table the player has just left or been refused at.
+  const start = (access: Access, seat?: Seat) =>
+    withName(seat ? `Sit ${SEAT_NAMES[seat]}` : "Start the table", () =>
+      go(
+        () => createTable({ access, system }),
+        seat ? `?seat=${seat}` : "?join=1",
+        access !== "private",
+      ),
+    );
+  // The table the player has just left, or could not join.
   const not = new URLSearchParams(window.location.search).get("not");
 
-  return (
-    <Page
-      controls={<SystemSwitch labelled value={system} current={system} onChange={setSystem} />}
-    >
-      <div className={css.lobby}>
-        <div className={css.lobbyHead}>
-          <h2>Play with other people</h2>
-          <p>Computer players fill the empty seats until someone takes them.</p>
-        </div>
-        {field}
-        <button
-          type="button"
-          className={css.primary}
-          disabled={busy}
-          onClick={() => go(() => playNow(system, not))}
-        >
-          {busy ? "Finding a seat…" : "Play now"}
-        </button>
-        <div ref={checkBox} />
-        {status === "failed" && <p role="alert">That didn’t work. Try again in a moment.</p>}
+  const matching = shown.filter(({ table }) => filter === "any" || table.system === filter);
 
-        <section className={css.finder} aria-labelledby="tables-heading">
-          <h3 id="tables-heading">Tables with a free seat</h3>
-          {tables?.length ? (
-            <ul className={css.tableList}>
-              {tables.map((table) => (
-                <li key={table.id}>
-                  <span className={css.tablePeople}>
-                    {table.names.join(", ")}
-                    <span className={css.seatNote}>
-                      {table.free === 1 ? "1 seat free" : `${table.free} seats free`}, {table.system}
-                    </span>
-                  </span>
-                  <button
-                    type="button"
-                    className={css.quiet}
-                    disabled={busy}
-                    aria-label={`${table.access === "open" ? "Join" : "Ask to join"} ${table.names.join(", ")}`}
-                    onClick={() => go(() => table.id)}
-                  >
-                    {table.access === "open" ? "Join" : "Ask to join"}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className={css.seatNote} role="status">
+  const list = () => {
+    if (closed)
+      return (
+        <p className={css.about}>
+          Public tables are unavailable right now. You can still start a table with friends.
+        </p>
+      );
+    if (!floor)
+      return failed ? null : (
+        <div className={`${css.floor} ${css.ghost}`} aria-hidden>
+          {[0, 1, 2].map((each) => (
+            <TableMap
+              key={each}
+              label=""
+              seats={NOBODY}
+              top={null}
+              chair={() => <div className={css.free} />}
+            />
+          ))}
+        </div>
+      );
+    if (shown.length === 0)
+      return (
+        <div className={css.empty}>
+          <p>
+            {floor.tableCount > 0 ? "All tables are full." : "No one’s playing right now."} Start
+            a table below. The computer fills empty seats until other players join.
+          </p>
+          <TableMap
+            large
+            label="A new table"
+            seats={NOBODY}
+            top={<BoardOnTable board={null} />}
+            chair={(seat) => (
+              <Chair
+                large
+                seat={seat}
+                label={`Sit ${SEAT_NAMES[seat]} at a new table`}
+                disabled={busy}
+                onSit={() => start("open", seat)}
+              />
+            )}
+          />
+        </div>
+      );
+    if (matching.length === 0)
+      return (
+        <p className={css.about}>
+          No {filter} tables have a free seat.{" "}
+          <button type="button" className={site.textLink} onClick={() => setFilter("any")}>
+            Show all tables
+          </button>
+        </p>
+      );
+    return (
+      <ul className={css.floor}>
+        {matching.map(({ table, gone }) => (
+          <Item
+            key={table.id}
+            table={table}
+            gone={gone}
+            busy={busy}
+            onSit={(seat) =>
+              withName(`Sit ${SEAT_NAMES[seat]}`, () => go(() => table.id, `?seat=${seat}`))
+            }
+            onAsk={() => withName("Ask to join", () => go(() => table.id, "?join=1"))}
+          />
+        ))}
+      </ul>
+    );
+  };
+
+  return (
+    <SitePage
+      current="tables"
+      extra={
+        name && (
+          <button type="button" className={css.nameButton} onClick={changeName}>
+            <span className="max-sm:sr-only">Playing as </span>
+            <strong>{name}</strong>
+            <span className="sr-only">. Change name</span>
+          </button>
+        )
+      }
+    >
+      <div className={css.layout}>
+        <div>
+          <h1 className={site.heading}>Tables</h1>
+          {!closed && (failed || !floor || floor.people > 0) && (
+            <p className={css.status} role="status">
               {failed
-                ? "Can’t load the tables. Trying again…"
-                : tables
-                  ? "None right now. Play now opens one, and others can join you."
-                  : "Looking for tables…"}
+                ? "Couldn’t refresh the tables. Reconnecting…"
+                : !floor
+                  ? "Looking for tables…"
+                  : `${count(floor.people, "person", "people")} at ${count(floor.tableCount, "table", "tables")}`}
             </p>
           )}
-        </section>
-
-        <section className={css.finder} aria-labelledby="start-heading">
-          <h3 id="start-heading">Start your own table</h3>
-          <div className={css.startRow}>
-            <div role="group" aria-label="Who can join" className={css.segmented}>
-              {ACCESS.map(({ value, label }) => (
+          <a href="#start-heading" className={`${site.textLink} ${css.jump}`}>
+            Start your own table
+          </a>
+        </div>
+        {!closed && (
+          <div className={css.system}>
+            <span id="system-label">Bidding system</span>
+            <div role="group" aria-labelledby="system-label" className={css.segments}>
+              {FILTERS.map(({ value, label }) => (
                 <button
                   key={value}
                   type="button"
-                  aria-pressed={value === access}
-                  onClick={() => setAccess(value)}
+                  aria-pressed={value === filter}
+                  onClick={() => setFilter(value)}
                 >
                   {label}
                 </button>
               ))}
             </div>
-            <button
-              type="button"
-              className={css.quiet}
-              disabled={busy}
-              onClick={() => go(() => createTable({ access, system }), access !== "private")}
-            >
-              Start a table
-            </button>
           </div>
-          <p className={css.seatNote}>{ACCESS.find(({ value }) => value === access)!.meaning}</p>
-        </section>
+        )}
+        <section aria-label="Tables with a free seat" className={css.main}>{list()}</section>
 
-        <p className={`${css.seatNote} ${css.finePrint}`}>
-          Computer players run on one player’s device, so a determined cheat could see their cards.
-          Play for fun. <Link href="/privacy">Privacy</Link>
-        </p>
+        <aside className={css.rail} aria-label="Other ways to play">
+          {!closed && (
+            <div className={css.playNow}>
+              <button
+                type="button"
+                className={`${site.primary} ${css.playButton}`}
+                disabled={busy}
+                onClick={() =>
+                  withName("Play now", () => go(() => playNow(system, not), "?join=1"))
+                }
+              >
+                {busy ? "Finding your seat…" : "Play now"}
+              </button>
+              <p>Join an available table, or start a new one.</p>
+              <div ref={checkBox} />
+              {status === "failed" && (
+                <span role="alert" className={css.failure}>
+                  That didn’t work. Try again in a moment.
+                </span>
+              )}
+            </div>
+          )}
+          <section aria-labelledby="start-heading">
+            <h2 id="start-heading">Start your own table</h2>
+            <div className={css.starts}>
+              {STARTS.filter(({ access }) => !closed || access === "private").map(
+                ({ access, label, meaning }) => (
+                  <button
+                    key={access}
+                    type="button"
+                    className={css.start}
+                    disabled={busy}
+                    onClick={() => start(access)}
+                  >
+                    {label}
+                    <span>{meaning}</span>
+                  </button>
+                ),
+              )}
+            </div>
+          </section>
+          {!closed && (
+            <p>
+              Games are for casual play. Computer hands are stored on a player’s device and
+              can be inspected.{" "}
+              <Link href="/privacy" className={site.textLink}>
+                Privacy
+              </Link>
+            </p>
+          )}
+        </aside>
       </div>
-    </Page>
+      {dialog}
+    </SitePage>
+  );
+}
+
+function partnerText(table: ListedTable) {
+  const names = [...new Set(partnersAt(table).map(({ partner }) => partner))];
+  if (names.length === 0) return "A computer partner until someone joins.";
+  if (names.length === 1) return `${names[0]} needs a partner.`;
+  return `${names.join(" and ")} need partners.`;
+}
+
+function Item({
+  table,
+  gone,
+  busy,
+  onSit,
+  onAsk,
+}: {
+  table: ListedTable;
+  gone: boolean;
+  busy: boolean;
+  onSit: (seat: Seat) => void;
+  onAsk: () => void;
+}) {
+  const { seats, access, board, inHand, system } = table;
+  const people = SEAT_ORDER.flatMap((seat) => seats[seat] ?? []).join(", ");
+  const partner = (seat: Seat) => seats[oppositeOf(seat)] ?? "the computer";
+  return (
+    <li className={`${css.item} ${gone ? css.gone : ""}`}>
+      <TableMap
+        label={`Table with ${people}`}
+        seats={seats}
+        top={<BoardOnTable board={board} />}
+        chair={(seat) =>
+          gone || access === "ask" ? (
+            <FreeSeat seat={seat} />
+          ) : (
+            <Chair
+              seat={seat}
+              label={`Sit ${SEAT_NAMES[seat]} at the table with ${people}. Partner: ${partner(seat)}.`}
+              disabled={busy}
+              onSit={onSit}
+            />
+          )
+        }
+      />
+      <p className={css.about}>
+        {gone ? "This table is no longer available." : partnerText(table)}
+        <span>
+          {system}, {inHand ? "hand under way" : board === null ? "about to start" : "between hands"}
+        </span>
+      </p>
+      {access === "ask" && !gone && (
+        <button
+          type="button"
+          className={`${site.secondary} ${css.ask}`}
+          aria-label={`Ask to join the table with ${people}`}
+          disabled={busy}
+          onClick={onAsk}
+        >
+          Ask to join
+        </button>
+      )}
+    </li>
   );
 }

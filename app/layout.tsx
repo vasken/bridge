@@ -1,41 +1,22 @@
-import type { Metadata } from "next";
-import { Fraunces, Inter_Tight, JetBrains_Mono } from "next/font/google";
+import type { Metadata, Viewport } from "next";
+import { SITE } from "@/lib/site";
+import { archivo } from "./fonts";
 import "./globals.css";
 
-const inter = Inter_Tight({
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
-  variable: "--font-inter-tight",
-});
-
-const fraunces = Fraunces({
-  subsets: ["latin"],
-  weight: ["300", "400", "500", "600"],
-  variable: "--font-fraunces",
-});
-
-const mono = JetBrains_Mono({
-  subsets: ["latin"],
-  weight: ["400", "500", "600"],
-  variable: "--font-jetbrains-mono",
-});
-
 export const metadata: Metadata = {
-  title: "Bridge — Bidding & Play",
-  description:
-    "Mobile-first contract bridge prototypes — bidding, card play, and design system.",
+  metadataBase: SITE.url ? new URL(SITE.url) : undefined,
+  title: { default: `${SITE.name}: play online, with friends or solo`, template: `%s | ${SITE.name}` },
+  description: SITE.description,
+  applicationName: SITE.name,
+  openGraph: { type: "website", siteName: SITE.name, description: SITE.description },
+  twitter: { card: "summary_large_image" },
 };
 
-export default function RootLayout({
-  children,
-}: Readonly<{
-  children: React.ReactNode;
-}>) {
+export const viewport: Viewport = { themeColor: "#0f3a43" };
+
+export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html
-      lang="en"
-      className={`${inter.variable} ${fraunces.variable} ${mono.variable}`}
-    >
+    <html lang="en" className={archivo.variable}>
       <body>{children}</body>
     </html>
   );

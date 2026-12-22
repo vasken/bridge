@@ -2,9 +2,9 @@
 
 Contract bridge table built with Next.js. You play South with three computer players, who bid SAYC or 2/1 and play by simulating the hands they can't see. Solo games run entirely in the browser.
 
-**Play with friends** opens a shared table. Anyone with its link can take a seat, and computer players fill the empty ones. See `docs/shared-tables.md`.
+**Tables** (`/play`) shows who is playing and which chairs are free. You can also start a table there, open to anyone or just for friends with the link; computer players fill the empty seats. Tables for strangers are off when deployed until `PUBLIC_TABLES` is set. See `docs/shared-tables.md`.
 
-**Play online** (`/play`) seats strangers together. It is off when deployed until `PUBLIC_TABLES` is set.
+**Analysis** (`/analysis`) reviews a duplicate session from its hand record and scoring file.
 
 ## Run Locally
 

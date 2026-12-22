@@ -6,6 +6,7 @@ import { callIsLegal } from "@/components/bridge-design/game-state";
 import { seededRng } from "@/components/bridge-design/test-helpers";
 import type { Bid, Seat } from "@/components/bridge-design/tokens";
 import {
+  floorOf,
   keepPromises,
   LAPSE_MS,
   listingOf,
@@ -18,6 +19,7 @@ import {
   type Promised,
 } from "./lobby";
 import { MessageLimit } from "./message-limit";
+import { inOrder, partnersAt, refresh, type ShownTable } from "./table-list";
 import { nameIsAllowed } from "./names";
 import { IDLE_MS, type Access, type ClientMessage } from "./protocol";
 import {
@@ -282,17 +284,23 @@ test("comings and goings never show anyone a card they may not see", () => {
   assert.ok(moves > 200);
 });
 
-const listing = (names: string[], more: Partial<Listing> = {}): Listing => ({
-  access: "open", system: "SAYC", names, ...more,
+const listing = ([N = null, S = null, E = null, W = null]: (string | null)[], more: Partial<Listing> = {}): Listing => ({
+  access: "open", system: "SAYC", seats: { N, E, S, W }, board: null, inHand: false, ...more,
 });
+const listed = (id: string, names: (string | null)[], more?: Partial<Listing>) => ({ id, ...listing(names, more) });
 
-test("a table is listed while someone is there and a seat is free", () => {
+test("a table is listed while someone is there", () => {
   const room = join(table("ask"), "Ann");
   assert.deepEqual(listingOf(room, all), listing(["Ann"], { access: "ask" }));
   assert.equal(listingOf(room, new Set()), null);
   assert.equal(listingOf(table(), all), null);
   const full = ["Ann", "Bob", "Cat", "Dan"].reduce((r, name) => join(r, name), table());
-  assert.equal(listingOf(full, all), null);
+  assert.deepEqual(listingOf(full, all), listing(["Ann", "Bob", "Cat", "Dan"]));
+  const playing = listingOf(deal(full, "Ann"), all)!;
+  assert.deepEqual([playing.board, playing.inHand], [1, true]);
+  // Everything that leaves the table: no cards, scores or player ids.
+  assert.deepEqual(Object.keys(playing).sort(), ["access", "board", "inHand", "seats", "system"]);
+  assert.ok(!JSON.stringify(playing).includes("secret-"));
 });
 
 test("late reports are ignored and quiet tables forgotten", () => {
@@ -336,4 +344,38 @@ test("a flood of messages is cut off, but quick play is not", () => {
   assert.equal(sent(0, 100), 60);
   assert.equal(sent(1000, 100), 10);
   for (let second = 2; second < 100; second++) assert.equal(sent(second * 1000, 5), 5);
+});
+
+test("full tables are counted but not offered", () => {
+  const index: Index = new Map();
+  record(index, "full", 1, listing(["A", "B", "C", "D"]), 0);
+  record(index, "one", 1, listing(["E"]), 0);
+  record(index, "shut", 1, null, 0);
+  const { tables, people, tableCount } = floorOf(index, 0);
+  assert.deepEqual(tables.map(({ id }) => id), ["one"]);
+  assert.deepEqual([people, tableCount], [5, 2]);
+  assert.equal(pick(index, new Map(), { system: "SAYC", exclude: ["one"] }, 0), null);
+});
+
+test("tables that offer a partner come first, then the fullest", () => {
+  const pair = listed("pair", ["A", "B"]); // N and S, so only a computer to partner
+  const three = listed("three", ["A", "B", "C"]);
+  const lone = listed("lone", ["A"]);
+  assert.deepEqual(inOrder([pair, lone, three]).map(({ id }) => id), ["three", "lone", "pair"]);
+  assert.deepEqual(partnersAt(pair), []);
+  assert.deepEqual(partnersAt(lone), [{ seat: "S", partner: "A" }]);
+});
+
+test("the list keeps its order while it refreshes", () => {
+  const [a, b, c] = [listed("a", ["A"]), listed("b", ["B"]), listed("c", ["C", null, "D", "E"])];
+  const ids = (shown: ShownTable[]) => shown.map(({ table, gone }) => table.id + (gone ? "-" : "")).join(" ");
+  let shown = refresh([], [a, b]);
+  assert.equal(ids(shown), "a b");
+  shown = refresh(shown, [c, { ...b, board: 4 }, a]);
+  assert.equal(ids(shown), "a b c", "a better table still joins at the end");
+  assert.equal(shown[1].table.board, 4);
+  shown = refresh(shown, [c, b]);
+  assert.equal(ids(shown), "a- b c", "one that has gone keeps its place once");
+  assert.equal(ids(refresh(shown, [c, b])), "b c");
+  assert.equal(ids(refresh(shown, [a, b, c])), "a b c", "or comes back");
 });

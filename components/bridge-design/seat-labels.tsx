@@ -15,6 +15,8 @@ export type SeatLabels = {
   compass(seat: Seat): Seat;
   /** On the score pad, where a name could be wrong: players may have changed seats. */
   onPad(seat: Seat): string;
+  /** At a shared table, whether to point out that nobody is sitting there. */
+  isComputer?(seat: Seat): boolean;
 };
 
 const inline = (seat: Seat) =>

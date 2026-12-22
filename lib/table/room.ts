@@ -205,7 +205,7 @@ function vacate(room: Room, seat: Seat, now: number): Room {
 const omit = <T,>(record: Record<string, T> | undefined, key: string) =>
   Object.fromEntries(Object.entries(record ?? {}).filter(([each]) => each !== key));
 
-const oppositeOf = (seat: Seat) => nextSeat(nextSeat(seat));
+export const oppositeOf = (seat: Seat) => nextSeat(nextSeat(seat));
 
 /** The seat a newcomer to a public table would get, or why there is none. */
 function seatForNewcomer(

@@ -21,6 +21,7 @@ import { boardNumber, canClaim, type GameView } from "./game-state";
 import { HandReview, type ReviewState } from "./HandReview";
 import { ContractLine, LastTrick, Score, Trick, trickWinner } from "./Playing";
 import { ScoreButton, ScorePad, type Scores } from "./ScorePad";
+import { SITE } from "@/lib/site";
 import type { CostlyPlay } from "./play-review";
 import type { BridgeSystem } from "./rbb-core";
 import { useSeatLabels, type SeatLabels } from "./seat-labels";
@@ -36,6 +37,7 @@ const upperFirst = (text: string) => text[0].toUpperCase() + text.slice(1);
 export function BridgeTable({
   game,
   scores,
+  nav,
   controls,
   menu,
   auctionPanel,
@@ -54,6 +56,8 @@ export function BridgeTable({
   game: GameView;
   /** The boards finished so far. */
   scores: Scores;
+  /** Links to the rest of the site, outside the play. */
+  nav?: React.ReactNode;
   /** Header buttons, outside the play. */
   controls: React.ReactNode;
   /** What the menu that replaces them during the play holds, above the score. */
@@ -157,8 +161,9 @@ export function BridgeTable({
 
   return (
     <main className={css.app}>
-      <header className={css.topbar}>
-        <h1 className={playing ? css.srOnly : undefined}>Bridge</h1>
+      <header className={`${css.topbar} ${!playing && nav ? css.withNav : ""}`}>
+        <h1 className={playing || nav ? css.srOnly : undefined}>{SITE.name}</h1>
+        {!playing && nav}
         {playing && contract ? (
           <>
             <ContractDetails game={game} contract={contract} />
@@ -378,6 +383,7 @@ function SeatPlate({ seat, turn }: { seat: Seat; turn: boolean }) {
   return (
     <div className={`${css.seat} ${turn ? css.seatTurn : ""}`}>
       <span className={css.name}>{labels.name(seat)}</span>
+      {labels.isComputer?.(seat) && <span className={css.computer}>Computer</span>}
     </div>
   );
 }

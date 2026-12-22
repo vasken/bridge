@@ -67,22 +67,6 @@ export async function guestStatus(): Promise<GuestStatus> {
   return (await response.json()) as GuestStatus;
 }
 
-/** Whether strangers can play here, or null until that is known. */
-export function usePublicTables(): boolean | null {
-  const [enabled, setEnabled] = React.useState<boolean | null>(null);
-  React.useEffect(() => {
-    let gone = false;
-    guestStatus().then(
-      (status) => gone || setEnabled(status.enabled),
-      () => gone || setEnabled(false),
-    );
-    return () => {
-      gone = true;
-    };
-  }, []);
-  return enabled;
-}
-
 /** `becomeGuest` makes this browser a guest if it is not one. `checkBox` must be on the page. */
 export function useGuest() {
   const checkBox = React.useRef<HTMLDivElement>(null);

@@ -4,6 +4,7 @@
 // Moves are random but legal, so it needs no bidding or card-play engine.
 import assert from "node:assert/strict";
 import { SEAT_ORDER } from "../components/bridge-design/game-engine";
+import type { Seat } from "../components/bridge-design/tokens";
 import { newGuest, Player, post, SERVER, until } from "./player";
 
 async function newTable() {
@@ -167,6 +168,24 @@ async function joinMidHand() {
   bob.leave();
 }
 
+/** Two people press the same chair: one gets it, and the other is told. */
+async function sameChair() {
+  const host = await newGuest();
+  const ann = await new Player(await publicTable("open", host), "Ann", host).connect();
+  ann.send({ type: "sit", seat: "W", name: "Ann" });
+  await until("Ann gets the chair she chose", () => ann.table!.seat === "W");
+  const [bob, cat] = await Promise.all(
+    ["Bob", "Cat"].map(async (name) => new Player(ann.id, name, await newGuest()).connect()),
+  );
+  for (const p of [bob, cat]) p.send({ type: "sit", seat: "E", name: "Guest" });
+  await until("one is refused", () => bob.errors.length + cat.errors.length === 1);
+  await until("one sits", () => [bob, cat].filter((p) => p.table!.seat === "E").length === 1);
+  const refused = bob.errors.length ? bob : cat;
+  assert.equal(refused.table!.seat, null);
+  assert.equal(refused.table!.entry!.refusal, null, "other chairs are still free");
+  for (const p of [ann, bob, cat]) p.leave();
+}
+
 async function asking() {
   const [a, b] = [await newGuest(), await newGuest()];
   const ann = await new Player(await publicTable("ask", a), "Ann", a).connect();
@@ -190,13 +209,13 @@ async function listing() {
   const ann = await new Player(await publicTable("open", cookie), "Ann", cookie).connect();
   const listed = async () => {
     const response = await fetch(`${SERVER}/api/tables/open`);
-    const { tables } = (await response.json()) as { tables: { id: string; names: string[] }[] };
+    const { tables } = (await response.json()) as { tables: { id: string; seats: Record<Seat, string | null> }[] };
     return tables.find(({ id }) => id === ann.id);
   };
   const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
   await join(ann);
   await wait(3500);
-  assert.deepEqual((await listed())?.names, ["Guest"]);
+  assert.deepEqual(Object.values((await listed())?.seats ?? {}).filter(Boolean), ["Guest"]);
   ann.leave();
   const next = await playNow("Next");
   assert.ok(next.table);
@@ -249,7 +268,7 @@ async function vanish() {
   bob.leave();
 }
 
-const checks = { fourPlayers, claims, dropAndStandIn, botTimeout, badRequests, joinMidHand, asking, listing, onlyGuests, vanish };
+const checks = { fourPlayers, claims, dropAndStandIn, botTimeout, badRequests, joinMidHand, sameChair, asking, listing, onlyGuests, vanish };
 let failed = false;
 const run = async (name: string, check: () => Promise<void>) => {
   const start = Date.now();

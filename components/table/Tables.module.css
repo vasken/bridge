@@ -1,0 +1,396 @@
+/* A table seen from above, and the pages that show one or many. */
+
+/* ── The drawing ─────────────────────────────────────── */
+
+.map {
+  --gap: 6px;
+  position: relative;
+  display: grid;
+  grid-template:
+    ". north ." minmax(48px, auto)
+    "west top east" minmax(64px, auto)
+    ". south ." minmax(48px, auto) / minmax(0, 1fr) 68px minmax(0, 1fr);
+  gap: var(--gap);
+  width: 100%;
+}
+.north,
+.south {
+  /* Wider than the table top, so that a long name fits. */
+  grid-column: 1 / -1;
+  justify-self: center;
+  width: 62%;
+}
+.north {
+  grid-row: 1;
+}
+.south {
+  grid-row: 3;
+}
+.west {
+  grid-area: west;
+}
+.east {
+  grid-area: east;
+}
+.top {
+  grid-area: top;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  background: var(--tray);
+  color: var(--on-cloth);
+  font-size: 15px;
+  line-height: 1.1;
+}
+.top strong {
+  color: #fff;
+  font-size: 28px;
+  font-stretch: 115%;
+  font-variant-numeric: tabular-nums;
+}
+
+.seat {
+  display: grid;
+  min-width: 0;
+}
+/* Someone's place. */
+.person {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: var(--tray);
+  text-align: center;
+  line-height: 1.15;
+}
+.personName {
+  display: -webkit-box;
+  max-width: 100%;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: 17px;
+  font-weight: 600;
+  font-stretch: 85%;
+  overflow-wrap: anywhere;
+}
+.you {
+  background: var(--stock);
+  color: var(--ink);
+}
+.seatName,
+.note {
+  color: var(--on-cloth);
+  font-size: 15px;
+}
+.you .seatName,
+.you .note {
+  color: var(--ink-soft);
+}
+/* An empty chair: an outline, waiting to be filled. */
+.chair,
+.free {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  border: 2px solid var(--on-cloth);
+  border-radius: 8px;
+  color: #fff;
+  font-weight: 700;
+  line-height: 1.15;
+}
+.chair:hover:not(:disabled),
+.chair:focus-visible,
+.chair:active:not(:disabled) {
+  border-color: var(--amber);
+  background: var(--amber);
+  color: var(--ink);
+}
+.chair:hover:not(:disabled) .seatName,
+.chair:focus-visible .seatName,
+.chair:active:not(:disabled) .seatName {
+  color: var(--ink);
+}
+.chair:disabled {
+  opacity: 0.55;
+}
+.free {
+  border: 2px dashed rgb(191 214 216 / 0.45);
+  color: var(--on-cloth);
+  font-weight: 400;
+}
+
+.large {
+  --gap: 10px;
+  grid-template-rows: minmax(92px, auto) minmax(120px, auto) minmax(92px, auto);
+  grid-template-columns: minmax(0, 1fr) 124px minmax(0, 1fr);
+  max-width: 560px;
+}
+.large .north,
+.large .south {
+  width: 46%;
+  min-width: 170px;
+}
+.large .top strong {
+  font-size: 40px;
+}
+.large .personName {
+  font-size: 21px;
+}
+.large .chair,
+.large .free {
+  gap: 2px;
+  font-size: 17px;
+}
+
+/* ── The list ────────────────────────────────────────── */
+
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 280px;
+  gap: 32px 64px;
+  align-items: start;
+}
+.main {
+  grid-column: 1;
+}
+.jump {
+  display: none;
+}
+.system {
+  display: grid;
+  gap: 6px;
+  align-self: end;
+}
+.system > span {
+  color: var(--on-cloth);
+  font-size: 15px;
+}
+.status {
+  margin: 8px 0 0;
+  color: var(--on-cloth);
+}
+.floor {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+  gap: 44px 40px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.item {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.about {
+  margin: 0;
+}
+.about span {
+  display: block;
+  color: var(--on-cloth);
+  font-size: 15px;
+}
+.gone .map {
+  opacity: 0.45;
+}
+.ask {
+  align-self: flex-start;
+  min-height: 44px;
+  padding: 0 18px;
+}
+.empty {
+  display: grid;
+  gap: 24px;
+}
+.empty p {
+  max-width: 46ch;
+  margin: 0;
+  font-size: 21px;
+}
+.ghost {
+  opacity: 0.35;
+}
+
+/* ── Beside it ───────────────────────────────────────── */
+
+.rail {
+  position: sticky;
+  top: 88px;
+  display: grid;
+  gap: 32px;
+}
+.rail section,
+.playNow {
+  display: grid;
+  gap: 10px;
+}
+.rail h2 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+}
+.rail p {
+  margin: 0;
+  color: var(--on-cloth);
+  font-size: 15px;
+}
+.rail .playButton {
+  min-height: 56px;
+  font-size: 21px;
+}
+.segments {
+  display: flex;
+  padding: 3px;
+  border-radius: 8px;
+  background: rgb(0 0 0 / 0.28);
+}
+.segments button {
+  flex: 1;
+  min-height: 44px;
+  border-radius: 6px;
+  color: #fff;
+  font-size: 16px;
+  font-weight: 600;
+}
+.segments button[aria-pressed="true"] {
+  background: var(--stock);
+  color: var(--ink);
+}
+.starts {
+  display: grid;
+  gap: 6px;
+}
+.start {
+  min-height: 60px;
+  padding: 8px 14px;
+  border-radius: 8px;
+  background: rgb(255 255 255 / 0.1);
+  text-align: left;
+  font-weight: 700;
+  line-height: 1.25;
+}
+.start:hover:not(:disabled) {
+  background: rgb(255 255 255 / 0.2);
+}
+.start span {
+  display: block;
+  color: var(--on-cloth);
+  font-size: 15px;
+  font-weight: 400;
+}
+.nameButton {
+  min-height: 44px;
+  padding: 0 4px;
+  color: var(--on-cloth);
+  font-size: 16px;
+}
+.nameButton strong {
+  color: #fff;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.failure {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: var(--stock);
+  color: var(--ink);
+}
+
+/* ── Taking a seat ───────────────────────────────────── */
+
+.lobby {
+  display: grid;
+  gap: 28px;
+}
+.lobby .invite {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+.invite span {
+  color: var(--on-cloth);
+}
+
+/* ── The name dialog ─────────────────────────────────── */
+
+.dialog {
+  display: grid;
+  gap: 16px;
+  color: var(--ink);
+  font-size: 17px;
+}
+.dialog h2 {
+  margin: 0;
+  padding-right: 32px;
+  font-size: 21px;
+  font-weight: 700;
+  font-stretch: 115%;
+}
+.dialog p {
+  margin: 0;
+  color: var(--ink-soft);
+}
+.dialog input {
+  width: 100%;
+  height: 50px;
+  padding: 0 14px;
+  border: 2px solid var(--ink-soft);
+  border-radius: 8px;
+  background: var(--stock);
+  font-size: 19px;
+}
+.dialog input:focus-visible {
+  outline: 3px solid var(--amber);
+  outline-offset: 1px;
+}
+.dialog .wrong {
+  color: var(--pip-red);
+  font-weight: 600;
+}
+
+@media (max-width: 960px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 28px;
+    /* Room for Play now, which stays at the bottom. */
+    padding-bottom: 84px;
+  }
+  .rail {
+    position: static;
+  }
+  .rail h2 {
+    scroll-margin-top: 72px;
+  }
+  .jump {
+    display: inline-block;
+    padding: 12px 0;
+  }
+  .playNow {
+    position: fixed;
+    z-index: 9;
+    inset: auto 0 0;
+    padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+    background: var(--tray);
+  }
+  .playNow p {
+    display: none;
+  }
+}
+@media (max-width: 480px) {
+  .floor {
+    gap: 36px;
+  }
+  .large {
+    --gap: 8px;
+    grid-template-columns: minmax(0, 1fr) 84px minmax(0, 1fr);
+  }
+}

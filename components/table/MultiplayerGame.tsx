@@ -24,10 +24,13 @@ import type { TableView } from "@/lib/table/protocol";
 import { useTable, type TableConnection } from "@/lib/table/use-table";
 import { rotateTable, stepsToBottom, turnSeatBy } from "@/lib/table/view";
 import { runBot } from "./run-bot";
-import { Page } from "./Page";
+import { Message } from "@/components/site/Message";
+import site from "@/components/site/Site.module.css";
+import { SitePage } from "@/components/site/SitePage";
 import { PublicLobby } from "./PublicLobby";
 import { JoinRequests, Players, PlayersButton } from "./PublicTableExtras";
 import { TableLobby } from "./TableLobby";
+import { useComings, useTurnTitle } from "./use-comings";
 
 /** A table shared with other people. Browser only: see app/t/[id]/page.tsx. */
 export function MultiplayerGame({ id }: { id: string }) {
@@ -38,50 +41,54 @@ export function MultiplayerGame({ id }: { id: string }) {
 
   if (status === "missing")
     return (
-      <Page>
-        <div className={css.lobby}>
-          <div className={css.lobbyHead}>
-            <h2>This table is gone</h2>
-            <p>The link may be wrong, or everyone left some time ago.</p>
-          </div>
-          <Link href="/" className={css.textButton}>
-            Go to the main page
-          </Link>
-        </div>
-      </Page>
+      <Message
+        title="This table has closed"
+        actions={
+          <>
+            <Link href="/play" className={site.primary}>
+              Browse tables
+            </Link>
+            <Link href="/" className={site.secondary}>
+              Play solo
+            </Link>
+          </>
+        }
+      >
+        The link may be incorrect, or the table may have expired after everyone left.
+      </Message>
     );
   if (!table)
     return (
-      <Page>
-        <div className={css.lobby} role="status">
-          {status === "lost" ? "Can’t reach the table. Trying again…" : "Joining the table…"}
-        </div>
-      </Page>
+      <SitePage>
+        <p role="status">
+          {status === "lost" ? "Can’t reach the table. Reconnecting…" : "Joining the table…"}
+        </p>
+      </SitePage>
     );
 
   const { game, seat, entry } = table;
-  const isPublic = table.access !== "private";
   if (entry)
     return (
-      <Page>
+      <SitePage>
         {status === "lost" && <Reconnecting />}
         <PublicLobby id={id} table={table} entry={entry} connection={connection} />
-      </Page>
+      </SitePage>
     );
   const atResult = game?.phase === "complete";
   if (!game || !seat || (atResult && leftResult === game.dealId))
     return (
-      <Page
-        controls={
-          isPublic ? (
+      <SitePage
+        extra={
+          table.access !== "private" ? (
             <PlayersButton table={table} send={send} />
-          ) : seat && (
-            <SystemSwitch
-              labelled
-              value={table.system}
-              current={table.system}
-              onChange={(system) => send({ type: "setSystem", system })}
-            />
+          ) : (
+            seat && (
+              <SystemSwitch
+                value={table.system}
+                current={table.system}
+                onChange={(system) => send({ type: "setSystem", system })}
+              />
+            )
           )
         }
       >
@@ -93,7 +100,7 @@ export function MultiplayerGame({ id }: { id: string }) {
           send={send}
           onBack={atResult ? () => setLeftResult(null) : null}
         />
-      </Page>
+      </SitePage>
     );
   return (
     <SeatedGame
@@ -114,13 +121,14 @@ function labelsFor(seats: TableView["seats"], steps: number): SeatLabels {
   const name = (seat: Seat) => {
     const player = seats[seat];
     if (!player) return SEAT_NAMES[compass(seat)];
-    return player.standIn ? `Bot for ${player.name}` : player.name;
+    return player.standIn ? `${player.name} (computer)` : player.name;
   };
   return {
     compass,
     onPad: (seat) => SEAT_NAMES[compass(seat)],
     name: (seat) => (seat === "S" ? "You" : name(seat)),
     inline: (seat) => (seat === "S" ? "you" : name(seat)),
+    isComputer: (seat) => !seats[seat],
   };
 }
 
@@ -201,16 +209,18 @@ function SeatedGame({
       : { ...turned, controls: [] };
   const yourTurn = game.turnSeat !== null && game.controls.includes(game.turnSeat);
   const realSeat = labels.compass;
+  const news = useComings(real);
+  useTurnTitle(yourTurn);
 
   const alert = () => {
     if (status !== "open") return <Reconnecting />;
     if (you?.standIn)
       return (
         <TableAlert
-          action="Take over again"
+          action="Resume playing"
           onAction={() => send({ type: "standIn", seat, on: false })}
         >
-          A bot is playing for you.
+          The computer is playing for you.
         </TableAlert>
       );
     if (refusal) return <TableAlert>{refusal}</TableAlert>;
@@ -224,7 +234,7 @@ function SeatedGame({
     if (absent)
       return (
         <TableAlert
-          action="Let a bot play"
+          action="Let the computer play"
           onAction={() => send({ type: "standIn", seat: realSeat(absent), on: true })}
         >
           {seats[absent]?.connected
@@ -240,7 +250,7 @@ function SeatedGame({
       <BridgeTable
         game={game}
         scores={{ lines: scores, totals }}
-        notice={<JoinRequests table={real} send={send} />}
+        notice={<JoinRequests table={real} send={send} news={news} />}
         controls={
           real.access === "private" ? (
             <SystemSwitch
