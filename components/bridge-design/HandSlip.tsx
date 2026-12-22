@@ -1,34 +1,69 @@
 "use client";
 
 import * as React from "react";
-import { sideOf } from "./game-engine";
+import { CallCard } from "./Bidding";
+import { sideOf, type DerivedContract } from "./game-engine";
 import type { GameView } from "./game-state";
 import { SlipAd } from "@/components/app/SlipAd";
-import { doubleDummyTricks, Makes, plural, Result, signed, type ReviewState } from "./HandReview";
+import { doubleDummyTricks, Makes, plural, signed, type ReviewState } from "./HandReview";
 import { scoreLine } from "./score-pad";
-import type { Scores } from "./ScorePad";
+import { useSeatLabels } from "./seat-labels";
 import css from "./Table.module.css";
 
 /** The slip may appear under a finger that has just played or agreed to a claim. */
 const SETTLE_MS = 350;
 
+/** The result as players say it: "4NT down 1". */
+function outcome(contract: DerivedContract, won: number) {
+  const over = won - (contract.level + 6);
+  return over < 0 ? `down ${-over}` : over ? `made +${over}` : "made";
+}
+
+/** What perfect play by everyone would have given, in the same suit, and how far off that was. */
+function DoubleDummyLine({ contract, won, review }: { contract: DerivedContract; won: number; review: ReviewState }) {
+  if (review.status !== "ready")
+    return (
+      <p className={css.slipBest} role="status">
+        {review.status === "loading" ? "DD: …" : "DD: couldn’t analyse this hand"}
+      </p>
+    );
+  const best = doubleDummyTricks(review.data, contract);
+  const ours = sideOf(contract.declarer) === "NS";
+  const gain = ours ? won - best : best - won;
+  return (
+    <p className={css.slipBest}>
+      <span>
+        <abbr title="Double dummy: all four hands played perfectly">DD</abbr>:
+      </span>
+      {best > 6 ? (
+        <CallCard bid={{ kind: "bid", level: best - 6, denom: contract.denom }} />
+      ) : (
+        <span>down {contract.level + 6 - best}</span>
+      )}
+      <strong>
+        {gain ? `${plural(Math.abs(gain))} ${gain > 0 ? "better" : "worse"}` : "same as you"}
+      </strong>
+    </p>
+  );
+}
+
 /**
- * How the hand ended, in the middle of the table while the cards still lie around it. The
- * way on to the next hand has the focus, so Enter is enough where there is a keyboard.
+ * How the hand ended, in the middle of the table while the cards still lie around it: the
+ * result, and under it what was possible. The play review is in the review. The way on to the next
+ * hand has the focus, so Enter is enough where there is a keyboard.
  */
 export function HandSlip({
   game,
-  scores,
   review,
   onNext,
   onReview,
 }: {
   game: GameView;
-  scores: Scores;
   review: ReviewState;
   onNext: () => void;
   onReview: () => void;
 }) {
+  const labels = useSeatLabels();
   const next = React.useRef<HTMLButtonElement>(null);
   const shownAt = React.useRef(0);
   React.useEffect(() => {
@@ -41,54 +76,35 @@ export function HandSlip({
 
   const { contract, trickCount } = game;
   const won = contract ? trickCount[sideOf(contract.declarer)] : 0;
-  const best =
-    contract && review.status === "ready" ? doubleDummyTricks(review.data, contract) : null;
-  /** What the contract scores for the player's side if declarer takes `tricks`. */
-  const scoreFor = (tricks: number) =>
-    signed(scoreLine({ ...game, trickCount: { NS: tricks, EW: tricks } })?.score ?? 0);
-  const { NS, EW } = scores.totals;
+  // It keeps its place while the computer works it out, so that no button moves.
+  const makes = review.status !== "error" && (
+    <div className={css.slipMakes} role="group" aria-label="Double-dummy makes">
+      {review.status === "ready" && <Makes data={review.data} />}
+    </div>
+  );
   return (
     <section className={`${css.claim} ${css.slip}`} aria-label="Result">
-      <h2 id="hand-result">
+      <div id="hand-result" className={css.slipResult}>
         {contract ? (
-          <Result contract={contract} won={won} />
+          <>
+            <h2>
+              <CallCard bid={{ kind: "bid", level: contract.level, denom: contract.denom }} />
+              {(contract.doubled || contract.redoubled) && (
+                <CallCard bid={{ kind: contract.redoubled ? "XX" : "X" }} />
+              )}
+              <span>{outcome(contract, won)}</span>
+            </h2>
+            <DoubleDummyLine contract={contract} won={won} review={review} />
+            {makes}
+            <p className={css.slipScore}>
+              {labels.name(contract.declarer)} declared, your score {signed(scoreLine(game)?.score ?? 0)}
+            </p>
+          </>
         ) : (
-          "Everyone passed"
-        )}
-      </h2>
-      <div id="hand-score" className={css.slipResult}>
-        {contract ? (
-          // The same contract twice: as it was played, and with best play by everyone.
-          <dl className={css.slipScores}>
-            <div>
-              <dt>You scored</dt>
-              <dd className={css.slipScore}>{scoreFor(won)}</dd>
-              <dd>{plural(won)}</dd>
-            </div>
-            <div>
-              <dt>Double dummy</dt>
-              <dd className={css.slipScore}>{best === null ? "…" : scoreFor(best)}</dd>
-              <dd>{best === null ? "Analysing" : plural(best)}</dd>
-            </div>
-          </dl>
-        ) : (
-          <p className={css.slipScore}>0</p>
-        )}
-        {scores.lines.length > 1 && (
-          <p className={css.slipTotals}>
-            Total: we <strong>{NS}</strong>, they <strong>{EW}</strong>
-          </p>
-        )}
-      </div>
-      {/* It keeps its place while the computer works it out, so that nothing moves. */}
-      <div className={css.slipMakes}>
-        <h3>Double-dummy makes</h3>
-        {review.status === "ready" ? (
-          <Makes data={review.data} />
-        ) : (
-          <p role="status">
-            {review.status === "loading" ? "Analysing the hand…" : "Couldn’t analyse this hand."}
-          </p>
+          <>
+            <h2>Everyone passed</h2>
+            {makes}
+          </>
         )}
       </div>
       <div className={css.choices}>
@@ -96,7 +112,7 @@ export function HandSlip({
           ref={next}
           type="button"
           className={css.primary}
-          aria-describedby="hand-result hand-score"
+          aria-describedby="hand-result"
           onClick={settled(onNext)}
         >
           Next hand

@@ -288,7 +288,6 @@ export function BridgeTable({
             {finished ? (
               <HandSlip
                 game={game}
-                scores={scores}
                 review={review.state}
                 onNext={review.onNext}
                 onReview={() => setAsked(true)}

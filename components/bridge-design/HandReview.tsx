@@ -29,7 +29,7 @@ export type ReviewState =
 
 export const signed = (score: number) => (score > 0 ? `+${score}` : `${score}`.replace("-", "−"));
 
-export function Result({ contract, won }: { contract: DerivedContract; won: number }) {
+function Result({ contract, won }: { contract: DerivedContract; won: number }) {
   const labels = useSeatLabels();
   const over = won - (contract.level + 6);
   return (
