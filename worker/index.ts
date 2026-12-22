@@ -14,8 +14,10 @@ export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     // One address for everyone, since a browser keeps names and scores for each separately.
-    if (url.hostname.startsWith("www.")) {
-      url.hostname = url.hostname.slice("www.".length);
+    const insecure = url.protocol === "http:" && url.hostname !== "localhost";
+    if (insecure || url.hostname.startsWith("www.")) {
+      if (insecure) url.protocol = "https:";
+      url.hostname = url.hostname.replace(/^www\./, "");
       return Response.redirect(url.href, 301);
     }
     const ours = ourAnswer(request, env);

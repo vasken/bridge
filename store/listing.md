@@ -16,9 +16,9 @@ Bridge”, “Linen Bridge”. At most 30 characters. The phone’s home screen 
 - **Promotional text** (170): Deal a hand against the computer, even offline, or send a link and play with friends.
 - **Keywords** (100): cards,contract,bidding,sayc,2/1,double dummy,trick,partner,duplicate,notrump,learn,offline
 - **Category**: Games, Card. **Price**: free.
-- **Support address**: `https://<domain>/terms`, which shows the contact email.
+- **Support address**: `https://bridgeseat.com/terms`, which shows the contact email.
 - **Support and privacy email**: `support@bridgeseat.com`
-- **Privacy address**: `https://<domain>/privacy`
+- **Privacy address**: `https://bridgeseat.com/privacy`
 
 ## Google Play
 
@@ -62,7 +62,8 @@ Free to play. An ad may appear with the result after a hand; there are no ads du
 | Play, icon | `icon-play-512.png` | 512 × 512 |
 | Play, banner | `feature-play-1024x500.png` | 1024 × 500 |
 
-The people in them are made up.
+The people in them are made up, and the pictures leave out the ad. `scripts/app-art.sh` makes the icon and the
+splash screens from `art/`, generated with Codex; the banner is `art/banner.png` with a title.
 
 ## Age rating
 
