@@ -12,10 +12,16 @@ export { TableRoom } from "./table-room";
 
 export default {
   async fetch(request, env, ctx) {
+    const url = new URL(request.url);
+    // One address for everyone, since a browser keeps names and scores for each separately.
+    if (url.hostname.startsWith("www.")) {
+      url.hostname = url.hostname.slice("www.".length);
+      return Response.redirect(url.href, 301);
+    }
     const ours = ourAnswer(request, env);
     if (ours) return ours;
     // Next.js answers this one, but it stores what anyone sends.
-    if (new URL(request.url).pathname === "/api/share" && request.method === "POST")
+    if (url.pathname === "/api/share" && request.method === "POST")
       if (!(await withinLimit(env.CREATE_LIMIT, request)))
         return reply({ error: "Too many requests. Try again in a minute." }, 429);
     return app.fetch(request, env, ctx);

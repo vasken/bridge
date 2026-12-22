@@ -4,6 +4,12 @@
   "name": "play",
   "compatibility_date": "2025-03-25",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  // The old workers.dev address goes on working: links that people sent lead there.
+  "workers_dev": true,
+  "routes": [
+    { "pattern": "bridgeseat.com", "custom_domain": true },
+    { "pattern": "www.bridgeseat.com", "custom_domain": true }
+  ],
   "assets": {
     "directory": ".open-next/assets",
     "binding": "ASSETS"
@@ -46,6 +52,8 @@
   "env": {
     "staging": {
       "name": "play-staging",
+      // Without this line, staging would take the real domain.
+      "routes": [],
       // Cloudflare's test key, which passes everyone, so that scripts can play too.
       // Its secret is 1x0000000000000000000000000000000AA. Never use it in production.
       "vars": { "PUBLIC_TABLES": "on", "TURNSTILE_SITE_KEY": "1x00000000000000000000AA" },
