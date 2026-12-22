@@ -17,6 +17,18 @@ export const MAX_MESSAGE = 1024;
 export const MAX_NAME = 20;
 /** Closes a connection because the player has the table open in too many places. */
 export const CONNECTION_REPLACED = 4001;
+/** Closes a connection because the sender is too old to understand the server. */
+export const CLIENT_OUTDATED = 4002;
+/**
+ * Raise VERSION when browsers learn something new, and MIN_VERSION when the server stops
+ * understanding older ones. Apps are updated only when their owners get round to it, so
+ * keep MIN_VERSION back for as long as possible. Those that send no version are 1.
+ */
+export const VERSION = 1;
+export const MIN_VERSION = 1;
+/** WebSocket protocol names; see lib/table/server.ts. */
+export const SOCKET_PROTOCOL = "bridge";
+export const GUEST_PROTOCOL = "guest.";
 /** How long a player may hold up the table before a bot can be asked to play. */
 export const IDLE_MS = 60_000;
 
@@ -35,7 +47,7 @@ export const isSystem = (value: unknown): value is BridgeSystem =>
  * dropped, so double taps and late answers do nothing.
  */
 export type ClientMessage =
-  | { type: "hello"; token: string | null; visible: boolean }
+  | { type: "hello"; token: string | null; visible: boolean; version: number }
   | { type: "presence"; visible: boolean }
   | { type: "sit"; seat: Seat; name: string }
   /** Take any seat at an open table. */
@@ -176,6 +188,7 @@ export function parseClientMessage(text: string): ClientMessage | null {
         type,
         token: typeof data.token === "string" && TOKEN.test(data.token) ? data.token : null,
         visible: data.visible === true,
+        version: Number.isSafeInteger(data.version) ? Number(data.version) : 1,
       };
     case "presence":
       return { type, visible: data.visible === true };

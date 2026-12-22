@@ -3,12 +3,15 @@
 import * as React from "react";
 import { load, save } from "@/components/bridge-design/storage";
 import {
+  CLIENT_OUTDATED,
   CONNECTION_REPLACED,
+  VERSION,
   type BotJob,
   type ClientMessage,
   type ServerMessage,
   type TableView,
 } from "./protocol";
+import { callServer, openSocket } from "./server";
 import { withLastTrickDown } from "./view";
 
 // How long a finished trick stays on the table.
@@ -18,14 +21,15 @@ const PONG_MS = 8_000;
 const MAX_RETRY_MS = 15_000;
 
 export type TableConnection = {
-  /** "missing" means there is no such table; the others are temporary. */
-  status: "connecting" | "open" | "lost" | "missing";
+  /** There is no "missing" table, and "outdated" means that this app or page is too old.
+   *  The others are temporary. */
+  status: "connecting" | "open" | "lost" | "missing" | "outdated";
   /** The table in real compass directions. */
   table: TableView | null;
   /** Why the server refused the last request. */
   refusal: string | null;
   send: (message: ClientMessage) => void;
-  /** Connects afresh, so that the server sees a new cookie. */
+  /** Connects afresh, so that the server sees a new guest. */
   reconnect: () => void;
 };
 
@@ -95,14 +99,17 @@ export function useTable(
       }
     };
 
-    const connect = () => {
+    let opening = false;
+    const connect = async () => {
+      if (opening) return;
+      opening = true;
       clearTimeout(retry);
       parked = false;
-      const opened = new WebSocket(
-        `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/api/tables/${id}/socket`,
-      );
+      const opened = await openSocket(`/api/tables/${id}/socket`);
+      opening = false;
+      if (finished) return opened.close();
       socket = socketRef.current = opened;
-      opened.onopen = () => say({ type: "hello", token, visible: visible() });
+      opened.onopen = () => say({ type: "hello", token, visible: visible(), version: VERSION });
       opened.onmessage = ({ data }) => {
         if (opened !== socket) return;
         clearTimeout(pong);
@@ -110,6 +117,12 @@ export function useTable(
       };
       opened.onclose = ({ code }) => {
         if (opened !== socket) return;
+        if (code === CLIENT_OUTDATED) {
+          finished = true;
+          socket = socketRef.current = null;
+          setStatus("outdated");
+          return;
+        }
         parked = code === CONNECTION_REPLACED;
         dropped();
       };
@@ -128,10 +141,10 @@ export function useTable(
       clearTimeout(retry);
       retry = setTimeout(async () => {
         // A refused WebSocket does not say why, so ask whether the table exists.
-        const found = await fetch(`/api/tables/${id}`).catch(() => null);
-        if (finished || socket) return;
+        const found = await callServer(`/api/tables/${id}`).catch(() => null);
+        if (finished || socket || opening) return;
         if (found?.status === 404) setStatus("missing");
-        else connect();
+        else void connect();
       }, failures === 1 ? 300 : wait);
     };
 
@@ -143,19 +156,19 @@ export function useTable(
       pong = setTimeout(dropped, PONG_MS);
     };
     const pinging = setInterval(() => visible() && check(), PING_MS);
-    const lookedAt = () => (parked ? connect() : check());
+    const lookedAt = () => (parked ? void connect() : check());
     const onVisibility = () => {
       say({ type: "presence", visible: visible() });
       if (visible()) lookedAt();
     };
     const onOnline = () => {
-      if (!socket) connect();
+      if (!socket) void connect();
       else check();
     };
     document.addEventListener("visibilitychange", onVisibility);
     window.addEventListener("focus", lookedAt);
     window.addEventListener("online", onOnline);
-    connect();
+    void connect();
 
     return () => {
       finished = true;

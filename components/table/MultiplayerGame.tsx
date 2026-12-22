@@ -20,6 +20,7 @@ import { SeatLabelsContext, type SeatLabels } from "@/components/bridge-design/s
 import css from "@/components/bridge-design/Table.module.css";
 import { SEAT_NAMES, type Seat } from "@/components/bridge-design/tokens";
 import { useHandReview } from "@/components/bridge-design/use-hand-review";
+import { isApp } from "@/lib/platform";
 import type { TableView } from "@/lib/table/protocol";
 import { useTable, type TableConnection } from "@/lib/table/use-table";
 import { rotateTable, stepsToBottom, turnSeatBy } from "@/lib/table/view";
@@ -55,6 +56,28 @@ export function MultiplayerGame({ id }: { id: string }) {
         }
       >
         The link may be incorrect, or the table may have expired after everyone left.
+      </Message>
+    );
+  if (status === "outdated")
+    return (
+      <Message
+        title={isApp ? "Update Bridge to play with others" : "Reload to play with others"}
+        actions={
+          <>
+            {!isApp && (
+              <button type="button" className={site.primary} onClick={() => location.reload()}>
+                Reload
+              </button>
+            )}
+            <Link href="/" className={isApp ? site.primary : site.secondary}>
+              Play solo
+            </Link>
+          </>
+        }
+      >
+        {isApp
+          ? "This version is too old for the tables. Get the new one from the app store."
+          : "This page is from before the last update."}
       </Message>
     );
   if (!table)
@@ -95,6 +118,7 @@ export function MultiplayerGame({ id }: { id: string }) {
         {status === "lost" && <Reconnecting />}
         <JoinRequests table={table} send={send} />
         <TableLobby
+          id={id}
           table={table}
           refusal={refusal}
           send={send}

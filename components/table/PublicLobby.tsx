@@ -5,6 +5,7 @@ import * as React from "react";
 import { boardNumber } from "@/components/bridge-design/game-state";
 import { SEAT_NAMES, type Seat } from "@/components/bridge-design/tokens";
 import site from "@/components/site/Site.module.css";
+import { tableHref } from "@/lib/platform";
 import type { ClientMessage, Entry, TableView } from "@/lib/table/protocol";
 import { oppositeOf } from "@/lib/table/room";
 import type { TableConnection } from "@/lib/table/use-table";
@@ -48,8 +49,7 @@ export function PublicLobby({
       arriving.current = false;
       const name = savedName();
       const free = wanted.seat ? !seats[wanted.seat] : wanted.join;
-      if (window.location.search)
-        window.history.replaceState(window.history.state, "", window.location.pathname);
+      if (window.location.search) window.history.replaceState(window.history.state, "", tableHref(id));
       if (name && free && !closed && !asked)
         waiting.current ??= mustAsk
           ? { type: "ask", name }
@@ -59,7 +59,7 @@ export function PublicLobby({
     }
     if (waiting.current) send(waiting.current);
     waiting.current = null;
-  }, [status, needsGuest, mustAsk, closed, asked, send, wanted, seats]);
+  }, [id, status, needsGuest, mustAsk, closed, asked, send, wanted, seats]);
 
   const enter = async (message: ClientMessage) => {
     if (!needsGuest) return send(message);

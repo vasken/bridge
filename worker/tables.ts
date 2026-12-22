@@ -14,7 +14,7 @@ import { guestOf, handleGuest, publicTablesOn } from "./guests";
 import { withinLimit } from "./limits";
 import { lobbyFor, MAIN_LOBBY } from "./lobby";
 import { log } from "./log";
-import { reply } from "./reply";
+import { allowApp, appOrigin, forApp, reply } from "./reply";
 import { GUEST_HEADER } from "./table-room";
 
 const ID = /^[0-9A-Za-z]{10}$/;
@@ -34,7 +34,7 @@ export function isTablesRequest(url: URL) {
 /** Other websites must not be able to act through a visitor's browser. */
 function fromOurPages(request: Request, url: URL, env: TablesEnv) {
   const origin = request.headers.get("Origin");
-  if (!origin || env.ANY_ORIGIN) return true;
+  if (!origin || env.ANY_ORIGIN || appOrigin(request)) return true;
   return URL.canParse(origin) && new URL(origin).host === url.host;
 }
 
@@ -43,6 +43,12 @@ const closed = () => reply({ error: "Public tables are closed." }, 503);
 const guestsOnly = () => reply({ error: "Only guests can do that." }, 401);
 
 export async function handleTables(request: Request, env: TablesEnv): Promise<Response> {
+  const app = appOrigin(request);
+  if (!app) return answer(request, env);
+  return request.method === "OPTIONS" ? allowApp(app) : forApp(await answer(request, env), app);
+}
+
+async function answer(request: Request, env: TablesEnv): Promise<Response> {
   const url = new URL(request.url);
   if (!fromOurPages(request, url, env)) return reply({ error: "Not allowed." }, 403);
   switch (url.pathname) {

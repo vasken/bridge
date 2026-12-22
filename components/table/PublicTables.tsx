@@ -9,6 +9,7 @@ import { load } from "@/components/bridge-design/storage";
 import { SEAT_NAMES, type Seat } from "@/components/bridge-design/tokens";
 import site from "@/components/site/Site.module.css";
 import { SitePage } from "@/components/site/SitePage";
+import { tableHref } from "@/lib/platform";
 import { createTable, loadFloor, playNow } from "@/lib/table/create";
 import type { Floor, ListedTable } from "@/lib/table/lobby";
 import type { Access } from "@/lib/table/protocol";
@@ -84,11 +85,15 @@ export function PublicTables() {
   const closed = floor !== null && !floor.enabled;
 
   /** Goes to the table that `find` returns; `query` says what to do on arrival. */
-  const go = async (find: () => string | Promise<string>, query: string, asGuest = true) => {
+  const go = async (
+    find: () => string | Promise<string>,
+    query: Record<string, string>,
+    asGuest = true,
+  ) => {
     setStatus("busy");
     try {
       if (asGuest) await becomeGuest();
-      router.push(`/t/${await find()}${query}`);
+      router.push(tableHref(await find(), query));
     } catch (error) {
       console.error(error);
       setStatus("failed");
@@ -98,7 +103,7 @@ export function PublicTables() {
     withName(seat ? `Sit ${SEAT_NAMES[seat]}` : "Start the table", () =>
       go(
         () => createTable({ access, system }),
-        seat ? `?seat=${seat}` : "?join=1",
+        seat ? { seat } : { join: "1" },
         access !== "private",
       ),
     );
@@ -170,9 +175,9 @@ export function PublicTables() {
             gone={gone}
             busy={busy}
             onSit={(seat) =>
-              withName(`Sit ${SEAT_NAMES[seat]}`, () => go(() => table.id, `?seat=${seat}`))
+              withName(`Sit ${SEAT_NAMES[seat]}`, () => go(() => table.id, { seat }))
             }
-            onAsk={() => withName("Ask to join", () => go(() => table.id, "?join=1"))}
+            onAsk={() => withName("Ask to join", () => go(() => table.id, { join: "1" }))}
           />
         ))}
       </ul>
@@ -235,7 +240,7 @@ export function PublicTables() {
                 className={`${site.primary} ${css.playButton}`}
                 disabled={busy}
                 onClick={() =>
-                  withName("Play now", () => go(() => playNow(system, not), "?join=1"))
+                  withName("Play now", () => go(() => playNow(system, not), { join: "1" }))
                 }
               >
                 {busy ? "Finding your seat…" : "Play now"}

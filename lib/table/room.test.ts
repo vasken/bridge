@@ -475,5 +475,6 @@ test("client messages are parsed strictly", () => {
   ])
     assert.equal(parse(bad), null, JSON.stringify(bad)?.slice(0, 60));
   assert.equal(parseClientMessage("{"), null);
-  assert.deepEqual(parse({ type: "hello", token: "../x", visible: 1 }), { type: "hello", token: null, visible: false });
+  assert.deepEqual(parse({ type: "hello", token: "../x", visible: 1 }), { type: "hello", token: null, visible: false, version: 1 });
+  assert.deepEqual(parse({ type: "hello", version: 3 }), { type: "hello", token: null, visible: false, version: 3 });
 });

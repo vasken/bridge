@@ -4,8 +4,21 @@ import assert from "node:assert/strict";
 import { getLeadSuit, legalCardsForPlay, SEAT_ORDER } from "../components/bridge-design/game-engine";
 import { callIsLegal, canClaim, claimAnswersDue, tricksLeft } from "../components/bridge-design/game-state";
 import type { AuctionEntry, Bid, Seat } from "../components/bridge-design/tokens";
-import type { BotJob, ClientMessage, ServerMessage, TableView } from "../lib/table/protocol";
+import {
+  GUEST_PROTOCOL,
+  SOCKET_PROTOCOL,
+  VERSION,
+  type BotJob,
+  type ClientMessage,
+  type ServerMessage,
+  type TableView,
+} from "../lib/table/protocol";
 
+/** Where the Android app's pages come from. */
+export const APP = "https://localhost";
+/** What a browser sends for a guest with this cookie, or an app for one with this token. */
+const asGuest = (guest: string | null): Record<string, string> =>
+  !guest ? {} : guest.includes("=") ? { Cookie: guest } : { Origin: APP, Authorization: `Bearer ${guest}` };
 
 export const SERVER = process.argv[2] ?? "http://localhost:8787";
 export const pick = <T,>(options: T[]) => options[Math.floor(Math.random() * options.length)];
@@ -27,13 +40,18 @@ export class Player {
   agrees = true;
   private socket!: WebSocket;
 
-  /** `cookie` makes this player a guest, as public tables require. */
-  constructor(public id: string, private name: string, private cookie: string | null = null) {}
+  /** Set this to try an older app. */
+  version = VERSION;
+
+  /** `guest` makes this player a guest, as public tables require: a website's cookie or an app's token. */
+  constructor(public id: string, private name: string, private guest: string | null = null) {}
 
   async connect() {
+    const token = this.guest && !this.guest.includes("=") ? this.guest : null;
     this.socket = new WebSocket(`${SERVER.replace("http", "ws")}/api/tables/${this.id}/socket`, {
       // Node accepts headers here, though browsers and the types do not.
-      headers: this.cookie ? { Cookie: this.cookie } : {},
+      headers: asGuest(this.guest),
+      protocols: token ? [SOCKET_PROTOCOL, GUEST_PROTOCOL + token] : [],
     } as unknown as string[]);
     this.socket.onclose = ({ code }) => (this.closed = code);
     this.socket.onmessage = ({ data }) => this.receive(JSON.parse(String(data)));
@@ -42,7 +60,7 @@ export class Player {
       this.socket.onerror = () => reject(new Error("could not connect"));
     });
     this.table = null;
-    this.send({ type: "hello", token: this.token, visible: true });
+    this.send({ type: "hello", token: this.token, visible: true, version: this.version });
     await until(`${this.name} is welcomed`, () => this.table !== null);
     return this;
   }
@@ -118,9 +136,19 @@ export async function newGuest() {
   assert.equal(response.status, 200);
   return response.headers.get("Set-Cookie")!.split(";")[0];
 }
-export const post = (path: string, cookie: string | null, body: unknown = {}) =>
+export async function newAppGuest() {
+  const response = await fetch(`${SERVER}/api/guest`, {
+    method: "POST",
+    headers: { Origin: APP },
+    body: JSON.stringify({ token: "XXXX.DUMMY.TOKEN.XXXX" }),
+  });
+  assert.equal(response.headers.get("Access-Control-Allow-Origin"), APP);
+  assert.equal(response.headers.get("Set-Cookie"), null, "apps get no cookie");
+  return ((await response.json()) as { token: string }).token;
+}
+export const post = (path: string, guest: string | null, body: unknown = {}) =>
   fetch(`${SERVER}/api/tables${path}`, {
     method: "POST",
-    headers: cookie ? { Cookie: cookie } : {},
+    headers: asGuest(guest),
     body: JSON.stringify(body),
   });

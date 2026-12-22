@@ -6,8 +6,8 @@ import assert from "node:assert/strict";
 import { SEAT_ORDER } from "../components/bridge-design/game-engine";
 import type { Seat } from "../components/bridge-design/tokens";
 import { MAX_CONNECTIONS, MAX_EACH } from "../lib/table/connections";
-import { CONNECTION_REPLACED } from "../lib/table/protocol";
-import { newGuest, Player, post, SERVER, until } from "./player";
+import { CLIENT_OUTDATED, CONNECTION_REPLACED, MIN_VERSION } from "../lib/table/protocol";
+import { APP, newAppGuest, newGuest, Player, post, SERVER, until } from "./player";
 
 async function newTable() {
   const response = await fetch(`${SERVER}/api/tables`, { method: "POST" });
@@ -248,6 +248,46 @@ async function onlyGuests() {
   eve.leave();
 }
 
+/** Someone in the phone app plays with someone on the website. */
+async function appAndWebsite() {
+  const [token, cookie] = [await newAppGuest(), await newGuest()];
+  const ann = await new Player(await publicTable("open", token), "Ann", token).connect();
+  await join(ann);
+  const bob = await new Player(ann.id, "Bob", cookie).connect();
+  await join(bob);
+  ann.send({ type: "deal", turn: ann.table!.turn });
+  await Promise.all([over(ann), over(bob)]);
+  assert.deepEqual([...ann.errors, ...bob.errors], []);
+  const seat = ann.table!.seat;
+  ann.leave();
+  await ann.connect();
+  assert.equal(ann.table!.seat, seat, "the token returns Ann to her seat");
+
+  // A token is believed only from an app, and a cookie only from a website.
+  const quick = (headers: Record<string, string>) =>
+    fetch(`${SERVER}/api/tables/quick`, { method: "POST", headers });
+  assert.equal((await quick({ Authorization: `Bearer ${token}` })).status, 401);
+  assert.equal((await quick({ Origin: APP, Cookie: cookie })).status, 401);
+  const forged = token.replace(/^./, (first) => (first === "0" ? "1" : "0"));
+  assert.equal((await quick({ Origin: APP, Authorization: `Bearer ${forged}` })).status, 401);
+
+  const asked = await fetch(`${SERVER}/api/tables`, {
+    method: "OPTIONS",
+    headers: { Origin: APP, "Access-Control-Request-Headers": "authorization" },
+  });
+  assert.equal(asked.status, 204);
+  assert.match(asked.headers.get("Access-Control-Allow-Headers")!, /Authorization/);
+  ann.leave();
+  bob.leave();
+}
+
+async function outdated() {
+  const old = new Player(await newTable(), "Old");
+  old.version = MIN_VERSION - 1;
+  old.connect().catch(() => {}); // It is never welcomed.
+  await until("the old app is turned away", () => old.closed === CLIENT_OUTDATED);
+}
+
 /** Slow, as it waits out the time a player has to return. */
 async function vanish() {
   const [a, b] = [await newGuest(), await newGuest()];
@@ -313,7 +353,7 @@ async function manyTabs() {
   for (const p of [...tabs, ...onlookers]) p.leave();
 }
 
-const checks = { fourPlayers, claims, dropAndStandIn, botTimeout, badRequests, joinMidHand, sameChair, asking, listing, onlyGuests, votes, manyTabs, vanish };
+const checks = { fourPlayers, claims, dropAndStandIn, botTimeout, badRequests, joinMidHand, sameChair, asking, listing, onlyGuests, votes, manyTabs, appAndWebsite, outdated, vanish };
 let failed = false;
 const run = async (name: string, check: () => Promise<void>) => {
   const start = Date.now();

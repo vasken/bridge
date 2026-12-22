@@ -4,17 +4,17 @@ import app from "../.open-next/worker.js";
 import type { TablesEnv } from "./env";
 import { withinLimit } from "./limits";
 import { reply } from "./reply";
-import { handleTables, isTablesRequest } from "./tables";
+import { ourAnswer } from "./routes";
 
 export { Lobby } from "./lobby";
 export { TableRoom } from "./table-room";
 
 export default {
   async fetch(request, env, ctx) {
-    const url = new URL(request.url);
-    if (isTablesRequest(url)) return handleTables(request, env);
+    const ours = ourAnswer(request, env);
+    if (ours) return ours;
     // Next.js answers this one, but it stores what anyone sends.
-    if (url.pathname === "/api/share" && request.method === "POST")
+    if (new URL(request.url).pathname === "/api/share" && request.method === "POST")
       if (!(await withinLimit(env.CREATE_LIMIT, request)))
         return reply({ error: "Too many requests. Try again in a minute." }, 429);
     return app.fetch(request, env, ctx);

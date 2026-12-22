@@ -7,8 +7,11 @@ import { makeWay } from "@/lib/table/connections";
 import { listingOf, RENEW_MS } from "@/lib/table/lobby";
 import { MessageLimit } from "@/lib/table/message-limit";
 import {
+  CLIENT_OUTDATED,
   CONNECTION_REPLACED,
+  MIN_VERSION,
   parseClientMessage,
+  SOCKET_PROTOCOL,
   type Access,
   type ServerMessage,
 } from "@/lib/table/protocol";
@@ -122,7 +125,10 @@ export class TableRoom extends DurableObject<TablesEnv> {
     const { 0: client, 1: server } = new WebSocketPair();
     this.ctx.acceptWebSocket(server);
     server.serializeAttachment({ guest, playerId: null, at: Date.now() } satisfies Arrival);
-    return new Response(null, { status: 101, webSocket: client });
+    // A browser that offers protocols expects one of them back.
+    const offered = request.headers.get("Sec-WebSocket-Protocol")?.split(/,\s*/) ?? [];
+    const headers = offered.includes(SOCKET_PROTOCOL) ? { "Sec-WebSocket-Protocol": SOCKET_PROTOCOL } : undefined;
+    return new Response(null, { status: 101, webSocket: client, headers });
   }
 
   async webSocketMessage(socket: WebSocket, data: string | ArrayBuffer) {
@@ -142,6 +148,11 @@ export class TableRoom extends DurableObject<TablesEnv> {
     if (message.type === "hello") {
       const arrived = socket.deserializeAttachment() as Connection | Arrival | null;
       if (!arrived) return; // It is being closed.
+      if (message.version < MIN_VERSION) {
+        socket.serializeAttachment(null);
+        socket.close(CLIENT_OUTDATED, "Update needed");
+        return;
+      }
       const { guest = null, at } = arrived;
       const token = isPublic(this.room) ? null : (message.token ?? crypto.randomUUID());
       const playerId = token ?? guest ?? `onlooker-${crypto.randomUUID()}`;

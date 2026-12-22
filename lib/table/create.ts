@@ -1,9 +1,10 @@
 import type { BridgeSystem } from "@/components/bridge-design/rbb-core";
 import type { Floor } from "./lobby";
 import type { Access } from "./protocol";
+import { callServer } from "./server";
 
 async function ask<T>(path: string, body?: unknown): Promise<T> {
-  const response = await fetch(
+  const response = await callServer(
     path,
     body === undefined ? undefined : { method: "POST", body: JSON.stringify(body) },
   );

@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import path from "node:path";
 import settings from "./app-settings.json";
 
 /** `npm run app:build` makes the files that the phone apps contain; see docs/mobile-app.md. */
@@ -28,6 +29,7 @@ const nextConfig: NextConfig = {
     ],
   }),
   webpack(config, { isServer }) {
+    if (!isApp) config.resolve.alias[path.resolve("lib/native")] = false;
     if (!isServer) {
       config.resolve.fallback = {
         ...config.resolve.fallback,

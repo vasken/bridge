@@ -5,6 +5,7 @@ import { boardNumber } from "@/components/bridge-design/game-state";
 import { SEAT_ORDER } from "@/components/bridge-design/game-engine";
 import { SEAT_NAMES, type Seat } from "@/components/bridge-design/tokens";
 import site from "@/components/site/Site.module.css";
+import { canShare, shareTable } from "@/lib/platform";
 import type { ClientMessage, TableView } from "@/lib/table/protocol";
 import { oppositeOf } from "@/lib/table/room";
 import { BoardOnTable, Chair, FreeSeat, TableMap } from "./TableMap";
@@ -13,11 +14,13 @@ import { usePlayerName } from "./use-player-name";
 
 /** Where players sit down, between hands. Seats are shown by compass direction. */
 export function TableLobby({
+  id,
   table,
   refusal,
   send,
   onBack,
 }: {
+  id: string;
   table: TableView;
   refusal: string | null;
   send: (message: ClientMessage) => void;
@@ -123,6 +126,7 @@ export function TableLobby({
         </div>
       )}
       <Invite
+        id={id}
         text={isPublic ? "This table is public. You can also invite friends with the link." : "Only people with the link can join."}
       />
       {dialog}
@@ -131,27 +135,17 @@ export function TableLobby({
 }
 
 /** Shares the table's address: through the phone's own sheet, or by copying it. */
-function Invite({ text }: { text: string }) {
+function Invite({ id, text }: { id: string; text: string }) {
   const [copied, setCopied] = React.useState<"no" | "yes" | "failed">("no");
-  const canShare =
-    typeof navigator.share === "function" && window.matchMedia("(pointer: coarse)").matches;
-  const invite = async () => {
-    const url = window.location.origin + window.location.pathname;
-    try {
-      if (canShare) await navigator.share({ title: "Join my bridge table", url });
-      else {
-        await navigator.clipboard.writeText(url);
-        setCopied("yes");
-      }
-    } catch (error) {
-      // Closing the share sheet is not a failure.
-      if (!(error instanceof DOMException && error.name === "AbortError")) setCopied("failed");
-    }
-  };
+  const invite = () =>
+    shareTable(id).then(
+      (how) => how === "copied" && setCopied("yes"),
+      () => setCopied("failed"),
+    );
   return (
     <div className={css.invite}>
       <button type="button" className={site.secondary} onClick={invite}>
-        {canShare ? "Invite friends" : copied === "yes" ? "Link copied" : "Copy invite link"}
+        {canShare() ? "Invite friends" : copied === "yes" ? "Link copied" : "Copy invite link"}
       </button>
       <span role="status">
         {copied === "failed" ? "Copy the address from your browser instead." : text}

@@ -1,9 +1,11 @@
 // Guests are people without accounts: a random id in a signed cookie, given to
 // anyone who passes a Turnstile check. Public tables know their players by it.
+// The phone apps get the same signed value as a token, and send it themselves.
+import { GUEST_PROTOCOL } from "@/lib/table/protocol";
 import type { TablesEnv } from "./env";
 import { withinLimit } from "./limits";
 import { log } from "./log";
-import { reply } from "./reply";
+import { appOrigin, reply } from "./reply";
 
 const COOKIE = "bridge_guest";
 const MAX_AGE = 180 * 24 * 60 * 60;
@@ -22,10 +24,20 @@ const fromHex = (hex: string) => Uint8Array.from(hex.match(/../g) ?? [], (pair) 
 
 export const publicTablesOn = (env: TablesEnv) => env.PUBLIC_TABLES === "on" && !!env.GUEST_SECRET;
 
-/** The guest who sent this request, if their cookie is genuine. */
+/** What follows `start` in the first part of a header that has it. */
+const after = (header: string | null, separator: RegExp, start: string) =>
+  header?.split(separator).find((part) => part.startsWith(start))?.slice(start.length);
+
+/** An app's token, or a browser's cookie. Neither is believed from the other. */
+const credential = ({ headers }: Request, app: boolean) =>
+  app
+    ? (after(headers.get("Authorization"), /,\s*/, "Bearer ") ??
+      after(headers.get("Sec-WebSocket-Protocol"), /,\s*/, GUEST_PROTOCOL))
+    : after(headers.get("Cookie"), /;\s*/, `${COOKIE}=`);
+
+/** The guest who sent this request, if their cookie or token is genuine. */
 export async function guestOf(request: Request, env: TablesEnv): Promise<string | null> {
-  const cookies = request.headers.get("Cookie")?.split(/;\s*/) ?? [];
-  const value = cookies.find((cookie) => cookie.startsWith(`${COOKIE}=`))?.slice(COOKIE.length + 1);
+  const value = credential(request, appOrigin(request) !== null);
   const match = value && GUEST.exec(value);
   if (!match || !env.GUEST_SECRET) return null;
   const [, id, issued, signature] = match;
@@ -72,6 +84,8 @@ export async function handleGuest(request: Request, env: TablesEnv): Promise<Res
   const signed = `${crypto.randomUUID()}.${Math.floor(Date.now() / 1000)}`;
   const key = await signingKey(env.GUEST_SECRET!);
   const signature = toHex(await crypto.subtle.sign("HMAC", key, encode(signed)));
+  log("guest issued");
+  if (appOrigin(request)) return reply({ guest: true, token: `${signed}.${signature}` });
   // Local development is served over plain HTTP.
   const secure = env.ANY_ORIGIN ? "" : " Secure;";
   const response = reply({ guest: true });
@@ -79,6 +93,5 @@ export async function handleGuest(request: Request, env: TablesEnv): Promise<Res
     "Set-Cookie",
     `${COOKIE}=${signed}.${signature}; Path=/; Max-Age=${MAX_AGE}; HttpOnly;${secure} SameSite=Lax`,
   );
-  log("guest issued");
   return response;
 }
