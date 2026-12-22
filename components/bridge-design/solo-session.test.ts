@@ -3,7 +3,7 @@ import test from "node:test";
 import { dealRandomHands, getLeadSuit, legalCardsForPlay } from "./game-engine";
 import { initGame, trickIsFull } from "./game-state";
 import { addUp } from "./score-pad";
-import { loadLines, saveLines, soloReducer, type SoloSession } from "./solo-session";
+import { loadHand, loadLines, saveHand, saveLines, soloReducer, type SoloSession } from "./solo-session";
 import { seededRng } from "./test-helpers";
 import type { Bid } from "./tokens";
 
@@ -102,5 +102,30 @@ test("the pad survives a reload, but not a night away or bad data", (t) => {
   for (const bad of ["{", "null", "[]", '{"savedAt":0,"lines":7}']) {
     stored.forEach((_, key) => stored.set(key, bad));
     assert.deepEqual(loadLines(), []);
+  }
+});
+
+test("a hand in progress is kept, with its undo, and a finished one is not", () => {
+  const stored = new Map<string, string>();
+  const localStorage = {
+    getItem: (key: string) => stored.get(key) ?? null,
+    setItem: (key: string, value: string) => stored.set(key, value),
+  };
+  const before = Object.getOwnPropertyDescriptor(globalThis, "window");
+  Object.defineProperty(globalThis, "window", { value: { localStorage }, configurable: true });
+  try {
+    assert.equal(loadHand(), null);
+    const { now, past } = bidding(start(), ONE_NT);
+    saveHand({ now, past });
+    assert.deepEqual(loadHand(), { now, past });
+    saveHand(playOut(bidding(start(), ONE_NT)));
+    assert.equal(loadHand(), null);
+    stored.set("bridge.hand", JSON.stringify({ version: 0, savedAt: Date.now(), now, past }));
+    assert.equal(loadHand(), null, "of another version");
+    stored.set("bridge.hand", "{");
+    assert.equal(loadHand(), null);
+  } finally {
+    if (before) Object.defineProperty(globalThis, "window", before);
+    else Reflect.deleteProperty(globalThis, "window");
   }
 });

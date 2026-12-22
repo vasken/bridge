@@ -28,6 +28,7 @@ import { runBot } from "./run-bot";
 import { Message } from "@/components/site/Message";
 import site from "@/components/site/Site.module.css";
 import { SitePage } from "@/components/site/SitePage";
+import { useLeaving } from "./LeaveTable";
 import { PublicLobby } from "./PublicLobby";
 import { JoinRequests, Players, PlayersButton } from "./PublicTableExtras";
 import { TableLobby } from "./TableLobby";
@@ -235,6 +236,8 @@ function SeatedGame({
   const realSeat = labels.compass;
   const news = useComings(real);
   useTurnTitle(yourTurn);
+  const isPublic = real.access !== "private";
+  const leaving = useLeaving(isPublic, () => isPublic && send({ type: "stand" }));
 
   const alert = () => {
     if (status !== "open") return <Reconnecting />;
@@ -274,20 +277,28 @@ function SeatedGame({
       <BridgeTable
         game={game}
         scores={{ lines: scores, totals }}
-        notice={<JoinRequests table={real} send={send} news={news} />}
+        notice={
+          <>
+            <JoinRequests table={real} send={send} news={news} />
+            {isApp && leaving.dialog}
+          </>
+        }
         controls={
-          real.access === "private" ? (
+          isPublic ? (
+            <PlayersButton table={real} send={send} />
+          ) : (
+            <>
             <SystemSwitch
               labelled
               value={real.system}
               current={turned.system}
               onChange={(system) => send({ type: "setSystem", system })}
             />
-          ) : (
-            <PlayersButton table={real} send={send} />
+            {isApp && leaving.button}
+            </>
           )
         }
-        menu={real.access === "private" ? undefined : <Players table={real} send={send} />}
+        menu={isPublic ? <Players table={real} send={send} /> : isApp && leaving.button}
         auctionPanel={
           showContract ? (
             <AuctionResult

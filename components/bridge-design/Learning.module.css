@@ -134,7 +134,7 @@
   left: 50%;
   translate: -50% 0;
   width: max-content;
-  max-width: min(460px, 100vw - 2 * var(--side-in) - 20px);
+  max-width: min(460px, var(--screen-w) - 2 * var(--side-in) - 20px);
   margin: 0;
   padding: 5px 12px;
   border-radius: 6px;
@@ -149,7 +149,7 @@
   .playNote {
     left: calc(var(--side-in) + 26px);
     translate: none;
-    max-width: calc((100vw - var(--trick-w) * 3.2) / 2 - var(--side-in) - 46px);
+    max-width: calc((var(--screen-w) - var(--trick-w) * 3.2) / 2 - var(--side-in) - 46px);
     text-align: left;
   }
 }

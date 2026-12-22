@@ -6,9 +6,13 @@
   --trick-w: clamp(54px, min(11.5vw, 21.5dvh - 32px), 190px);
   /* How far the hands at the sides reach in from the edge of the screen. */
   --side-in: calc(var(--partner-w) * 0.7);
-  --avail: min(100vw - 2 * var(--side-in) - 28px, 1500px);
+  --screen-w: calc(100vw - var(--safe-left) - var(--safe-right));
+  --bar: 52px;
+  --bar-pad: 20px;
+  --avail: min(var(--screen-w) - 2 * var(--side-in) - 28px, 1500px);
 
   height: 100dvh;
+  padding: 0 var(--safe-right) 0 var(--safe-left);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -57,8 +61,10 @@
   display: flex;
   align-items: center;
   gap: 16px;
-  height: 52px;
-  padding: 0 20px;
+  height: calc(var(--bar) + var(--safe-top));
+  margin: 0 calc(-1 * var(--safe-right)) 0 calc(-1 * var(--safe-left));
+  padding: var(--safe-top) calc(var(--bar-pad) + var(--safe-right)) 0
+    calc(var(--bar-pad) + var(--safe-left));
   background: var(--tray);
 }
 .topbar h1 {
@@ -314,7 +320,8 @@
   bottom: calc(var(--card-w) * 0.5);
 }
 .ownCards {
-  margin-bottom: calc(var(--card-w) * (var(--shown) - 1.4));
+  /* A phone's own bar lies over the cards; most of it, as a card has nothing there. */
+  margin-bottom: calc(var(--card-w) * (var(--shown) - 1.4) + var(--safe-bottom) * 0.6);
 }
 .smallCards {
   --card-w: var(--partner-w);
@@ -386,7 +393,7 @@
 .backsRow {
   --strip: min(
     var(--partner-w) * 0.45,
-    (100vw - 2 * var(--side-in) - 24px - var(--partner-w)) / var(--gaps)
+    (var(--screen-w) - 2 * var(--side-in) - 24px - var(--partner-w)) / var(--gaps)
   );
   display: flex;
   margin-top: calc(var(--partner-w) * -0.9);
@@ -541,7 +548,7 @@
   align-items: center;
   gap: 12px;
   /* Its ends hold buttons, so they stay clear of the hands at the sides. */
-  width: min(860px, 100vw - 2 * var(--side-in) - 24px);
+  width: min(860px, var(--screen-w) - 2 * var(--side-in) - 24px);
   min-height: 40px;
   margin: 0 auto;
 }
@@ -856,9 +863,9 @@
 }
 .menu {
   position: fixed;
-  inset: 60px 12px auto auto;
-  width: min(340px, 100vw - 24px);
-  max-height: calc(100dvh - 72px);
+  inset: calc(var(--safe-top) + var(--bar) + 8px) calc(var(--safe-right) + 12px) auto auto;
+  width: min(340px, var(--screen-w) - 24px);
+  max-height: calc(100dvh - var(--safe-top) - var(--bar) - 20px - var(--safe-bottom));
   overflow-y: auto;
   padding: 16px;
   border: 0;
@@ -869,7 +876,7 @@
 }
 /* Each opens under its own button; the menu's is at the right. */
 .contractMenu {
-  inset: 60px auto auto 12px;
+  inset: calc(var(--safe-top) + var(--bar) + 8px) auto auto calc(var(--safe-left) + 12px);
 }
 .menu h2 {
   margin: 0 0 10px;
@@ -1146,7 +1153,7 @@
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 28px 20px 40px;
+  padding: 28px 20px calc(40px + var(--under, var(--safe-bottom)));
 }
 .reviewHead,
 .sheet {
@@ -1359,7 +1366,7 @@ button.costlyRow:hover .better {
 .asking {
   position: fixed;
   z-index: 5;
-  top: 62px;
+  top: calc(var(--safe-top) + var(--bar) + 10px);
   left: 50%;
   translate: -50% 0;
   display: flex;
@@ -1368,7 +1375,7 @@ button.costlyRow:hover .better {
   justify-content: center;
   gap: 8px 12px;
   width: max-content;
-  max-width: calc(100vw - 24px);
+  max-width: calc(var(--screen-w) - 24px);
   padding: 10px 10px 10px 16px;
   border-radius: 10px;
   background: var(--tray);
@@ -1390,7 +1397,7 @@ button.costlyRow:hover .better {
 }
 .options {
   gap: 18px;
-  width: min(300px, 100vw - 24px);
+  width: min(300px, var(--screen-w) - 24px);
 }
 .options:popover-open {
   display: grid;
@@ -1633,7 +1640,7 @@ button.costlyRow:hover .better {
     --card-w: clamp(60px, min(14.5vw, 17dvh), 150px);
     --partner-w: clamp(50px, min(13vw, 12dvh), 130px);
     --trick-w: clamp(54px, min(19vw, 15dvh), 170px);
-    --avail: calc(100vw - 10px);
+    --avail: calc(var(--screen-w) - 10px);
   }
   /* Tall screens: the side hands fit between the top and bottom hands. */
   .southBar {
@@ -1671,14 +1678,14 @@ button.costlyRow:hover .better {
     max-width: 7em;
   }
   .app {
+    --bar: 48px;
+    --bar-pad: 10px;
     --card-w: clamp(64px, min(20vw, 12dvh), 112px);
     --partner-w: min(68px, 17vw);
     --trick-w: min(78px, 20vw);
   }
   .topbar {
     gap: 10px;
-    height: 48px;
-    padding: 0 10px;
   }
   .topbar h1 {
     display: none;
@@ -1690,8 +1697,8 @@ button.costlyRow:hover .better {
   .systemNote {
     position: absolute;
     z-index: 4;
-    top: 44px;
-    right: 0;
+    top: calc(var(--safe-top) + 44px);
+    right: var(--safe-right);
     padding: 4px 10px;
     border-radius: 0 0 6px 6px;
     background: var(--tray);
@@ -1806,7 +1813,7 @@ button.costlyRow:hover .better {
   /* Between the hands at the sides, which a player has to see to claim. */
   .claim {
     gap: 12px;
-    width: min(344px, 100vw - 2 * var(--side-in) - 14px);
+    width: min(344px, var(--screen-w) - 2 * var(--side-in) - 14px);
     padding: 14px;
   }
   .claim h2 {
@@ -1838,7 +1845,7 @@ button.costlyRow:hover .better {
     padding: 22px 16px;
   }
   .review {
-    padding: 20px 10px 32px;
+    padding: 20px 10px calc(32px + var(--under, var(--safe-bottom)));
   }
   .deal {
     gap: 12px 8px;
@@ -1861,15 +1868,13 @@ button.costlyRow:hover .better {
 /* A phone on its side: everything shrinks, and the box lays two levels per row. */
 @media (max-height: 500px) and (min-width: 560px) {
   .app {
+    --bar: 40px;
     --card-w: 74px;
     --partner-w: 58px;
     --trick-w: 54px;
   }
   .ownCards {
     --shown: 0.95;
-  }
-  .topbar {
-    height: 40px;
   }
   .quiet {
     height: 30px;
@@ -1911,8 +1916,7 @@ button.costlyRow:hover .better {
     font-size: 16px;
   }
   .menu {
-    top: 46px;
-    max-height: calc(100dvh - 54px);
+    max-height: calc(100dvh - var(--safe-top) - var(--bar) - 14px);
   }
   .trick {
     --reach: 1.08;

@@ -1,0 +1,13 @@
+/* A page that is an app: a long press doesn't select words, and the page doesn't bounce. */
+html {
+  overscroll-behavior: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+}
+input {
+  -webkit-user-select: text;
+  user-select: text;
+}

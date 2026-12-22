@@ -32,3 +32,23 @@ export function loadLines(): ScoreLine[] {
     return [];
   }
 }
+
+const HAND_KEY = "bridge.hand";
+/** Change this whenever GameState does, so that an old hand is not taken for a new one. */
+const HAND_VERSION = 1;
+
+/** Keeps a hand in progress, as phones close an app that is out of sight. */
+export function saveHand({ now, past }: UndoableGame) {
+  save(HAND_KEY, JSON.stringify({ version: HAND_VERSION, savedAt: Date.now(), now, past }));
+}
+
+/** The hand that was being played, unless it was finished or is of an earlier session. */
+export function loadHand(): UndoableGame | null {
+  try {
+    const { version, savedAt, now, past } = JSON.parse(load(HAND_KEY) ?? "{}");
+    const usable = version === HAND_VERSION && Date.now() - savedAt < SESSION_GAP_MS;
+    return usable && now.phase !== "complete" ? { now, past } : null;
+  } catch {
+    return null;
+  }
+}

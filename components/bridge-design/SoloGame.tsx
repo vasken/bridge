@@ -2,8 +2,10 @@
 
 import Link from "next/link";
 import * as React from "react";
-import { SiteLinks, SiteNav, usePeople } from "@/components/site/SiteNav";
+import { HapticsSwitch } from "@/components/app/HapticsSwitch";
+import { AppTabs, SiteLinks, SiteNav, usePeople } from "@/components/site/SiteNav";
 import { ThemePicker } from "@/components/site/ThemePicker";
+import { isApp } from "@/lib/platform";
 import { AuctionResult, BridgeTable, SystemSwitch, TableAlert, UNDO_HINT } from "./BridgeTable";
 import { engines, resetBridgeEngines } from "./engines";
 import { dealRandomHands, deriveContract, isAuctionComplete, sideOf } from "./game-engine";
@@ -23,7 +25,7 @@ import { buildPlayerView } from "./player-view";
 import type { CostlyPlay } from "./play-review";
 import type { BridgeSystem } from "./rbb-core";
 import { addUp } from "./score-pad";
-import { loadLines, saveLines, soloReducer } from "./solo-session";
+import { loadHand, loadLines, saveHand, saveLines, soloReducer } from "./solo-session";
 import { load, save } from "./storage";
 import type { Seat } from "./tokens";
 import { positionBefore } from "./undo";
@@ -46,15 +48,18 @@ const isYou = (seat: Seat) => seat === "S";
 /** One person and three bots, all in this browser. Browser only: see app/page.tsx. */
 export function SoloGame() {
   const [{ now: state, past, lines }, dispatch] = React.useReducer(soloReducer, null, () => {
-    // After a reload, the session goes on with the next board.
+    // After a reload, the session goes on with the same hand, or the next board.
     const lines = loadLines();
+    const hand = loadHand();
+    if (hand) return { ...hand, lines };
     const deal = { hands: dealRandomHands(), system: storedSystem() };
     return { now: initGame(deal, (lines.at(-1)?.dealId ?? 0) + 1), past: [], lines };
   });
   React.useEffect(() => saveLines(lines), [lines]);
+  React.useEffect(() => saveHand({ now: state, past }), [state, past]);
   const choose = (action: Action) => dispatch({ type: "CHOOSE", action });
   const people = usePeople();
-  const [system, setSystem] = React.useState(state.system);
+  const [system, setSystem] = React.useState(storedSystem);
   const [review, retryReview] = useHandReview(state.phase === "complete" ? state : null);
 
   const chooseSystem = (next: BridgeSystem) => {
@@ -238,7 +243,13 @@ export function SoloGame() {
         totals: addUp(lines),
         onClear: () => dispatch({ type: "CLEAR_SCORES" }),
       }}
-      nav={<SiteNav current="solo" people={people} inGame />}
+      // The apps show their tabs with the results instead.
+      nav={
+        isApp && state.phase === "complete" ? undefined : (
+          <SiteNav current="solo" people={people} inGame />
+        )
+      }
+      footer={isApp && <AppTabs current="solo" people={people} />}
       controls={
         <>
           <button type="button" className={css.quiet} popoverTarget="solo-options">
@@ -256,6 +267,7 @@ export function SoloGame() {
               <span className={css.switchTrack} />
             </button>
             {learningSwitch}
+            {isApp && <HapticsSwitch />}
             <SystemSwitch labelled value={system} current={state.system} onChange={chooseSystem} />
             <ThemePicker />
           </div>

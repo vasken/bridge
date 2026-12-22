@@ -120,7 +120,7 @@
 }
 .menu {
   position: fixed;
-  inset: 62px 16px auto auto;
+  inset: calc(62px + var(--safe-top)) calc(16px + var(--safe-right)) auto auto;
   width: 320px;
   padding: 16px;
   border: 0;

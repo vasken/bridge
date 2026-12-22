@@ -24,6 +24,7 @@ import { HandNotes, HandSketch, notesId, OutOf, PlayNote } from "./Learning";
 import { ContractLine, LastTrick, Score, Trick, trickWinner } from "./Playing";
 import { ScoreButton, ScorePad, type Scores } from "./ScorePad";
 import { ThemePicker } from "@/components/site/ThemePicker";
+import { tap } from "@/lib/haptics";
 import { SITE } from "@/lib/site";
 import type { CostlyPlay } from "./play-review";
 import type { BridgeSystem } from "./rbb-core";
@@ -43,6 +44,7 @@ export function BridgeTable({
   game,
   scores,
   nav,
+  footer,
   controls,
   menu,
   auctionPanel,
@@ -64,6 +66,8 @@ export function BridgeTable({
   scores: Scores;
   /** Links to the rest of the site, outside the play. */
   nav?: React.ReactNode;
+  /** Under the results. */
+  footer?: React.ReactNode;
   /** Header buttons, outside the play. */
   controls: React.ReactNode;
   /** What the menu that replaces them during the play holds, above the score. */
@@ -135,6 +139,10 @@ export function BridgeTable({
     onClaim(tricks);
   };
 
+  React.useEffect(() => {
+    if (yourTurn) tap("turn");
+  }, [yourTurn]);
+
   const call = (bid: Bid) => {
     if (!yourTurn) return;
     if (bid.kind === "bid" && !confirmed(callKey(bid))) return;
@@ -152,6 +160,7 @@ export function BridgeTable({
       pending,
       onPick: (card) => {
         if (legal && legal.length > 1 && !confirmed(cardKey(card))) return;
+        tap("card");
         onPlay(seat, card);
       },
     };
@@ -369,6 +378,7 @@ export function BridgeTable({
           </div>
         </div>
       )}
+      {initialHands && footer}
     </main>
   );
 }

@@ -390,8 +390,9 @@
   .playNow {
     position: fixed;
     z-index: 9;
-    inset: auto 0 0;
-    padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+    inset: auto 0 var(--tabs, 0px);
+    padding: 12px calc(16px + var(--safe-right)) calc(12px + var(--under, var(--safe-bottom)))
+      calc(16px + var(--safe-left));
     background: var(--tray);
   }
   .playNow p {

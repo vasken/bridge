@@ -28,8 +28,8 @@
   display: flex;
   align-items: center;
   gap: 16px;
-  min-height: 56px;
-  padding: 0 24px;
+  min-height: calc(56px + var(--safe-top));
+  padding: var(--safe-top) calc(24px + var(--safe-right)) 0 calc(24px + var(--safe-left));
   background: var(--tray);
   color: var(--fg);
 }
@@ -80,7 +80,7 @@
 }
 .menu {
   position: fixed;
-  inset: 60px auto auto 12px;
+  inset: calc(60px + var(--safe-top)) auto auto calc(12px + var(--safe-left));
   width: min(320px, 100vw - 24px);
   padding: 8px;
   border: 0;
@@ -104,7 +104,9 @@
   flex: 1;
   width: min(100%, 1180px);
   margin: 0 auto;
-  padding: 40px 24px 56px;
+  --edge: 24px;
+  padding: 40px calc(var(--edge) + var(--safe-right)) calc(56px + var(--under, var(--safe-bottom)))
+    calc(var(--edge) + var(--safe-left));
 }
 .heading {
   margin: 0;
@@ -169,11 +171,73 @@
   text-underline-offset: 3px;
 }
 
+/* ── In the phone apps ───────────────────────────────── */
+
+/* Without buttons, the header is only a colour behind the phone's own bar. */
+.appHeader:not(:has(button)) {
+  min-height: var(--safe-top);
+}
+.appHeader {
+  justify-content: flex-end;
+}
+.withTabs {
+  --tabs: calc(54px + var(--safe-bottom));
+  /* What the phone's bar covers at the end of a page: nothing, as the tabs are there. */
+  --under: 0px;
+}
+.tabs {
+  position: sticky;
+  z-index: 10;
+  bottom: 0;
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 160px));
+  justify-content: center;
+  height: calc(54px + var(--safe-bottom));
+  padding: 0 var(--safe-right) var(--safe-bottom) var(--safe-left);
+  background: var(--tray);
+}
+.tab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  color: var(--on-cloth);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+.tab[aria-current="page"] {
+  color: var(--fg);
+  box-shadow: inset 0 3px var(--fg);
+}
+.tab .count {
+  margin-left: 4px;
+}
+.settings {
+  display: grid;
+  gap: 28px;
+  max-width: 440px;
+  margin-top: 24px;
+}
+.settings .linkList {
+  margin: 0 -12px;
+}
+.settings .link {
+  justify-content: flex-start;
+  min-height: 48px;
+}
+.small {
+  color: var(--on-cloth);
+  font-size: 15px;
+}
+
 @media (max-width: 800px) {
   .header {
     gap: 8px;
-    min-height: 52px;
-    padding: 0 12px;
+    min-height: calc(52px + var(--safe-top));
+    padding: var(--safe-top) calc(12px + var(--safe-right)) 0 calc(12px + var(--safe-left));
   }
   .nav {
     flex: 1;
@@ -186,7 +250,9 @@
     display: flex;
   }
   .body {
-    padding: 24px 16px 40px;
+    --edge: 16px;
+    padding-top: 24px;
+    padding-bottom: calc(40px + var(--under, var(--safe-bottom)));
   }
   .heading {
     font-size: 28px;

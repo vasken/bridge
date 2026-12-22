@@ -1,13 +1,15 @@
 "use client";
 
+import { Ellipsis, Spade, Users, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import * as React from "react";
 import { loadFloor } from "@/lib/table/create";
+import { isApp } from "@/lib/platform";
 import { SITE } from "@/lib/site";
 import css from "./Site.module.css";
 import { ThemePicker } from "./ThemePicker";
 
-export type Section = "solo" | "tables" | "analysis";
+export type Section = "solo" | "tables" | "analysis" | "more";
 
 const COUNT_MS = 60_000;
 
@@ -60,6 +62,8 @@ function NavLink({
 const SOLO = { href: "/", section: "solo" } as const;
 const TABLES = { href: "/play", section: "tables" } as const;
 const ANALYSIS = { href: "/analysis", section: "analysis" } as const;
+/** Only the apps have this page; see app/more/page.app.tsx. */
+const MORE = { href: "/more", section: "more" } as const;
 const PRIVACY = { href: "/privacy" };
 const TERMS = { href: "/terms" };
 
@@ -87,11 +91,44 @@ export function SiteLinks({ current, people }: Props) {
       <NavLink to={TABLES} current={current}>
         <TablesLabel people={people} />
       </NavLink>
-      <NavLink to={ANALYSIS} current={current}>
-        Analysis
-      </NavLink>
+      {isApp ? (
+        <NavLink to={MORE} current={current}>
+          More
+        </NavLink>
+      ) : (
+        <>
+          <NavLink to={ANALYSIS} current={current}>
+            Analysis
+          </NavLink>
+          <LegalLinks />
+        </>
+      )}
+    </nav>
+  );
+}
+
+export function LegalLinks() {
+  return (
+    <>
       <NavLink to={PRIVACY}>Privacy</NavLink>
       <NavLink to={TERMS}>Terms</NavLink>
+    </>
+  );
+}
+
+/** The apps' way between pages, at the bottom of all but a hand in progress. */
+export function AppTabs({ current, people }: Props) {
+  const tab = ({ href, section }: { href: string; section: Section }, Icon: LucideIcon, label: React.ReactNode) => (
+    <Link href={href} className={css.tab} aria-current={section === current ? "page" : undefined}>
+      <Icon size={22} aria-hidden />
+      <span>{label}</span>
+    </Link>
+  );
+  return (
+    <nav aria-label="Pages" className={css.tabs}>
+      {tab(SOLO, Spade, "Solo")}
+      {tab(TABLES, Users, <TablesLabel people={people} />)}
+      {tab(MORE, Ellipsis, "More")}
     </nav>
   );
 }
@@ -99,6 +136,15 @@ export function SiteLinks({ current, people }: Props) {
 /** The links in a header. On a phone, `inGame` leaves out the site's name, for room, and
  *  the themes, which are among the game's own options. */
 export function SiteNav({ current, people, inGame = false }: Props & { inGame?: boolean }) {
+  if (isApp)
+    return (
+      <div className={css.nav}>
+        <NavLink to={TABLES}>
+          <TablesLabel people={people} />
+        </NavLink>
+        <NavLink to={MORE}>More</NavLink>
+      </div>
+    );
   return (
     <div className={`${css.nav} ${inGame ? css.inGame : ""}`}>
       <Link href="/" className={css.wordmark}>
