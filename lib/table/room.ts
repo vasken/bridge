@@ -97,8 +97,9 @@ export type Room = {
   declined?: Record<string, number>;
   /** The seat each person has had in this deal: nobody may see two of its hands. */
   dealtTo?: Record<string, Seat>;
-  /** Who wants the person in each seat removed. */
-  votes?: Partial<Record<Seat, string[]>>;
+  /** Who wants each person removed. It outlasts their leaving the table, or they could
+   *  start afresh by standing up. */
+  votes?: Record<string, string[]>;
   removed?: string[];
 };
 
@@ -192,14 +193,18 @@ function handOver(before: Room, after: Room, now: number): Room {
 }
 
 /** Empties a seat; if a hand is being played, a bot takes over. */
+const emptySeat = (room: Room, seat: Seat, now: number) =>
+  handOver(room, setSeat(room, seat, null), now);
+
+/** Someone leaves the table. Their votes go with them, but not those against them. */
 function vacate(room: Room, seat: Seat, now: number): Room {
+  const left = emptySeat(room, seat, now);
+  if (!room.votes) return left;
   const leaver = room.seats[seat]?.playerId;
-  const votes = Object.fromEntries(
-    Object.entries(room.votes ?? {})
-      .filter(([target]) => target !== seat)
-      .map(([target, voters]) => [target, voters.filter((voter) => voter !== leaver)]),
-  );
-  return handOver(room, { ...setSeat(room, seat, null), ...(room.votes && { votes }) }, now);
+  const votes = Object.entries(room.votes)
+    .map(([target, voters]) => [target, voters.filter((voter) => voter !== leaver)] as const)
+    .filter(([, voters]) => voters.length > 0);
+  return { ...left, votes: Object.fromEntries(votes) };
 }
 
 const omit = <T,>(record: Record<string, T> | undefined, key: string) =>
@@ -383,7 +388,7 @@ export function applyMessage(
     const occupant = room.seats[message.seat];
     if (occupant && occupant.playerId !== playerId)
       return refuse(`${occupant.name} has that seat.`);
-    const left = seat ? vacate(room, seat, now) : room;
+    const left = seat ? emptySeat(room, seat, now) : room;
     return {
       room: setSeat(left, message.seat, {
         playerId,
@@ -429,7 +434,7 @@ export function applyMessage(
     case "voteRemove": {
       const target = room.seats[message.seat];
       if (!isPublic(room) || !target || message.seat === seat) return unchanged;
-      const before = room.votes?.[message.seat] ?? [];
+      const before = room.votes?.[target.playerId] ?? [];
       if (before.includes(playerId) === message.on) return unchanged;
       const voters = message.on
         ? [...before, playerId]
@@ -437,9 +442,10 @@ export function applyMessage(
       const others = SEAT_ORDER.filter((each) => each !== message.seat && isPersonIn(room)(each));
       // Two votes at least, so that nobody can remove another person alone.
       if (voters.length < 2 || voters.length * 2 <= others.length)
-        return { room: { ...room, votes: { ...room.votes, [message.seat]: voters } } };
+        return { room: { ...room, votes: { ...room.votes, [target.playerId]: voters } } };
       const removed = [...(room.removed ?? []), target.playerId].slice(-MAX_REMOVED);
-      return { room: { ...vacate(room, message.seat, now), removed } };
+      const left = vacate(room, message.seat, now);
+      return { room: { ...left, votes: omit(left.votes, target.playerId), removed } };
     }
 
     case "setSystem":
@@ -669,8 +675,8 @@ export function viewRoom(
       connected: connected.has(occupant.playerId),
       standIn: occupant.standIn,
       canStandIn: canStandInFor(room, each, around),
-      votes: room.votes?.[each]?.length ?? 0,
-      yourVote: room.votes?.[each]?.includes(playerId) ?? false,
+      votes: (occupant && room.votes?.[occupant.playerId]?.length) ?? 0,
+      yourVote: (occupant && room.votes?.[occupant.playerId]?.includes(playerId)) ?? false,
     };
   }
   const { game } = room;

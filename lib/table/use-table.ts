@@ -2,7 +2,13 @@
 
 import * as React from "react";
 import { load, save } from "@/components/bridge-design/storage";
-import type { BotJob, ClientMessage, ServerMessage, TableView } from "./protocol";
+import {
+  CONNECTION_REPLACED,
+  type BotJob,
+  type ClientMessage,
+  type ServerMessage,
+  type TableView,
+} from "./protocol";
 import { withLastTrickDown } from "./view";
 
 // How long a finished trick stays on the table.
@@ -42,6 +48,8 @@ export function useTable(
     let token = load(tokenKey);
     let finished = false;
     let failures = 0;
+    /** The player has too many tabs here; this one waits until it is looked at again. */
+    let parked = false;
     let socket: WebSocket | null = null;
     let retry: ReturnType<typeof setTimeout> | undefined;
     let pong: ReturnType<typeof setTimeout> | undefined;
@@ -89,6 +97,7 @@ export function useTable(
 
     const connect = () => {
       clearTimeout(retry);
+      parked = false;
       const opened = new WebSocket(
         `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/api/tables/${id}/socket`,
       );
@@ -99,7 +108,11 @@ export function useTable(
         clearTimeout(pong);
         if (data !== "pong") receive(opened, JSON.parse(String(data)));
       };
-      opened.onclose = () => opened === socket && dropped();
+      opened.onclose = ({ code }) => {
+        if (opened !== socket) return;
+        parked = code === CONNECTION_REPLACED;
+        dropped();
+      };
     };
 
     const dropped = () => {
@@ -109,6 +122,7 @@ export function useTable(
       clearTimeout(pong);
       if (finished) return;
       setStatus("lost");
+      if (parked) return;
       failures++;
       const wait = Math.min(MAX_RETRY_MS, 500 * 2 ** failures) * (0.7 + 0.3 * Math.random());
       clearTimeout(retry);
@@ -129,15 +143,17 @@ export function useTable(
       pong = setTimeout(dropped, PONG_MS);
     };
     const pinging = setInterval(() => visible() && check(), PING_MS);
+    const lookedAt = () => (parked ? connect() : check());
     const onVisibility = () => {
       say({ type: "presence", visible: visible() });
-      if (visible()) check();
+      if (visible()) lookedAt();
     };
     const onOnline = () => {
       if (!socket) connect();
       else check();
     };
     document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("focus", lookedAt);
     window.addEventListener("online", onOnline);
     connect();
 
@@ -148,6 +164,7 @@ export function useTable(
       clearTimeout(pong);
       clearTimeout(trickTimer);
       document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("focus", lookedAt);
       window.removeEventListener("online", onOnline);
       const old = socket;
       socket = socketRef.current = null;

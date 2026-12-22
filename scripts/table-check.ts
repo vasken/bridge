@@ -5,6 +5,8 @@
 import assert from "node:assert/strict";
 import { SEAT_ORDER } from "../components/bridge-design/game-engine";
 import type { Seat } from "../components/bridge-design/tokens";
+import { MAX_CONNECTIONS, MAX_EACH } from "../lib/table/connections";
+import { CONNECTION_REPLACED } from "../lib/table/protocol";
 import { newGuest, Player, post, SERVER, until } from "./player";
 
 async function newTable() {
@@ -268,7 +270,50 @@ async function vanish() {
   bob.leave();
 }
 
-const checks = { fourPlayers, claims, dropAndStandIn, botTimeout, badRequests, joinMidHand, sameChair, asking, listing, onlyGuests, vanish };
+/** Standing up and sitting down again does not clear the votes against someone. */
+async function votes() {
+  const cookies = await Promise.all([newGuest(), newGuest(), newGuest()]);
+  const id = await publicTable("open", cookies[0]);
+  const [ann, bob, cat] = await Promise.all(
+    ["Ann", "Bob", "Cat"].map((name, i) => new Player(id, name, cookies[i]).connect()),
+  );
+  for (const p of [ann, bob, cat]) await join(p);
+  const bobs = () => ann.table!.seats[bob.table!.seat!];
+  ann.send({ type: "voteRemove", seat: bob.table!.seat!, on: true });
+  await until("the vote counts", () => bobs()?.votes === 1);
+  bob.send({ type: "stand" });
+  await until("Bob stands", () => !bob.table!.seat);
+  await join(bob);
+  await until("the vote still counts", () => bobs()?.votes === 1);
+  cat.send({ type: "voteRemove", seat: bob.table!.seat!, on: true });
+  await until("Bob is removed", () => !bob.table!.seat);
+  for (const p of [ann, bob, cat]) p.leave();
+}
+
+/** A player gets in however many onlookers there are, but only so many times. */
+async function manyTabs() {
+  const cookie = await newGuest();
+  const ann = await new Player(await publicTable("open", cookie), "Ann", cookie).connect();
+  await join(ann);
+  const watcher = await newGuest();
+  const onlookers: Player[] = [];
+  while (onlookers.length < MAX_CONNECTIONS - 1)
+    onlookers.push(await new Player(ann.id, "Eve", watcher).connect());
+  await assert.rejects(new Player(ann.id, "Eve", watcher).connect(), "the table is full");
+  const tabs = [ann];
+  while (tabs.length < 12) {
+    const tab = await new Player(ann.id, "Ann", cookie).connect();
+    assert.equal(tab.table!.seat, ann.table!.seat);
+    tabs.push(tab);
+  }
+  const extra = tabs.length - MAX_EACH;
+  await until("the oldest are closed", () => tabs.filter((tab) => tab.closed !== null).length === extra);
+  assert.deepEqual(tabs.map(({ closed }) => closed), tabs.map((_, i) => (i < extra ? CONNECTION_REPLACED : null)));
+  assert.ok(onlookers.every(({ closed }) => closed === null));
+  for (const p of [...tabs, ...onlookers]) p.leave();
+}
+
+const checks = { fourPlayers, claims, dropAndStandIn, botTimeout, badRequests, joinMidHand, sameChair, asking, listing, onlyGuests, votes, manyTabs, vanish };
 let failed = false;
 const run = async (name: string, check: () => Promise<void>) => {
   const start = Date.now();

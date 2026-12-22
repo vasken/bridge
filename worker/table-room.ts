@@ -3,9 +3,15 @@
 import { DurableObject } from "cloudflare:workers";
 import type { BridgeSystem } from "@/components/bridge-design/rbb-core";
 import { SEAT_ORDER } from "@/components/bridge-design/game-engine";
+import { makeWay } from "@/lib/table/connections";
 import { listingOf, RENEW_MS } from "@/lib/table/lobby";
 import { MessageLimit } from "@/lib/table/message-limit";
-import { parseClientMessage, type Access, type ServerMessage } from "@/lib/table/protocol";
+import {
+  CONNECTION_REPLACED,
+  parseClientMessage,
+  type Access,
+  type ServerMessage,
+} from "@/lib/table/protocol";
 import {
   applyMessage,
   assignBot,
@@ -32,14 +38,13 @@ const KEEP = {
   public: { ms: HOUR, slack: HOUR / 12 },
 };
 const REPORT_RETRY_MS = 30_000;
-const MAX_CONNECTIONS = 40;
 /** Set by worker/tables.ts for guests with a genuine cookie, and by nothing else. */
 export const GUEST_HEADER = "x-bridge-guest";
 
 /** Kept with each connection, so it survives the table sleeping. */
-type Connection = { guest?: string | null; playerId: string; visible: boolean };
+type Connection = { guest?: string | null; playerId: string; visible: boolean; at?: number };
 /** Before a browser has said hello. */
-type Arrival = { guest: string | null; playerId: null };
+type Arrival = { guest: string | null; playerId: null; at: number };
 
 type Details = { id: string; lobby: string };
 /** The last report to the lobby. A null `listing` means that it did not arrive. */
@@ -102,13 +107,21 @@ export class TableRoom extends DurableObject<TablesEnv> {
   async fetch(request: Request): Promise<Response> {
     if (!this.room) return new Response("No such table", { status: 404 });
     const guest = request.headers.get(GUEST_HEADER);
-    // Onlookers must not be able to keep a player out.
-    const isPlayer = guest !== null && isPublic(this.room) && seatOf(this.room, guest) !== null;
-    if (!isPlayer && this.ctx.getWebSockets().length >= MAX_CONNECTIONS)
-      return new Response("This table is full", { status: 503 });
+    const { room } = this;
+    const open = this.ctx.getWebSockets().flatMap((socket) => {
+      const arrived = socket.deserializeAttachment() as Connection | Arrival | null;
+      return arrived ? [{ ...arrived, socket }] : [];
+    });
+    const extra = makeWay(open, guest, (each) => isPublic(room) && seatOf(room, each) !== null);
+    if (!extra) return new Response("This table is full", { status: 503 });
+    for (const { socket } of extra) {
+      // It can still be listed for a while, so forget who it was.
+      socket.serializeAttachment(null);
+      socket.close(CONNECTION_REPLACED, "Open in too many places");
+    }
     const { 0: client, 1: server } = new WebSocketPair();
     this.ctx.acceptWebSocket(server);
-    server.serializeAttachment({ guest, playerId: null } satisfies Arrival);
+    server.serializeAttachment({ guest, playerId: null, at: Date.now() } satisfies Arrival);
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -127,10 +140,12 @@ export class TableRoom extends DurableObject<TablesEnv> {
     this.keep(this.room, Date.now());
 
     if (message.type === "hello") {
-      const { guest = null } = (socket.deserializeAttachment() ?? {}) as Partial<Arrival>;
+      const arrived = socket.deserializeAttachment() as Connection | Arrival | null;
+      if (!arrived) return; // It is being closed.
+      const { guest = null, at } = arrived;
       const token = isPublic(this.room) ? null : (message.token ?? crypto.randomUUID());
       const playerId = token ?? guest ?? `onlooker-${crypto.randomUUID()}`;
-      socket.serializeAttachment({ guest, playerId, visible: message.visible } satisfies Connection);
+      socket.serializeAttachment({ guest, playerId, visible: message.visible, at } satisfies Connection);
       this.send(socket, { type: "welcome", token });
       await this.update(welcomeBack(this.room, playerId));
       return;
@@ -206,7 +221,8 @@ export class TableRoom extends DurableObject<TablesEnv> {
   private async update(changed: Room, quiet = false) {
     const now = Date.now();
     const connections = this.connections();
-    const { room: ticked, nextAt } = tick(changed, { now, connected: this.connected() });
+    const connected = new Set(connections.map(({ playerId }) => playerId));
+    const { room: ticked, nextAt } = tick(changed, { now, connected });
     // A hidden tab may be too slow to run a bot, so it is the last resort. A bot's
     // hand is best shown to dummy, who has nothing left to decide.
     const dummy = idleDummy(ticked);
@@ -239,7 +255,8 @@ export class TableRoom extends DurableObject<TablesEnv> {
       this.expiresAt,
     ]);
     if (!quiet || room !== before)
-      for (const connection of connections) this.sendTable(connection.socket, connection);
+      for (const connection of connections)
+        this.sendTable(connection.socket, connection, connected);
 
     const job = ask && nextBotJob(room);
     const runner = job && runners.find(({ playerId }) => playerId === ask);
@@ -292,9 +309,13 @@ export class TableRoom extends DurableObject<TablesEnv> {
     );
   }
 
-  private sendTable(socket: WebSocket, { playerId, guest }: Connection) {
+  private sendTable(
+    socket: WebSocket,
+    { playerId, guest }: Connection,
+    connected: ReadonlySet<string> = this.connected(),
+  ) {
     if (!this.room) return;
-    const around = { now: Date.now(), connected: this.connected(), guest: !!guest };
+    const around = { now: Date.now(), connected, guest: !!guest };
     this.send(socket, { type: "table", table: viewRoom(this.room, playerId, around) });
   }
 

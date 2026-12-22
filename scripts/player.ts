@@ -15,6 +15,8 @@ export class Player {
   errors: string[] = [];
   jobs: BotJob[] = [];
   token: string | null = null;
+  /** Why the server closed the connection, if it did. */
+  closed: number | null = null;
   /** Whether to play, and to answer for bots, without being told to. */
   plays = true;
   runsBots = true;
@@ -33,6 +35,7 @@ export class Player {
       // Node accepts headers here, though browsers and the types do not.
       headers: this.cookie ? { Cookie: this.cookie } : {},
     } as unknown as string[]);
+    this.socket.onclose = ({ code }) => (this.closed = code);
     this.socket.onmessage = ({ data }) => this.receive(JSON.parse(String(data)));
     await new Promise((resolve, reject) => {
       this.socket.onopen = resolve;

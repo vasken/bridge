@@ -15,6 +15,8 @@ import {
 
 export const MAX_MESSAGE = 1024;
 export const MAX_NAME = 20;
+/** Closes a connection because the player has the table open in too many places. */
+export const CONNECTION_REPLACED = 4001;
 /** How long a player may hold up the table before a bot can be asked to play. */
 export const IDLE_MS = 60_000;
 

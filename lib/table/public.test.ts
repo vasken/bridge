@@ -18,6 +18,7 @@ import {
   type Listing,
   type Promised,
 } from "./lobby";
+import { makeWay, MAX_ALL, MAX_CONNECTIONS, MAX_EACH, type Open } from "./connections";
 import { MessageLimit } from "./message-limit";
 import { inOrder, partnersAt, refresh, type ShownTable } from "./table-list";
 import { nameIsAllowed } from "./names";
@@ -219,14 +220,69 @@ test("removing someone takes two votes and most of the others", () => {
   const two = join(join(table(), "Ann"), "Bob");
   const once = must(two, "Ann", vote("S"));
   assert.equal(seatFor(once, "Bob"), "S", "one person cannot remove another");
-  assert.equal(must(once, "Ann", vote("S", false)).votes!.S!.length, 0);
+  assert.equal(must(once, "Ann", vote("S", false)).votes!["secret-Bob"].length, 0);
   assert.equal(send(two, "Ann", vote("N")).room, two);
 
   const four = join(join(once, "Cat"), "Dan");
   const gone = must(four, "Cat", vote("S"));
   assert.equal(gone.seats.S, null);
   assert.match(send(gone, "Bob", { type: "join", name: "Bob" }).refused!, /removed/);
-  assert.equal(must(four, "Ann", { type: "stand" }).votes!.S!.length, 0, "leavers take their votes");
+  assert.deepEqual(must(four, "Ann", { type: "stand" }).votes, {}, "leavers take their votes");
+});
+
+test("nobody escapes votes by leaving the seat", () => {
+  const against = (room: Room, name: string) =>
+    viewRoom(room, "secret-Ann", { now: 0, connected: all }).seats[seatFor(room, name)!]!;
+  const vote = (seat: Seat): ClientMessage => ({ type: "voteRemove", seat, on: true });
+  const three = sit(sit(sit(table(), "Ann", "N"), "Bob", "S"), "Cat", "E");
+  const voted = must(three, "Ann", vote("S"));
+
+  const back = sit(must(voted, "Bob", { type: "stand" }), "Bob", "S");
+  const moved = sit(voted, "Bob", "W");
+  const same = sit(voted, "Bob", "S");
+  for (const room of [back, moved, same]) {
+    assert.equal(against(room, "Bob").votes, 1);
+    assert.equal(against(room, "Bob").yourVote, true);
+    const gone = must(room, "Cat", vote(seatFor(room, "Bob")!));
+    assert.equal(seatFor(gone, "Bob"), null);
+    assert.deepEqual(gone.votes, {});
+  }
+
+  const stood = must(voted, "Bob", { type: "stand" });
+  assert.equal(against(sit(stood, "Dan", "S"), "Dan").votes, 0, "the next person has none");
+  assert.equal(against(sit(voted, "Ann", "W"), "Bob").votes, 1, "a voter who moves keeps the vote");
+});
+
+test("a player can always connect, but not without end", () => {
+  const open = (guest: string | null, count: number, visible = true) =>
+    Array.from({ length: count }, (_, at) => ({ guest, visible, at }));
+  const isPlayer = (guest: string) => guest.startsWith("player");
+  const from = (connections: Open[], guest: string | null) => makeWay(connections, guest, isPlayer);
+
+  assert.deepEqual(from(open(null, MAX_CONNECTIONS - 1), "eve"), []);
+  assert.equal(from(open(null, MAX_CONNECTIONS), "eve"), null);
+  assert.equal(from(open("player1", MAX_CONNECTIONS), null), null);
+  assert.deepEqual(from(open(null, MAX_CONNECTIONS), "player1"), []);
+
+  const tabs = open("player1", MAX_EACH);
+  assert.deepEqual(from(tabs.slice(1), "player1"), []);
+  assert.deepEqual(from(tabs, "player1"), [tabs[0]], "the oldest goes");
+  tabs[2].visible = false;
+  assert.deepEqual(from(tabs, "player1"), [tabs[2]], "or first a hidden one");
+  assert.deepEqual(from(tabs, "player2"), [], "nobody else's");
+
+  // Whoever comes, and however often, a table never holds more than MAX_ALL.
+  let held: Open[] = [];
+  for (let at = 0; at < 500; at++) {
+    const guest = at % 3 ? `player${at % 4}` : `guest${at}`;
+    const extra = from(held, guest);
+    if (extra) held = [...held.filter((each) => !extra.includes(each)), { guest, visible: true, at }];
+    assert.ok(held.length <= MAX_ALL);
+  }
+  const full = [...open("eve", MAX_ALL - MAX_EACH), ...open("player1", MAX_EACH)];
+  const [closed, ...more] = from(full, "player2")!;
+  assert.equal(more.length, 0);
+  assert.equal(closed.guest, "eve", "an onlooker makes way");
 });
 
 test("dummy has nothing to do, so is the best to run bots", () => {
