@@ -36,7 +36,7 @@ import {
   holdSeat,
   idleDummy,
   nextBotJob,
-  playedTogether,
+  hasPlayedWith,
   putOut,
   seatOf,
   tick,
@@ -140,8 +140,14 @@ test("a suspended guest gets no seat, and loses the one they have", () => {
     assert.deepEqual(letIn.room.requests, []);
   }
   assert.deepEqual(putOut(waiting, "secret-Bob", 0).requests, []);
-  assert.ok(playedTogether(playing, "secret-Ann", "secret-Bob"));
-  assert.ok(!playedTogether(join(playing, "Cat"), "secret-Ann", "secret-Eve"));
+  assert.ok(!hasPlayedWith(playing, "secret-Ann", "secret-Bob"), "only sat there so far");
+  const [first, second] = playing.seats[playing.game!.turnSeat!]?.name === "Ann" ? ["Ann", "Bob"] : ["Bob", "Ann"];
+  const called = applyMessage(playing, `secret-${first}`, { type: "call", turn: playing.turn, bid: { kind: "pass" } }, { now: 0, connected: all, guest: true, rng: seededRng(1) }).room;
+  if (called !== playing) {
+    assert.ok(hasPlayedWith(called, `secret-${first}`, `secret-${second}`));
+    assert.ok(!hasPlayedWith(called, `secret-${second}`, `secret-${first}`));
+    assert.ok(!hasPlayedWith(called, `secret-${first}`, "secret-Eve"));
+  }
 });
 
 test("someone sees whom they have reported and blocked, and nobody else does", () => {

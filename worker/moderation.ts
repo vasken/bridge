@@ -72,7 +72,11 @@ export class Moderation extends DurableObject<TablesEnv> {
          emailed = CASE WHEN emailed > ? THEN emailed ELSE 0 END`,
       target, reporter, name, reason, table, now, Number(played), network, now - DAY,
     );
-    if (!this.keptOut(target) && enoughReports(this.reportsOn(target), now)) this.setState(target, "held");
+    if (!this.keptOut(target) && enoughReports(this.reportsOn(target), now)) {
+      this.setState(target, "held");
+      // The owner has to hear of this one, whatever was sent before.
+      this.sql.exec("UPDATE reports SET emailed = 0 WHERE target = ? AND reporter = ?", target, reporter);
+    }
     await this.wakeBy(now);
     const suspended = this.keptOut(target);
     log("reported", { reason, suspended });

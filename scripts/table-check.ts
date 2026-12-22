@@ -303,6 +303,12 @@ async function reports() {
   // Reports by people who never played with her don't count.
   eve.send({ type: "deal", turn: eve.table!.turn });
   await until("a hand is dealt", () => eve.table!.handInProgress);
+  for (const player of [eve, ...others, eve, ...others]) {
+    const mine = () => player.table!.game?.turnSeat === player.table!.seat;
+    if (mine()) player.send({ type: "call", turn: player.table!.turn, bid: { kind: "pass" } });
+    await until("the call is made", () => !mine());
+  }
+  await until("everyone has passed", () => !eve.table!.handInProgress);
   const seat = eve.table!.seat!;
   for (const [i, player] of others.entries()) {
     assert.equal(eve.table!.seat, seat, `${i} reports are not enough`);

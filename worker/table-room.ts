@@ -26,7 +26,7 @@ import {
   idleDummy,
   isPublic,
   nextBotJob,
-  playedTogether,
+  hasPlayedWith,
   putOut,
   seatOf,
   tick,
@@ -250,7 +250,7 @@ export class TableRoom extends DurableObject<TablesEnv> {
       target,
       name,
       reason,
-      played: !!this.room && playedTogether(this.room, reporter, target),
+      played: !!this.room && hasPlayedWith(this.room, reporter, target),
       network,
     });
     if (suspended && this.room) await this.update(putOut(this.room, target, Date.now()));

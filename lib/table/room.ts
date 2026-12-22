@@ -98,6 +98,8 @@ export type Room = {
   declined?: Record<string, number>;
   /** The seat each person has had in this deal: nobody may see two of its hands. */
   dealtTo?: Record<string, Seat>;
+  /** Who has made a call or played a card in this deal, at a public table. */
+  active?: string[];
   /** Who wants each person removed. It outlasts their leaving the table, or they could
    *  start afresh by standing up. */
   votes?: Record<string, string[]>;
@@ -345,9 +347,9 @@ function applyMove(room: Room, game: GameState, move: Move, now: number): Room {
   return advance(room, next, now);
 }
 
-/** Whether two people have both had a seat in this deal. */
-export const playedTogether = ({ dealtTo = {} }: Room, one: string, other: string) =>
-  one in dealtTo && other in dealtTo;
+/** Whether someone has really played in this deal, and with this other person. */
+export const hasPlayedWith = ({ dealtTo = {}, active = [] }: Room, playerId: string, other: string) =>
+  active.includes(playerId) && other in dealtTo;
 
 /** Removes someone who may no longer play at public tables. */
 export function putOut(before: Room, playerId: string, now: number): Room {
@@ -512,7 +514,7 @@ export function applyMessage(
           return occupant ? [[occupant.playerId, each]] : [];
         }),
       );
-      return { room: { ...dealt, dealtTo } };
+      return { room: { ...dealt, dealtTo, active: [] } };
     }
 
     case "call":
@@ -535,7 +537,10 @@ export function applyMessage(
           ? { type: "SUBMIT_CALL", seat: turnSeat, bid: message.bid }
           : { type: "PLAY_CARD", seat: turnSeat, card: message.card };
       if (!isLegalMove(game, move)) return byBot ? unchanged : refuse("You can’t do that now.");
-      return { room: applyMove(room, game, move, now) };
+      const moved = applyMove(room, game, move, now);
+      const { active } = room;
+      const isNew = !byBot && active && !active.includes(playerId);
+      return { room: isNew ? { ...moved, active: [...active, playerId] } : moved };
     }
 
     case "claim": {
