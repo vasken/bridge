@@ -1,15 +1,227 @@
-/* The colours of the whole site. Amber always means "your move", so a screen has
-   one amber thing at most; red is only for red suits and vulnerability. */
+/* The colours of the whole site. Every theme sets the same names, and nothing else in
+   the site holds a colour of its own, apart from the icons, the share image and the
+   manifest, which use Linen. Each theme has a light and a dark version: <html> holds
+   data-theme and data-mode, and an element with its own data-theme shows that theme.
+
+   Amber always means "your move", so a screen has one amber thing at most; red is only
+   for red suits and vulnerability. Text on the cloth and the trays is --fg or
+   --on-cloth, dark in a light theme, so never write it as white. */
+
+:root,
+[data-theme="linen"] {
+  /* The table, and the bars and panels on it. */
+  --cloth: #ddd0bc;
+  --tray: #cbbaa2;
+  --fg: #3b2f27;
+  --on-cloth: #56483c;
+  /* Cards. */
+  --stock: #fffdf8;
+  --ink: #3b2f27;
+  --ink-soft: #6f6157;
+  --back: #7b909e;
+  /* Headings and links on a sheet. */
+  --strong: #4a6170;
+  --pip-red: #b0453d;
+  --amber: #eebb69;
+  /* Amber as a thin line or as words, where the fill would be too pale. */
+  --amber-line: #7d4a06;
+  --pass: #54785a;
+  --redouble: #5a72a0;
+  /* For shadows and dimming: rgb(var(--shade) / 0.3). */
+  --shade: 92 68 44;
+  /* A button's fill, that fill under the pointer, a sunken track, a dashed outline. */
+  --lift: rgb(92 68 44 / 0.14);
+  --lift-more: rgb(92 68 44 / 0.24);
+  --well: rgb(92 68 44 / 0.2);
+  --dash: rgb(92 68 44 / 0.5);
+}
+
+[data-theme="apricot"] {
+  --cloth: #ebc9a8;
+  --tray: #dbb089;
+  --fg: #46291b;
+  --on-cloth: #633d29;
+  --stock: #fffaf2;
+  --ink: #46291b;
+  --ink-soft: #7a5c4b;
+  --back: #6d8f89;
+  --strong: #3f645e;
+  --pip-red: #ae3d3a;
+  --amber: #ffe196;
+  --amber-line: #7a4100;
+  --pass: #55775a;
+  --redouble: #5f719c;
+  --shade: 120 66 30;
+  --lift: rgb(120 66 30 / 0.14);
+  --lift-more: rgb(120 66 30 / 0.24);
+  --well: rgb(120 66 30 / 0.2);
+  --dash: rgb(120 66 30 / 0.5);
+}
+
+[data-theme="sage"] {
+  --cloth: #b4b592;
+  --tray: #9da07b;
+  --fg: #2d2e1c;
+  --on-cloth: #333520;
+  --stock: #fdfaf0;
+  --ink: #33301f;
+  --ink-soft: #66634f;
+  /* Browner than it might be, to stay clear of the red of a vulnerable side. */
+  --back: #86705c;
+  --strong: #565b30;
+  --pip-red: #a8403a;
+  --amber: #f5cd7c;
+  --amber-line: #633a00;
+  --pass: #4c7050;
+  --redouble: #566d99;
+  --shade: 60 62 34;
+  --lift: rgb(60 62 34 / 0.14);
+  --lift-more: rgb(60 62 34 / 0.24);
+  --well: rgb(60 62 34 / 0.2);
+  --dash: rgb(60 62 34 / 0.5);
+}
+
+[data-theme="mushroom"] {
+  --cloth: #706057;
+  --tray: #584a42;
+  --fg: #fbf4ea;
+  --on-cloth: #eee2d4;
+  --stock: #f5ecdf;
+  --ink: #3a2f29;
+  --ink-soft: #6b5d53;
+  --back: #71857a;
+  --strong: #584a42;
+  --pip-red: #ad433b;
+  --amber: #e8b86f;
+  --amber-line: #e8b86f;
+  --pass: #55775a;
+  --redouble: #5a72a0;
+  --shade: 40 28 20;
+  --lift: rgb(255 255 255 / 0.12);
+  --lift-more: rgb(255 255 255 / 0.22);
+  --well: rgb(0 0 0 / 0.25);
+  --dash: rgb(255 255 255 / 0.4);
+}
+
+/* The rest follow from a theme's own colours. */
 :root {
-  --cloth: #17505a;
-  --tray: #0f3a43;
-  --on-cloth: #bfd6d8;
-  --stock: #ffffff;
-  --ink: #17191f;
-  --ink-soft: #565c66;
-  --pip-red: #c4202e;
-  --amber: #f4b740;
-  --pass: #1c7c45;
-  --redouble: #2c5fb8;
-  --back: #8b2231;
+  --on-colour: #fffdf8; /* Text on red, green, blue or --fill. */
+  /* A sheet of reading matter: the results, the analysis, a dialog. By day it is the
+     same paper as the cards. */
+  --sheet: var(--stock);
+  --text: var(--ink);
+  --text-soft: var(--ink-soft);
+  --sheet-red: var(--pip-red);
+  --fill: var(--strong); /* Behind a chosen row. */
+  --raise: rgb(255 255 255 / 0.45); /* A panel on a sheet. */
+  --faint: color-mix(in srgb, var(--text) 7%, var(--sheet));
+  --line: color-mix(in srgb, var(--text) 18%, var(--sheet));
+  --amber-lit: color-mix(in srgb, var(--amber) 80%, white);
+  --amber-tint: color-mix(in srgb, var(--amber) 35%, var(--stock));
+  --dim: rgb(var(--shade) / 0.28);
+}
+
+/* Dark mode. Cards stay pale, only dimmer, as they would be under a low lamp; sheets
+   turn dark, since a page of pale paper would glare. Print keeps the light colours. */
+@media screen {
+  [data-mode="dark"] {
+    color-scheme: dark;
+    --on-colour: #f6eee2;
+    --amber-line: var(--amber);
+    --fill: color-mix(in srgb, var(--strong) 38%, var(--cloth));
+    --raise: rgb(255 255 255 / 0.05);
+    --dim: rgb(var(--shade) / 0.42);
+    --lift: rgb(255 255 255 / 0.1);
+    --lift-more: rgb(255 255 255 / 0.18);
+    --well: rgb(0 0 0 / 0.28);
+    --dash: rgb(255 255 255 / 0.36);
+  }
+
+  [data-mode="dark"][data-theme="linen"],
+  [data-mode="dark"] [data-theme="linen"] {
+    --cloth: #32302c;
+    --tray: #423f39;
+    --fg: #ece4d8;
+    --on-cloth: #c6bcad;
+    --stock: #d8cebf;
+    --ink: #2e2722;
+    --ink-soft: #5b5047;
+    --back: #566a78;
+    --sheet: #3b3833;
+    --text: #e8dfd2;
+    --text-soft: #b9ae9f;
+    --strong: #a9c0cd;
+    --sheet-red: #e8958b;
+    --pip-red: #97332d;
+    --amber: #dcab5e;
+    --pass: #4b6e51;
+    --redouble: #50678f;
+    --shade: 14 12 10;
+  }
+
+  [data-mode="dark"][data-theme="apricot"],
+  [data-mode="dark"] [data-theme="apricot"] {
+    --cloth: #3b271d;
+    --tray: #4e3528;
+    --fg: #f3e2d0;
+    --on-cloth: #d8bda5;
+    --stock: #e0cdb6;
+    --ink: #3a2116;
+    --ink-soft: #634837;
+    --back: #4d6f69;
+    --sheet: #452f24;
+    --text: #efddca;
+    --text-soft: #c9ab93;
+    --strong: #9dc4bb;
+    --sheet-red: #ee9a8a;
+    --pip-red: #942d2b;
+    --amber: #e9c06c;
+    --pass: #4a6c4f;
+    --redouble: #546791;
+    --shade: 20 9 3;
+  }
+
+  [data-mode="dark"][data-theme="sage"],
+  [data-mode="dark"] [data-theme="sage"] {
+    --cloth: #2b2d20;
+    --tray: #3a3d2c;
+    --fg: #e6e6d2;
+    --on-cloth: #bfc1a4;
+    --stock: #d6d2bd;
+    --ink: #2a291a;
+    --ink-soft: #545240;
+    --back: #6a5746;
+    --sheet: #343727;
+    --text: #e2e2cd;
+    --text-soft: #b0b296;
+    --strong: #c0c78f;
+    --sheet-red: #e59284;
+    --pip-red: #8f302b;
+    --amber: #dcb565;
+    --pass: #456849;
+    --redouble: #4e6490;
+    --shade: 10 11 5;
+  }
+
+  [data-mode="dark"][data-theme="mushroom"],
+  [data-mode="dark"] [data-theme="mushroom"] {
+    --cloth: #37292a;
+    --tray: #473738;
+    --fg: #f0e4de;
+    --on-cloth: #cdb9b2;
+    --stock: #d8c9bd;
+    --ink: #33272a;
+    --ink-soft: #5e4e4b;
+    --back: #586b62;
+    --sheet: #403132;
+    --text: #ebded7;
+    --text-soft: #bfaaa4;
+    --strong: #d3b9b0;
+    --sheet-red: #ea968c;
+    --pip-red: #95332e;
+    --amber: #d8a75f;
+    --pass: #4a6b4f;
+    --redouble: #526890;
+    --shade: 16 9 9;
+  }
 }

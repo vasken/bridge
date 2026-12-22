@@ -5,6 +5,7 @@ import * as React from "react";
 import { loadFloor } from "@/lib/table/create";
 import { SITE } from "@/lib/site";
 import css from "./Site.module.css";
+import { ThemePicker } from "./ThemePicker";
 
 export type Section = "solo" | "tables" | "analysis";
 
@@ -93,7 +94,8 @@ export function SiteLinks({ current, people }: Props) {
   );
 }
 
-/** The links in a header. `inGame` leaves out the site's name on a phone, for room. */
+/** The links in a header. On a phone, `inGame` leaves out the site's name, for room, and
+ *  the themes, which are among the game's own options. */
 export function SiteNav({ current, people, inGame = false }: Props & { inGame?: boolean }) {
   return (
     <div className={`${css.nav} ${inGame ? css.inGame : ""}`}>
@@ -114,6 +116,11 @@ export function SiteNav({ current, people, inGame = false }: Props & { inGame?: 
       </button>
       <div id="site-menu" popover="auto" className={css.menu}>
         <SiteLinks current={current} people={people} />
+        {!inGame && (
+          <div className={css.menuTheme}>
+            <ThemePicker />
+          </div>
+        )}
       </div>
     </div>
   );

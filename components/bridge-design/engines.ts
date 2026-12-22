@@ -8,7 +8,13 @@ import { callIsLegal } from "./game-state";
 import { chooseCard, mergeTallies } from "./monte-carlo";
 import type { CostlyPlay } from "./play-review";
 import type { PlayerView } from "./player-view";
-import type { AuctionContext, DealTable } from "./rbb-core";
+import type {
+  AuctionContext,
+  AuctionMeaning,
+  CallMeaning,
+  DealTable,
+  Reply,
+} from "./rbb-core";
 import type { BiddingMethods } from "./rbb.worker";
 import type { AuctionKnowledge } from "./sampler";
 import type { Bid, CardModel, Seat } from "./tokens";
@@ -95,6 +101,17 @@ export function resetBridgeEngines() {
   solvers = null;
   lastReading = null;
 }
+
+/** Explains the bidding to the player, from the calls alone. */
+export const explainer = {
+  auction: (context: AuctionContext): Promise<AuctionMeaning> =>
+    getBidder().call("explainAuction", context),
+  /** A call not made yet. */
+  call: (context: AuctionContext, bid: Bid): Promise<CallMeaning> =>
+    getBidder().call("explainCall", { context, bid }),
+  replies: (context: AuctionContext): Promise<Reply[]> =>
+    getBidder().call("expectedReplies", context),
+};
 
 export const engines: BridgeEngine = {
   async bid({ context, hand }) {

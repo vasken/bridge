@@ -3,6 +3,7 @@
 import Link from "next/link";
 import * as React from "react";
 import { SiteLinks, SiteNav, usePeople } from "@/components/site/SiteNav";
+import { ThemePicker } from "@/components/site/ThemePicker";
 import { AuctionResult, BridgeTable, SystemSwitch, TableAlert, UNDO_HINT } from "./BridgeTable";
 import { engines, resetBridgeEngines } from "./engines";
 import { dealRandomHands, deriveContract, isAuctionComplete, sideOf } from "./game-engine";
@@ -31,6 +32,7 @@ import css from "./Table.module.css";
 
 const SYSTEM_KEY = "bridge.system";
 const AUTO_BID_KEY = "bridge.autoBid";
+const LEARNING_KEY = "bridge.learning";
 
 const storedSystem = (): BridgeSystem => (load(SYSTEM_KEY) === "2/1" ? "2/1" : "SAYC");
 
@@ -64,6 +66,22 @@ export function SoloGame() {
     setAutoBid(on);
     save(AUTO_BID_KEY, on ? "on" : "off");
   };
+  const [learning, setLearning] = React.useState(() => load(LEARNING_KEY) === "on");
+  const learningSwitch = (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={learning}
+      className={css.switch}
+      onClick={() => {
+        setLearning(!learning);
+        save(LEARNING_KEY, learning ? "off" : "on");
+      }}
+    >
+      Learning mode
+      <span className={css.switchTrack} />
+    </button>
+  );
   const newDeal = () =>
     dispatch({ type: "NEW_HAND", deal: { hands: dealRandomHands(), system } });
 
@@ -237,7 +255,9 @@ export function SoloGame() {
               Bid my hand for me
               <span className={css.switchTrack} />
             </button>
+            {learningSwitch}
             <SystemSwitch labelled value={system} current={state.system} onChange={chooseSystem} />
+            <ThemePicker />
           </div>
           {state.phase !== "complete" && (
             <button type="button" className={css.quiet} onClick={newDeal}>
@@ -251,6 +271,7 @@ export function SoloGame() {
           <button type="button" className={css.quiet} onClick={newDeal}>
             New deal
           </button>
+          <div className={css.menuSwitch}>{learningSwitch}</div>
           <SiteLinks current="solo" people={people} />
         </>
       }
@@ -284,6 +305,7 @@ export function SoloGame() {
           </>
         ),
       }}
+      learning={learning}
       onUndo={undoTo ? undo : null}
       better={retry?.at === state ? retry.play : null}
       onCall={(bid) => choose({ type: "SUBMIT_CALL", seat: "S", bid })}

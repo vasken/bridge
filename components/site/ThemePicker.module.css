@@ -1,0 +1,136 @@
+.picker {
+  display: grid;
+  gap: 12px;
+  color: var(--fg);
+}
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 15px;
+  font-weight: 600;
+}
+.modes {
+  display: flex;
+  padding: 3px;
+  border-radius: 8px;
+  background: var(--well);
+}
+.modes button {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 5px;
+  color: var(--on-cloth);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.modes button[aria-pressed="true"] {
+  background: var(--stock);
+  color: var(--ink);
+}
+.themes {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+@media (pointer: coarse) {
+  .modes button {
+    height: 38px;
+  }
+}
+.choice {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  font-size: 13px;
+  line-height: 1.2;
+  text-align: center;
+  cursor: pointer;
+}
+.choice input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+/* A table in the colours of its own theme: data-theme sets them on it. */
+.table {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: 100%;
+  height: 48px;
+  border-radius: 6px;
+  background: var(--cloth);
+}
+.card,
+.back {
+  width: 19px;
+  height: 27px;
+  border-radius: 3px;
+}
+.card {
+  display: grid;
+  place-items: center;
+  background: var(--stock);
+  color: var(--pip-red);
+  font-size: 13px;
+  line-height: 1;
+}
+.back {
+  border: 1.5px solid var(--stock);
+  background: var(--back);
+}
+/* The rings are the page's colours, not the swatch's, so they are drawn by the label. */
+.choice::before {
+  content: "";
+  position: absolute;
+  inset: -3px -3px auto;
+  height: 54px;
+  border-radius: 9px;
+  pointer-events: none;
+}
+.choice:hover::before {
+  box-shadow: 0 0 0 2px var(--dash);
+}
+.choice:has(:checked)::before {
+  box-shadow: 0 0 0 2.5px var(--fg);
+}
+.choice:has(:focus-visible)::before {
+  outline: 3px solid var(--amber-line);
+  outline-offset: 4px;
+}
+
+.button {
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: 6px;
+  background: var(--lift);
+  color: var(--fg);
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.button:hover {
+  background: var(--lift-more);
+}
+.menu {
+  position: fixed;
+  inset: 62px 16px auto auto;
+  width: 320px;
+  padding: 16px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--tray);
+  box-shadow: 0 10px 28px rgb(var(--shade) / 0.5);
+}
+
+@media (max-width: 800px) {
+  .inHeader {
+    display: none;
+  }
+}

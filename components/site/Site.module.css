@@ -5,7 +5,7 @@
   flex-direction: column;
   min-height: 100dvh;
   background: var(--cloth);
-  color: #fff;
+  color: var(--fg);
   font-size: 17px;
   line-height: 1.45;
 }
@@ -17,7 +17,7 @@
 }
 .page :focus-visible,
 .nav :focus-visible {
-  outline: 3px solid var(--amber);
+  outline: 3px solid var(--amber-line);
   outline-offset: 2px;
 }
 
@@ -31,7 +31,7 @@
   min-height: 56px;
   padding: 0 24px;
   background: var(--tray);
-  color: #fff;
+  color: var(--fg);
 }
 .extra {
   display: flex;
@@ -64,11 +64,11 @@
   white-space: nowrap;
 }
 .link:hover {
-  background: rgb(255 255 255 / 0.1);
+  background: var(--lift);
 }
 .link[aria-current="page"] {
-  color: #fff;
-  box-shadow: inset 0 -3px #fff;
+  color: var(--fg);
+  box-shadow: inset 0 -3px var(--fg);
   border-radius: 0;
 }
 .count {
@@ -81,20 +81,23 @@
 .menu {
   position: fixed;
   inset: 60px auto auto 12px;
-  width: min(280px, 100vw - 24px);
+  width: min(320px, 100vw - 24px);
   padding: 8px;
   border: 0;
   border-radius: 8px;
   background: var(--tray);
-  box-shadow: 0 10px 28px rgb(4 18 22 / 0.5);
-  color: #fff;
+  box-shadow: 0 10px 28px rgb(var(--shade) / 0.5);
+  color: var(--fg);
   font-size: 17px;
+}
+.menuTheme {
+  padding: 14px 12px 10px;
 }
 .linkList {
   display: grid;
 }
 .linkList .link[aria-current="page"] {
-  box-shadow: inset 3px 0 #fff;
+  box-shadow: inset 3px 0 var(--fg);
 }
 
 .body {
@@ -148,17 +151,17 @@
   color: var(--ink);
 }
 .primary:hover {
-  background: #ffcb62;
+  background: var(--amber-lit);
 }
 .primary:disabled {
   opacity: 0.6;
 }
 .secondary {
-  background: rgb(255 255 255 / 0.12);
-  color: #fff;
+  background: var(--lift);
+  color: var(--fg);
 }
 .secondary:hover {
-  background: rgb(255 255 255 / 0.22);
+  background: var(--lift-more);
 }
 .textLink {
   font-weight: 600;

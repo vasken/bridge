@@ -1,5 +1,9 @@
 import tailwindcssAnimate from "tailwindcss-animate";
 
+/** A colour of the chosen theme (app/theme.css), which can take an opacity: bg-card/70. */
+const theme = (name) =>
+  `color-mix(in srgb, var(${name}) calc(<alpha-value> * 100%), transparent)`;
+
 /** @type {import('tailwindcss').Config} */
 const config = {
   darkMode: ["class"],
@@ -11,46 +15,18 @@ const config = {
   theme: {
     extend: {
       colors: {
-        border: "hsl(var(--border))",
-        input: "hsl(var(--input))",
-        ring: "hsl(var(--ring))",
-        background: "hsl(var(--background))",
-        foreground: "hsl(var(--foreground))",
-        primary: {
-          DEFAULT: "hsl(var(--primary))",
-          foreground: "hsl(var(--primary-foreground))",
-        },
-        secondary: {
-          DEFAULT: "hsl(var(--secondary))",
-          foreground: "hsl(var(--secondary-foreground))",
-        },
-        destructive: {
-          DEFAULT: "hsl(var(--destructive))",
-          foreground: "hsl(var(--destructive-foreground))",
-        },
-        muted: {
-          DEFAULT: "hsl(var(--muted))",
-          foreground: "hsl(var(--muted-foreground))",
-        },
-        accent: {
-          DEFAULT: "hsl(var(--accent))",
-          foreground: "hsl(var(--accent-foreground))",
-        },
-        popover: {
-          DEFAULT: "hsl(var(--popover))",
-          foreground: "hsl(var(--popover-foreground))",
-        },
-        card: {
-          DEFAULT: "hsl(var(--card))",
-          foreground: "hsl(var(--card-foreground))",
-        },
-        table: {
-          felt: "#0f4b38",
-          rail: "#17252d",
-          charcoal: "#1c2324",
-          gold: "#d4a84f",
-          ivory: "#fff8e7",
-        },
+        border: theme("--line"),
+        input: theme("--line"),
+        ring: theme("--strong"),
+        background: theme("--cloth"),
+        foreground: theme("--text"),
+        primary: { DEFAULT: theme("--amber"), foreground: theme("--ink") },
+        secondary: { DEFAULT: theme("--tray"), foreground: theme("--fg") },
+        destructive: { DEFAULT: theme("--pip-red"), foreground: theme("--on-colour") },
+        muted: { DEFAULT: theme("--faint"), foreground: theme("--text-soft") },
+        accent: { DEFAULT: theme("--fill"), foreground: theme("--on-colour") },
+        popover: { DEFAULT: theme("--sheet"), foreground: theme("--text") },
+        card: { DEFAULT: theme("--sheet"), foreground: theme("--text") },
       },
       borderRadius: {
         lg: "var(--radius)",

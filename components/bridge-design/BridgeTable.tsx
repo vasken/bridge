@@ -18,14 +18,19 @@ import {
   type DerivedContract,
 } from "./game-engine";
 import { boardNumber, canClaim, type GameView } from "./game-state";
+import { takeNotes, type HandNote } from "./hand-notes";
 import { HandReview, type ReviewState } from "./HandReview";
+import { HandNotes, HandSketch, notesId, OutOf, PlayNote } from "./Learning";
 import { ContractLine, LastTrick, Score, Trick, trickWinner } from "./Playing";
 import { ScoreButton, ScorePad, type Scores } from "./ScorePad";
+import { ThemePicker } from "@/components/site/ThemePicker";
 import { SITE } from "@/lib/site";
 import type { CostlyPlay } from "./play-review";
 import type { BridgeSystem } from "./rbb-core";
 import { useSeatLabels, type SeatLabels } from "./seat-labels";
 import { SUIT_BY_ID, type Bid, type CardModel, type Seat, type SuitId } from "./tokens";
+import { useAuctionNotes, type AuctionNotes } from "./use-auction-notes";
+import learn from "./Learning.module.css";
 import css from "./Table.module.css";
 
 export const UNDO_HINT = "Go back to your last choice";
@@ -44,6 +49,7 @@ export function BridgeTable({
   alert,
   notice,
   alwaysPrompt = false,
+  learning = false,
   review,
   claimDue,
   onUndo,
@@ -70,6 +76,8 @@ export function BridgeTable({
   notice?: React.ReactNode;
   /** Show whom the table is waiting for during the play, not only your own turns. */
   alwaysPrompt?: boolean;
+  /** Explain what each call and card showed. */
+  learning?: boolean;
   review: {
     state: ReviewState;
     onRetry: () => void;
@@ -104,6 +112,19 @@ export function BridgeTable({
     setTapped(sure ? { moment: "", key: "" } : { moment, key });
     return sure;
   };
+
+  const notes = useAuctionNotes(learning && !initialHands, game);
+  const bidding = notes?.meaning?.knowledge ?? null;
+  const known = React.useMemo(
+    () => (learning && !initialHands ? takeNotes(game, bidding) : null),
+    [learning, initialHands, game, bidding],
+  );
+  const noteOn = (seat: Seat) => known?.hands.find((hand) => hand.seat === seat);
+  const [considered, setConsidered] = React.useState<{ moment: string; bid: Bid | null }>({
+    moment: "",
+    bid: null,
+  });
+  const auctionLearning = notes && known ? { notes, hands: known.hands } : undefined;
 
   // Claiming is part of a turn, so playing a card instead puts the question away.
   const [claimingAt, setClaimingAt] = React.useState("");
@@ -154,7 +175,18 @@ export function BridgeTable({
         ) : (
           <HiddenHand count={game.counts[seat]} side />
         )}
-        <SeatPlate seat={seat} turn={turnSeat === seat} />
+        <SeatPlate seat={seat} turn={turnSeat === seat} note={noteOn(seat)} />
+        {noteOn(seat) && (
+          <div
+            className={[
+              learn.sideSketch,
+              learn[`sideSketch${seat}`],
+              playing ? "" : learn.inBidding,
+            ].join(" ")}
+          >
+            <HandSketch note={noteOn(seat)!} />
+          </div>
+        )}
       </div>
     );
   };
@@ -166,13 +198,16 @@ export function BridgeTable({
         {!playing && nav}
         {playing && contract ? (
           <>
-            <ContractDetails game={game} contract={contract} />
+            <ContractDetails game={game} contract={contract} learning={auctionLearning} />
             <Score contract={contract} tricks={game.trickCount} />
             <button type="button" className={css.quiet} popoverTarget="play-menu">
               Menu
             </button>
             <div id="play-menu" popover="auto" className={css.menu}>
               {menu}
+              <div className={css.menuTheme}>
+                <ThemePicker />
+              </div>
               <ScorePad {...scores} />
             </div>
           </>
@@ -186,6 +221,10 @@ export function BridgeTable({
         )}
       </header>
       {notice}
+      {notes &&
+        known?.hands.map((note) => (
+          <HandNotes key={note.seat} note={note} table={known} notes={notes} playing={playing} />
+        ))}
 
       {initialHands ? (
         <HandReview
@@ -211,7 +250,10 @@ export function BridgeTable({
             ) : (
               <>
                 <HiddenHand count={game.counts.N} />
-                <SeatPlate seat="N" turn={turnSeat === "N"} />
+                <div className={learn.northLine}>
+                  <SeatPlate seat="N" turn={turnSeat === "N"} note={noteOn("N")} />
+                  {noteOn("N") && <HandSketch note={noteOn("N")!} row />}
+                </div>
               </>
             )}
           </div>
@@ -220,6 +262,7 @@ export function BridgeTable({
           <div className={css.center}>
             {playing ? (
               <>
+                {learning && !claiming && claim?.status !== "open" && <PlayNote game={game} />}
                 {(game.leadSeat || (!claiming && claim?.status !== "open")) && (
                   <Trick trick={game.trick} winner={winner} />
                 )}
@@ -243,6 +286,22 @@ export function BridgeTable({
                   dealer={game.dealer}
                   vuln={game.vuln}
                   turnSeat={turnSeat}
+                  learning={
+                    auctionLearning && {
+                      ...auctionLearning,
+                      // A touch screen has no pointing; there the first tap asks.
+                      preview: !yourTurn
+                        ? null
+                        : coarse
+                          ? bidFromKey(pending)
+                          : considered.moment === moment
+                            ? considered.bid
+                            : null,
+                      hint: coarse
+                        ? "Tap a bid once to see what it would tell partner."
+                        : "Point at a bid to see what it would tell partner.",
+                    }
+                  }
                 />
                 {auctionPanel ?? (
                   <BiddingBox
@@ -250,6 +309,9 @@ export function BridgeTable({
                     active={yourTurn}
                     pending={pending}
                     onCall={call}
+                    onConsider={
+                      learning && !coarse ? (bid) => setConsidered({ moment, bid }) : undefined
+                    }
                   />
                 )}
               </>
@@ -311,6 +373,10 @@ export function BridgeTable({
   );
 }
 
+/** The bid a `callKey` such as "2C" stands for. */
+const bidFromKey = (key: string | null): Bid | null =>
+  key ? { kind: "bid", level: Number(key[0]), denom: key.slice(1) as SuitId } : null;
+
 function promptFor(
   game: GameView,
   labels: SeatLabels,
@@ -323,12 +389,7 @@ function promptFor(
   if (game.phase === "bidding") {
     if (!yourTurn) return seat === "S" ? "Choosing your bid" : `${labels.name(seat)} is bidding`;
     if (!pending) return "Your turn to bid";
-    const bid: Bid = {
-      kind: "bid",
-      level: Number(pending[0]),
-      denom: pending.slice(1) as SuitId,
-    };
-    return `Tap again to bid ${callName(bid)}`;
+    return `Tap again to bid ${callName(bidFromKey(pending)!)}`;
   }
   if (!contract) return "";
   if (!yourTurn) {
@@ -378,13 +439,35 @@ export function TableAlert({
   );
 }
 
-function SeatPlate({ seat, turn }: { seat: Seat; turn: boolean }) {
+function SeatPlate({
+  seat,
+  turn,
+  note,
+}: {
+  seat: Seat;
+  turn: boolean;
+  /** In learning mode, the name opens the notes on this hand. */
+  note?: HandNote;
+}) {
   const labels = useSeatLabels();
-  return (
-    <div className={`${css.seat} ${turn ? css.seatTurn : ""}`}>
+  const classes = `${css.seat} ${turn ? css.seatTurn : ""}`;
+  const label = (
+    <>
       <span className={css.name}>{labels.name(seat)}</span>
       {labels.isComputer?.(seat) && <span className={css.computer}>Computer</span>}
-    </div>
+    </>
+  );
+  if (!note) return <div className={classes}>{label}</div>;
+  return (
+    <button
+      type="button"
+      className={`${classes} ${css.seatButton}`}
+      title={`What you know about ${labels.inline(seat)}’s hand`}
+      popoverTarget={notesId(seat)}
+    >
+      {label}
+      <OutOf suits={note.voids} />
+    </button>
   );
 }
 
@@ -425,7 +508,15 @@ export function AuctionResult({
 }
 
 /** The contract, which opens to show how it was reached and the last trick. */
-function ContractDetails({ game, contract }: { game: GameView; contract: DerivedContract }) {
+function ContractDetails({
+  game,
+  contract,
+  learning,
+}: {
+  game: GameView;
+  contract: DerivedContract;
+  learning?: { notes: AuctionNotes; hands: HandNote[] };
+}) {
   const last = game.tricks.at(-1);
   return (
     <>
@@ -446,7 +537,12 @@ function ContractDetails({ game, contract }: { game: GameView; contract: Derived
           </>
         )}
         <h2>Bidding</h2>
-        <Auction auction={game.auction} dealer={game.dealer} vuln={game.vuln} />
+        <Auction
+          auction={game.auction}
+          dealer={game.dealer}
+          vuln={game.vuln}
+          learning={learning && { ...learning, hint: "Pick a call to see what it meant." }}
+        />
       </div>
     </>
   );

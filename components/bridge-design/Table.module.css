@@ -13,7 +13,7 @@
   flex-direction: column;
   overflow: hidden;
   background: var(--cloth);
-  color: #fff;
+  color: var(--fg);
   font-size: 15px;
   line-height: 1.4;
 }
@@ -27,7 +27,7 @@
   cursor: default;
 }
 .app :focus-visible {
-  outline: 3px solid var(--amber);
+  outline: 3px solid var(--amber-line);
   outline-offset: 2px;
 }
 
@@ -37,6 +37,15 @@
   height: 1px;
   overflow: hidden;
   clip-path: inset(50%);
+}
+
+/* Words on a solid colour stay light in every theme. */
+.app .passCard,
+.app .doubleCard,
+.app .redoubleCard,
+.app .vulnerable,
+.app .boardSide {
+  color: var(--on-colour);
 }
 
 /* ── Top bar ─────────────────────────────────────────── */
@@ -67,14 +76,14 @@
   height: 34px;
   padding: 0 12px;
   border-radius: 6px;
-  background: rgb(255 255 255 / 0.12);
+  background: var(--lift);
   font-weight: 600;
   font-size: 14px;
   white-space: nowrap;
 }
 .quiet:hover:not(:disabled),
 .quiet[aria-expanded="true"] {
-  background: rgb(255 255 255 / 0.22);
+  background: var(--lift-more);
 }
 .quiet:disabled {
   opacity: 0.45;
@@ -94,7 +103,7 @@
   color: var(--ink);
 }
 .primary:hover {
-  background: #ffcb62;
+  background: var(--amber-lit);
 }
 
 .switch {
@@ -113,8 +122,8 @@
   width: 36px;
   height: 20px;
   border-radius: 10px;
-  background: rgb(0 0 0 / 0.35);
-  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.4);
+  background: var(--well);
+  box-shadow: inset 0 0 0 1px var(--dash);
 }
 .switchTrack::after {
   content: "";
@@ -124,14 +133,14 @@
   width: 14px;
   height: 14px;
   border-radius: 50%;
-  background: #fff;
+  background: var(--fg);
   transition: transform 0.14s ease-out;
 }
 .switch[aria-checked="true"] .switchTrack {
-  background: #fff;
+  background: var(--fg);
 }
 .switch[aria-checked="true"] .switchTrack::after {
-  background: var(--cloth);
+  background: var(--tray);
   transform: translateX(16px);
 }
 
@@ -170,7 +179,7 @@
   display: flex;
   padding: 3px;
   border-radius: 8px;
-  background: rgb(0 0 0 / 0.25);
+  background: var(--well);
 }
 .segmented button {
   height: 28px;
@@ -181,7 +190,7 @@
   color: var(--on-cloth);
 }
 .segmented button[aria-pressed="true"] {
-  background: #fff;
+  background: var(--stock);
   color: var(--ink);
 }
 
@@ -194,10 +203,10 @@
   flex: none;
 }
 .redPip {
-  fill: var(--pip-red);
+  fill: var(--red-here, var(--pip-red));
 }
 .blackPip {
-  fill: var(--ink);
+  fill: var(--black-here, var(--ink));
 }
 .nt {
   font-size: 0.8em;
@@ -213,8 +222,8 @@
   border-radius: calc(var(--card-w) * 0.08);
   background: var(--stock);
   box-shadow:
-    0 0 0 1px rgb(10 30 36 / 0.28),
-    0 2px 5px rgb(6 24 29 / 0.3);
+    0 0 0 1px rgb(var(--shade) / 0.28),
+    0 2px 5px rgb(var(--shade) / 0.3);
   color: var(--ink);
   text-align: left;
   user-select: none;
@@ -259,7 +268,7 @@
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  background: rgb(12 52 61 / 0.46);
+  background: var(--dim);
 }
 /* Playable cards move towards the middle of the table. */
 .playable {
@@ -366,13 +375,13 @@
   flex: none;
   width: var(--partner-w);
   height: calc(var(--partner-w) * 1.4);
-  border: 3px solid #fff;
+  border: 3px solid var(--stock);
   border-radius: calc(var(--partner-w) * 0.08);
   background:
     repeating-linear-gradient(45deg, rgb(255 255 255 / 0.2) 0 1px, transparent 1px 6px),
     repeating-linear-gradient(-45deg, rgb(255 255 255 / 0.2) 0 1px, transparent 1px 6px),
     var(--back);
-  box-shadow: 0 1px 3px rgb(6 24 29 / 0.4);
+  box-shadow: 0 1px 3px rgb(var(--shade) / 0.4);
 }
 .backsRow {
   --strip: min(
@@ -410,7 +419,18 @@
   white-space: nowrap;
 }
 .seatTurn {
-  background: #fff;
+  background: var(--stock);
+  color: var(--ink);
+}
+
+/* In learning mode a name is a button, and looks like one. */
+.seatButton:not(.seatTurn) {
+  background: var(--lift);
+}
+.seatButton:not(.seatTurn):hover {
+  background: var(--lift-more);
+}
+.app .seatButton.seatTurn {
   color: var(--ink);
 }
 
@@ -495,6 +515,7 @@
   right: calc(100% + 6px);
 }
 .center {
+  position: relative;
   grid-area: center;
   min-height: 0;
   display: flex;
@@ -550,7 +571,7 @@
   padding: 4px 4px 4px 14px;
   border-radius: 10px;
   background: var(--tray);
-  color: #fff;
+  color: var(--fg);
 }
 .alert:not(:has(button)) {
   padding-right: 14px;
@@ -595,7 +616,7 @@
 .callCard.passCard,
 .callCard.doubleCard,
 .callCard.redoubleCard {
-  color: #fff;
+  color: var(--on-colour);
   font-size: 15px;
 }
 
@@ -621,7 +642,7 @@
   min-height: 30px;
   border-radius: 5px;
   background: var(--tray);
-  color: #fff;
+  color: var(--fg);
   font-weight: 600;
   font-size: 14px;
   line-height: 1.15;
@@ -643,6 +664,33 @@
 .auctionCalls .callCard {
   width: 64px;
 }
+.seatPoints {
+  flex-basis: 100%;
+  font-size: 13px;
+  font-weight: 400;
+}
+.auctionSeat:has(.seatPoints) {
+  padding: 4px 2px;
+}
+/* A long note never squeezes out the calls it is about. */
+.auction:has(.learningNote) .auctionCalls {
+  min-height: 86px;
+}
+/* The sketched hands show this where there is room for them. */
+@media (min-width: 1241px) and (min-height: 501px) {
+  .inAuction .seatPoints {
+    display: none;
+  }
+}
+.pickCall {
+  padding: 0;
+  border-radius: 4px;
+  background: none;
+}
+.pickCall[aria-pressed="true"] {
+  outline: 2px solid var(--fg);
+  outline-offset: 2px;
+}
 .latestCall {
   animation: laid 0.2s ease-out;
 }
@@ -656,11 +704,11 @@
   display: block;
   width: 64px;
   height: 32px;
-  border: 2px dashed rgb(255 255 255 / 0.35);
+  border: 2px dashed var(--dash);
   border-radius: 4px;
 }
 .yourSlot {
-  border-color: var(--amber);
+  border-color: var(--amber-line);
 }
 .auctionNote {
   margin: 4px 0 0;
@@ -711,7 +759,7 @@
   color: var(--ink);
 }
 .boxBid:hover:not(:disabled) {
-  background: #ffe7b3;
+  background: var(--amber-tint);
 }
 .app .pendingBid:not(:disabled) {
   background: var(--amber);
@@ -777,7 +825,7 @@
   border-radius: 6px;
 }
 .contractButton:hover {
-  background: rgb(255 255 255 / 0.12);
+  background: var(--lift);
 }
 .contractButton > svg {
   flex: none;
@@ -799,12 +847,12 @@
   white-space: nowrap;
 }
 .score strong {
-  color: #fff;
+  color: var(--fg);
   font-size: 18px;
 }
 .score .reached,
 .score .reached strong {
-  color: var(--amber);
+  color: var(--amber-line);
 }
 .menu {
   position: fixed;
@@ -816,8 +864,8 @@
   border: 0;
   border-radius: 8px;
   background: var(--tray);
-  box-shadow: 0 10px 28px rgb(4 18 22 / 0.5);
-  color: #fff;
+  box-shadow: 0 10px 28px rgb(var(--shade) / 0.5);
+  color: var(--fg);
 }
 /* Each opens under its own button; the menu's is at the right. */
 .contractMenu {
@@ -832,7 +880,7 @@
   margin-bottom: 22px;
 }
 .menu .auctionSeat:not(.vulnerable) {
-  background: rgb(255 255 255 / 0.14);
+  background: var(--lift);
 }
 .menu .auctionCalls .callCard {
   width: 54px;
@@ -976,7 +1024,7 @@
   width: 15px;
   height: 21px;
   margin: 0 3.5px;
-  border: 1.5px solid #fff;
+  border: 1.5px solid var(--stock);
   border-radius: 3px;
   background: var(--back);
   transition: transform 0.18s ease-out;
@@ -1045,7 +1093,7 @@
   border-radius: 8px;
   overflow: hidden;
   background: var(--tray);
-  color: #fff;
+  color: var(--fg);
 }
 .boardSide {
   position: absolute;
@@ -1136,8 +1184,10 @@
   gap: 40px 56px;
   padding: 32px 36px;
   border-radius: 10px;
-  background: var(--stock);
-  color: var(--ink);
+  --red-here: var(--sheet-red);
+  --black-here: var(--text);
+  background: var(--sheet);
+  color: var(--text);
 }
 .sheet h3 {
   margin: 0 0 14px;
@@ -1149,7 +1199,7 @@
 }
 .sheet .auctionNote,
 .sheet .fine {
-  color: var(--ink-soft);
+  color: var(--text-soft);
 }
 .sheet .fine {
   margin: 14px 0 0;
@@ -1158,8 +1208,12 @@
 .sheet .auctionCalls {
   min-height: 0;
 }
+.sheet .callCard {
+  --red-here: var(--pip-red);
+  --black-here: var(--ink);
+}
 .sheet .callCard:not(.passCard, .doubleCard, .redoubleCard) {
-  box-shadow: inset 0 0 0 1px #c9cdd3;
+  box-shadow: inset 0 0 0 1px var(--line);
 }
 .deal {
   display: grid;
@@ -1187,7 +1241,7 @@
   --board: 104px;
 }
 .dealBoard .boardSide:not(.vulnerable) {
-  background: #2c6570;
+  background: var(--back);
 }
 .dealSeat {
   margin: 0 0 2px;
@@ -1195,7 +1249,7 @@
   white-space: nowrap;
 }
 .dealPoints {
-  color: var(--ink-soft);
+  color: var(--text-soft);
   font-weight: 400;
   font-size: 14px;
 }
@@ -1218,7 +1272,7 @@
 .makes {
   margin-top: 24px;
   padding-top: 18px;
-  border-top: 1px solid #e1e4e8;
+  border-top: 1px solid var(--line);
 }
 .makes h4 {
   margin: 0 0 8px;
@@ -1245,7 +1299,7 @@
 .fails {
   padding: 0 5px;
   border-radius: 4px;
-  background: #d5e5e8;
+  background: var(--faint);
 }
 .costly {
   margin: 0;
@@ -1253,7 +1307,7 @@
   list-style: none;
 }
 .costly li {
-  border-top: 1px solid #e1e4e8;
+  border-top: 1px solid var(--line);
 }
 .costlyRow {
   display: grid;
@@ -1273,18 +1327,18 @@ button.costlyRow {
   touch-action: manipulation;
 }
 button.costlyRow:hover {
-  background: #e7f0f2;
+  background: var(--faint);
 }
 button.costlyRow .better {
   text-decoration: underline;
-  text-decoration-color: #7fa3aa;
+  text-decoration-color: var(--text-soft);
   text-underline-offset: 3px;
 }
 button.costlyRow:hover .better {
   text-decoration-color: currentColor;
 }
 .costlyTrick {
-  color: var(--ink-soft);
+  color: var(--text-soft);
 }
 .cardText {
   white-space: nowrap;
@@ -1318,7 +1372,7 @@ button.costlyRow:hover .better {
   padding: 10px 10px 10px 16px;
   border-radius: 10px;
   background: var(--tray);
-  box-shadow: 0 10px 28px rgb(4 18 22 / 0.5);
+  box-shadow: 0 10px 28px rgb(var(--shade) / 0.5);
 }
 .asking .quiet {
   height: 46px;
@@ -1346,12 +1400,21 @@ button.costlyRow:hover .better {
   height: 44px;
   font-size: 16px;
 }
+.menuSwitch .switch {
+  justify-content: space-between;
+  width: 100%;
+  height: 44px;
+  margin-top: 8px;
+}
 .options .system {
   flex-wrap: wrap;
   justify-content: space-between;
 }
 .menu nav {
   margin-top: 12px;
+}
+.menuTheme {
+  margin: 14px 0 18px;
 }
 .menu nav + .pad {
   margin-top: 18px;
@@ -1462,7 +1525,7 @@ button.costlyRow:hover .better {
   font-size: 0;
 }
 .padBoard .boardSide:not(.vulnerable) {
-  background: #2c6570;
+  background: var(--back);
 }
 .padBoard .boardNumber {
   font-size: 13px;
@@ -1480,7 +1543,7 @@ button.costlyRow:hover .better {
   font-size: 14px;
 }
 .sheet .padOutcome {
-  color: var(--ink-soft);
+  color: var(--text-soft);
 }
 .pad p {
   margin: 12px 0 0;
@@ -1520,11 +1583,11 @@ button.costlyRow:hover .better {
   color: var(--on-cloth);
 }
 .scoreButton strong {
-  color: #fff;
+  color: var(--fg);
   font-size: 18px;
 }
 .scoreButton:hover {
-  background: rgb(255 255 255 / 0.12);
+  background: var(--lift);
 }
 
 /* ── Tablets and phones ──────────────────────────────── */
@@ -1601,7 +1664,7 @@ button.costlyRow:hover .better {
     display: none;
   }
   .boardName {
-    color: #fff;
+    color: var(--fg);
     font-weight: 700;
   }
   .systemNote {
@@ -1667,6 +1730,10 @@ button.costlyRow:hover .better {
   }
   .box {
     min-height: 0;
+  }
+  /* The colours of the names say it too, and the notes need the room. */
+  .inAuction .learningNote {
+    display: none;
   }
   .auctionResult {
     margin: auto;
@@ -1809,6 +1876,10 @@ button.costlyRow:hover .better {
   .inAuction .auction {
     flex: 0 1 320px;
     height: var(--box-h);
+  }
+  .inAuction .learningNote,
+  .auctionSeat:has(.seatPoints) .deals {
+    display: none;
   }
   .inAuction .box {
     flex: 0 1 480px;

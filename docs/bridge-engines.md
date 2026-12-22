@@ -62,6 +62,24 @@ In a solo game, undo returns to the player's last choice and takes back what the
 bots did since; `undo.ts` keeps those positions. Cards that were the only legal
 one are skipped. The bots choose again, so they may play differently.
 
+## Learning mode
+
+A switch in the solo game's options explains what each call and card showed.
+
+- The bidding engine's `interpret` reads the calls alone. `rbb-core.ts` turns its
+  answer into a meaning per call, and `call-words.ts` puts that in plain words. Use
+  the engine's `announcement`, not its `explanation`: the latter can name one of
+  several hand types, such as calling every 2/1 notrump opening "5-4-2-2".
+- `hand-notes.ts` combines the bidding with the cards seen, 13 cards to a hand and
+  a suit, and 40 points. It starts from the player's `GameView`, so concealed cards
+  cannot leak into it, and it keeps no state, so undo needs nothing special.
+- `certain` comes from the cards alone and is never wrong; a test plays hands out
+  to check. `likely` adds what the bidding promised, which bots keep about 98% of
+  the time. A promise the cards disprove is dropped and reported.
+
+Bots do not signal with their discards, so learning mode does not read any meaning
+into them. Shared tables do not offer it, as it would help one player over the others.
+
 ## Review
 
 After a hand, `play-review.ts` solves every position to find the cards that cost

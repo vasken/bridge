@@ -1,5 +1,7 @@
-import type { Metadata, Viewport } from "next";
+import type { Metadata } from "next";
+import { ThemeColor } from "@/components/site/ThemePicker";
 import { SITE } from "@/lib/site";
+import { DEFAULT_THEME, THEME_SCRIPT } from "@/lib/themes";
 import { archivo } from "./fonts";
 import "./globals.css";
 
@@ -12,12 +14,22 @@ export const metadata: Metadata = {
   twitter: { card: "summary_large_image" },
 };
 
-export const viewport: Viewport = { themeColor: "#0f3a43" };
-
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" className={archivo.variable}>
-      <body>{children}</body>
+    <html
+      lang="en"
+      className={archivo.variable}
+      data-theme={DEFAULT_THEME}
+      data-mode="light"
+      suppressHydrationWarning // The script may have changed the theme and mode.
+    >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+      </head>
+      <body>
+        <ThemeColor />
+        {children}
+      </body>
     </html>
   );
 }

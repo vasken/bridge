@@ -1,0 +1,206 @@
+/* Learning mode. Its notes sit on the cloth; a sketched hand is drawn on card, so
+   suits keep their own colours. Amber stays reserved for "your move". */
+
+.callNote {
+  flex: 0 1 auto;
+  min-height: 66px;
+  overflow-y: auto;
+  margin-top: 8px;
+  color: var(--fg);
+  font-size: 15px;
+  line-height: 1.4;
+  text-wrap: pretty;
+}
+.replies {
+  display: grid;
+  gap: 2px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--on-cloth);
+}
+.replies b {
+  color: var(--fg);
+}
+
+/* ── A hidden hand, filled in ────────────────────────── */
+
+.sketch {
+  display: grid;
+  gap: 4px;
+  width: max-content;
+  padding: 7px 10px 9px;
+  border-radius: 6px;
+  background: var(--stock);
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.3;
+}
+.sketch p {
+  margin: 0;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.suit {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 14px;
+}
+.suit > svg {
+  margin-right: 4px;
+}
+.suit i {
+  width: 8px;
+  height: 12px;
+  border: 1.5px solid currentColor;
+  border-radius: 2px;
+  opacity: 0.45;
+  transition:
+    background-color 0.25s ease-out,
+    opacity 0.25s ease-out;
+}
+.suit .sure {
+  background: currentColor;
+  opacity: 1;
+}
+.red {
+  color: var(--pip-red);
+}
+.unknown {
+  color: var(--ink-soft);
+}
+.sketchRow {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  height: 28px;
+  padding: 0 12px;
+}
+
+/* On the table itself: under the names at the sides, beside partner's at the top. */
+.northLine {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.sideSketch {
+  position: absolute;
+  top: calc(50% + 20px);
+}
+.sideSketchW {
+  left: calc(100% + 6px);
+}
+.sideSketchE {
+  right: calc(100% + 6px);
+}
+@media (max-width: 1240px) {
+  .sideSketch.inBidding {
+    display: none;
+  }
+}
+@media (max-width: 1100px) {
+  .sideSketch {
+    display: none;
+  }
+}
+@media (max-width: 800px), (max-height: 500px) {
+  .northLine .sketch {
+    display: none;
+  }
+}
+
+/* ── Names that open the notes ───────────────────────── */
+
+.outOf {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: 8px;
+  padding: 0 6px;
+  border-radius: 4px;
+  background: var(--stock);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+/* ── During the play ─────────────────────────────────── */
+
+.playNote {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  left: 50%;
+  translate: -50% 0;
+  width: max-content;
+  max-width: min(460px, 100vw - 2 * var(--side-in) - 20px);
+  margin: 0;
+  padding: 5px 12px;
+  border-radius: 6px;
+  background: var(--tray);
+  color: var(--fg);
+  text-align: center;
+  text-wrap: balance;
+}
+
+/* A wide screen has room beside the trick, which fills the height. */
+@media (orientation: landscape) {
+  .playNote {
+    left: calc(var(--side-in) + 26px);
+    translate: none;
+    max-width: calc((100vw - var(--trick-w) * 3.2) / 2 - var(--side-in) - 46px);
+    text-align: left;
+  }
+}
+
+/* ── The notes on one player ─────────────────────────── */
+
+.notes h3 {
+  margin: 16px 0 4px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--on-cloth);
+}
+.notes ul {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.notes p {
+  margin: 0;
+}
+.notes .key {
+  margin-top: 8px;
+  color: var(--on-cloth);
+  font-size: 14px;
+}
+.notes .broken {
+  margin-top: 12px;
+}
+.atW {
+  inset: 60px auto auto 12px;
+}
+.atN {
+  inset: 60px auto auto 50%;
+  translate: -50% 0;
+}
+
+@media (max-height: 500px) {
+  .callNote {
+    min-height: 0;
+    margin-top: 2px;
+    font-size: 14px;
+  }
+  .playNote {
+    font-size: 13px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .suit i {
+    transition: none;
+  }
+}

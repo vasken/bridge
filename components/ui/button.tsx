@@ -18,7 +18,7 @@ const buttonVariants = cva(
           "bg-secondary text-secondary-foreground shadow-sm hover:bg-secondary/90",
         ghost: "hover:bg-muted hover:text-foreground",
         table:
-          "border border-white/10 bg-white/10 text-table-ivory hover:bg-white/15",
+          "border border-white/10 bg-white/10 text-secondary-foreground hover:bg-white/15",
       },
       size: {
         default: "h-10 px-4 py-2",

@@ -2,6 +2,7 @@
 
 import site from "@/components/site/Site.module.css";
 import { SiteNav, usePeople } from "@/components/site/SiteNav";
+import { ThemeButton } from "@/components/site/ThemePicker";
 import * as React from "react";
 import {
   ArrowLeft,
@@ -88,12 +89,21 @@ function parsePairParam(value: string | null): PairId | null {
   return m ? { side: m[1] as Side, number: Number(m[2]) } : null;
 }
 
-// The site's colours (app/theme.css), as values, since some are mixed below.
-const FELT = "#17505a";
-const GOLD = "#f4b740";
-const INK = "#17191f";
+// The colours of the chosen theme (app/theme.css).
+const FELT = "var(--strong)";
+/** Behind something chosen or numbered, with ON_FILL on it. */
+const FILL = "var(--fill)";
+const ON_FILL = "var(--on-colour)";
+const GOLD = "var(--amber)";
+const ON_GOLD = "var(--ink)";
+const INK = "var(--text)";
+const GOOD = "var(--pass)";
+const RED = "var(--sheet-red)";
+/** A colour thinned to `percent`, for lines and washes. */
+const thin = (colour: string, percent: number) =>
+  `color-mix(in srgb, ${colour} ${percent}%, transparent)`;
 /** Quiet text. Amber is too pale to read on white. */
-const SOFT = "#565c66";
+const SOFT = "var(--text-soft)";
 
 /** Matchpoint heat: oxblood (low) → warm sand (~50%) → felt green (high). */
 function heat(pct: number): string {
@@ -410,6 +420,9 @@ function SiteBar() {
   return (
     <header className={site.header}>
       <SiteNav current="analysis" people={usePeople()} />
+      <div className={site.extra}>
+        <ThemeButton />
+      </div>
     </header>
   );
 }
@@ -460,8 +473,8 @@ function GhostButton({
     <button
       type="button"
       onClick={onClick}
-      className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 font-mono text-xs uppercase tracking-wider transition-colors hover:bg-[#17505a] hover:text-[#ffffff]"
-      style={{ borderColor: "rgba(23,80,90,0.35)", color: FELT }}
+      className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 font-mono text-xs uppercase tracking-wider transition-colors hover:bg-accent hover:text-accent-foreground"
+      style={{ borderColor: thin(FELT, 35), color: FELT }}
     >
       {children}
     </button>
@@ -534,14 +547,14 @@ function CopyLinkButton({
           type="button"
           onClick={onClick}
           disabled={state === "busy"}
-          className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 font-mono text-xs uppercase tracking-wider transition-colors hover:bg-[#17505a] hover:text-[#ffffff] disabled:opacity-60"
-          style={{ borderColor: "rgba(23,80,90,0.35)", color: FELT }}
+          className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 font-mono text-xs uppercase tracking-wider transition-colors hover:bg-accent hover:text-accent-foreground disabled:opacity-60"
+          style={{ borderColor: thin(FELT, 35), color: FELT }}
         >
           {copied ? <Check className="size-3.5" /> : <Link2 className="size-3.5" />}
           {text}
         </button>
       </TooltipTrigger>
-      <TooltipContent className="max-w-64 border-[rgba(23,80,90,0.25)] bg-[#ffffff] font-sans text-[11px] leading-relaxed text-[#17191f]">
+      <TooltipContent className="max-w-64 border-border bg-card font-sans text-[11px] leading-relaxed text-foreground">
         {tooltip}
       </TooltipContent>
     </Tooltip>
@@ -550,7 +563,7 @@ function CopyLinkButton({
 
 function ImportingPanel() {
   return (
-    <section className="cr-rise mx-auto mt-12 max-w-2xl rounded-2xl border p-12 text-center" style={{ borderColor: "rgba(23,80,90,0.25)", background: "rgba(255,255,255,0.5)" }}>
+    <section className="cr-rise mx-auto mt-12 max-w-2xl rounded-2xl border p-12 text-center" style={{ borderColor: thin(FELT, 25), background: "var(--raise)" }}>
       <p className="font-mono text-[11px] uppercase tracking-[0.3em]" style={{ color: SOFT }}>
         Opening shared session
       </p>
@@ -581,14 +594,14 @@ function TermHelp({
           <button
             type="button"
             aria-label={`What ${typeof label === "string" ? label : "this term"} means`}
-            className="cr-no-print inline-grid size-4 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:text-[#17505a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#17505a] focus-visible:ring-offset-1"
+            className="cr-no-print inline-grid size-4 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-1"
           >
             <Info className="size-3" aria-hidden="true" />
           </button>
         </TooltipTrigger>
         <TooltipContent
           align={align}
-          className="max-w-64 border-[rgba(23,80,90,0.25)] bg-[#ffffff] font-sans text-[11px] leading-relaxed text-[#17191f]"
+          className="max-w-64 border-border bg-card font-sans text-[11px] leading-relaxed text-foreground"
         >
           {help}
         </TooltipContent>
@@ -640,11 +653,11 @@ function UploadPanel({
         dragOver && "scale-[1.01]",
       )}
       style={{
-        borderColor: dragOver ? FELT : "rgba(23,80,90,0.25)",
+        borderColor: dragOver ? FELT : thin(FELT, 25),
         background: dragOver
-          ? "rgba(23,80,90,0.06)"
-          : "rgba(255,255,255,0.5)",
-        boxShadow: dragOver ? "0 24px 60px rgba(23,80,90,0.18)" : undefined,
+          ? thin(FELT, 6)
+          : "var(--raise)",
+        boxShadow: dragOver ? "0 24px 60px rgb(var(--shade) / 0.18)" : undefined,
       }}
     >
       <p
@@ -667,7 +680,7 @@ function UploadPanel({
       {error && (
         <p
           className="mt-5 rounded-lg px-4 py-3 text-sm"
-          style={{ background: "rgba(140,30,30,0.08)", color: "hsl(8 60% 38%)" }}
+          style={{ background: thin(RED, 8), color: RED }}
         >
           {error}
         </p>
@@ -708,16 +721,16 @@ function FileDrop({
         if (file) onFile(file);
       }}
       className={cn(
-        "group flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border border-dashed bg-white/40 px-4 py-7 text-center transition-colors",
-        dragOver && "bg-[#17505a]/[0.08]",
+        "group flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border border-dashed bg-[var(--raise)] px-4 py-7 text-center transition-colors",
+        dragOver && "bg-accent/[0.08]",
       )}
-      style={{ borderColor: done ? FELT : "rgba(23,80,90,0.3)" }}
+      style={{ borderColor: done ? FELT : thin(FELT, 30) }}
     >
       <span
         className="grid size-9 place-items-center rounded-full transition-colors"
         style={{
-          background: done ? FELT : "rgba(23,80,90,0.1)",
-          color: done ? "#ffffff" : FELT,
+          background: done ? FILL : thin(FELT, 10),
+          color: done ? ON_FILL : FELT,
         }}
       >
         {done ? <Check className="size-4" /> : <FileUp className="size-4" />}
@@ -800,8 +813,8 @@ function Roster({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search players…"
-            className="w-full rounded-full border bg-white/60 py-2 pl-9 pr-3 font-mono text-xs outline-none transition-colors focus:border-[#17505a]"
-            style={{ borderColor: "rgba(23,80,90,0.2)" }}
+            className="w-full rounded-full border bg-[var(--raise)] py-2 pl-9 pr-3 font-mono text-xs outline-none transition-colors focus:border-accent"
+            style={{ borderColor: thin(FELT, 20) }}
           />
         </div>
         <div className="flex gap-1 font-mono text-[11px] uppercase tracking-wider">
@@ -813,8 +826,8 @@ function Roster({
               className="flex-1 rounded-full border py-1.5 transition-colors"
               style={
                 side === s
-                  ? { background: FELT, color: "#ffffff", borderColor: FELT }
-                  : { borderColor: "rgba(23,80,90,0.2)", color: FELT }
+                  ? { background: FILL, color: ON_FILL, borderColor: FILL }
+                  : { borderColor: thin(FELT, 20), color: FELT }
               }
             >
               {s === "ALL" ? "All" : s === "NS" ? "N-S" : "E-W"}
@@ -834,9 +847,9 @@ function Roster({
                 onClick={() => onSelect(row.pair)}
                 className={cn(
                   "flex w-full items-center gap-2.5 rounded-lg px-2 py-2 text-left transition-colors",
-                  !isSel && "hover:bg-[#17505a]/[0.06]",
+                  !isSel && "hover:bg-accent/[0.06]",
                 )}
-                style={isSel ? { background: FELT, color: "#ffffff" } : undefined}
+                style={isSel ? { background: FILL, color: ON_FILL } : undefined}
               >
                 <span
                   className="w-5 shrink-0 text-center font-mono text-xs tabular-nums"
@@ -845,7 +858,7 @@ function Roster({
                       ? GOLD
                       : rank <= 3
                         ? FELT
-                        : "rgba(23,25,31,0.4)",
+                        : thin(INK, 40),
                   }}
                 >
                   {rank}
@@ -864,7 +877,7 @@ function Roster({
                   </div>
                   <div
                     className="cr-bar mt-1 h-1 overflow-hidden rounded-full"
-                    style={{ background: isSel ? "rgba(255,255,255,0.2)" : "rgba(23,80,90,0.1)" }}
+                    style={{ background: isSel ? thin(ON_FILL, 20) : thin(FELT, 10) }}
                   >
                     <span
                       className="block h-full rounded-full"
@@ -922,21 +935,21 @@ function MobilePairBar({
     <div
       className="cr-no-print sticky top-[52px] z-[9] -mx-4 mb-6 flex items-center gap-2 border-b px-4 py-2.5 sm:-mx-8 sm:px-8 lg:hidden"
       style={{
-        background: "rgba(255,255,255,0.92)",
+        background: thin("var(--sheet)", 92),
         backdropFilter: "blur(10px)",
         WebkitBackdropFilter: "blur(10px)",
-        borderColor: "rgba(23,80,90,0.16)",
+        borderColor: thin(FELT, 16),
       }}
     >
       <button
         type="button"
         onClick={onOpenRoster}
         aria-label="Choose a different pair"
-        className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg py-1 pr-1 text-left transition-colors active:bg-[#17505a]/[0.06]"
+        className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg py-1 pr-1 text-left transition-colors active:bg-accent/[0.06]"
       >
         <span
           className="grid size-8 shrink-0 place-items-center rounded-full font-mono text-xs font-semibold tabular-nums"
-          style={{ background: FELT, color: "#ffffff" }}
+          style={{ background: FILL, color: ON_FILL }}
         >
           {rank ?? "–"}
         </span>
@@ -960,11 +973,11 @@ function MobilePairBar({
           {avgPct.toFixed(1)}%
         </span>
       </button>
-      <div className="flex shrink-0 items-center overflow-hidden rounded-full border" style={{ borderColor: "rgba(23,80,90,0.25)" }}>
+      <div className="flex shrink-0 items-center overflow-hidden rounded-full border" style={{ borderColor: thin(FELT, 25) }}>
         <Stepper label="Higher-ranked pair" disabled={!canPrev} onClick={() => onStep(-1)}>
           <ChevronLeft className="size-4" />
         </Stepper>
-        <span className="h-5 w-px" style={{ background: "rgba(23,80,90,0.2)" }} />
+        <span className="h-5 w-px" style={{ background: thin(FELT, 20) }} />
         <Stepper label="Lower-ranked pair" disabled={!canNext} onClick={() => onStep(1)}>
           <ChevronRight className="size-4" />
         </Stepper>
@@ -990,7 +1003,7 @@ function Stepper({
       aria-label={label}
       disabled={disabled}
       onClick={onClick}
-      className="grid size-9 place-items-center transition-colors active:bg-[#17505a]/10 disabled:opacity-30"
+      className="grid size-9 place-items-center transition-colors active:bg-accent/10 disabled:opacity-30"
       style={{ color: FELT }}
     >
       {children}
@@ -1013,7 +1026,7 @@ function RosterSheet({
 }) {
   return (
     <Drawer open={open} onOpenChange={onOpenChange} shouldScaleBackground={false}>
-      <DrawerContent className="border-[rgba(23,80,90,0.25)] bg-[#ffffff] lg:hidden" style={{ color: INK }}>
+      <DrawerContent className="border-border bg-card lg:hidden" style={{ color: INK }}>
         <div className="flex items-baseline justify-between px-4 pb-1 pt-3">
           <DrawerTitle className="font-display text-2xl font-medium" style={{ color: INK }}>
             All Pairs
@@ -1093,7 +1106,7 @@ function ReportView({
               </span>
               {rank && (
                 <>
-                  <span style={{ color: "rgba(23,25,31,0.3)" }}>·</span>
+                  <span style={{ color: thin(INK, 30) }}>·</span>
                   <span style={{ color: FELT }}>
                     {ordinal(rank)} of {total}
                   </span>
@@ -1110,10 +1123,10 @@ function ReportView({
           <div className="text-right">
             <div
               className="font-display text-6xl font-medium leading-none tabular-nums"
-              style={{ color: heat(report.avgPct) }}
+              style={{ color: `color-mix(in srgb, ${heat(report.avgPct)} 55%, ${INK})` }}
             >
               {report.avgPct.toFixed(1)}
-              <span className="text-2xl" style={{ color: "rgba(23,25,31,0.4)" }}>%</span>
+              <span className="text-2xl" style={{ color: thin(INK, 40) }}>%</span>
             </div>
             <div className="mt-1 font-mono text-[10px] uppercase tracking-[0.2em] text-muted-foreground">
               <TermHelp
@@ -1178,8 +1191,8 @@ function ReportView({
         <Scorecard title="Partscores where a game was makeable" outcomes={report.missedGames} onOpen={setOpenBoard} />
       )}
 
-      <details className="cr-rise overflow-hidden rounded-xl border" style={{ borderColor: "rgba(23,80,90,0.18)" }}>
-        <summary className="cursor-pointer bg-white/40 px-4 py-3 font-display text-base" style={{ color: INK }}>
+      <details className="cr-rise overflow-hidden rounded-xl border" style={{ borderColor: thin(FELT, 18) }}>
+        <summary className="cursor-pointer bg-[var(--raise)] px-4 py-3 font-display text-base" style={{ color: INK }}>
           All {report.nBoards} boards
         </summary>
         <Scorecard outcomes={report.allBoards} flat showRole onOpen={setOpenBoard} />
@@ -1194,7 +1207,7 @@ function ReportView({
         pairSide={report.pair.side}
       />
 
-      <p className="flex items-start gap-2 border-t pt-4 text-xs leading-relaxed text-muted-foreground" style={{ borderColor: "rgba(23,80,90,0.15)" }}>
+      <p className="flex items-start gap-2 border-t pt-4 text-xs leading-relaxed text-muted-foreground" style={{ borderColor: thin(FELT, 15) }}>
         <Info className="mt-0.5 size-3.5 shrink-0" style={{ color: SOFT }} />
         These estimates assume all four hands are visible. Use them to explore
         other ways to bid and play; the best choice at the table can be different
@@ -1214,8 +1227,8 @@ function ReadingGuide() {
 
   return (
     <section
-      className="cr-rise rounded-xl border bg-white/45 p-4"
-      style={{ animationDelay: "70ms", borderColor: "rgba(23,80,90,0.18)" }}
+      className="cr-rise rounded-xl border bg-[var(--raise)] p-4"
+      style={{ animationDelay: "70ms", borderColor: thin(FELT, 18) }}
     >
       <div className="flex items-center gap-2">
         <Info className="size-4 shrink-0" style={{ color: SOFT }} aria-hidden="true" />
@@ -1256,16 +1269,16 @@ function Pillar({
 }) {
   const clamped = value === null ? 0 : Math.max(0, Math.min(100, value));
   return (
-    <div className="rounded-xl border bg-white/45 p-4" style={{ borderColor: "rgba(23,80,90,0.18)" }}>
+    <div className="rounded-xl border bg-[var(--raise)] p-4" style={{ borderColor: thin(FELT, 18) }}>
       <div className="flex items-baseline justify-between">
         <span className="font-mono text-[11px] uppercase tracking-[0.18em]" style={{ color: FELT }}>
           {help ? <TermHelp label={label} help={help} /> : label}
         </span>
-        <span className="font-display text-2xl font-medium tabular-nums" style={{ color: value === null ? "rgba(23,25,31,0.3)" : INK }}>
+        <span className="font-display text-2xl font-medium tabular-nums" style={{ color: value === null ? thin(INK, 30) : INK }}>
           {display ?? (value === null ? "—" : value.toFixed(1))}
         </span>
       </div>
-      <div className="cr-bar mt-3 h-1.5 overflow-hidden rounded-full" style={{ background: "rgba(23,80,90,0.1)" }}>
+      <div className="cr-bar mt-3 h-1.5 overflow-hidden rounded-full" style={{ background: thin(FELT, 10) }}>
         <span
           className="block h-full rounded-full"
           style={{ width: `${clamped}%`, background: heat(clamped) }}
@@ -1288,8 +1301,8 @@ function Recommendations({
   if (recs.length === 0) {
     return (
       <section
-        className="cr-rise rounded-xl border bg-white/45 p-5"
-        style={{ animationDelay: "110ms", borderColor: "rgba(23,80,90,0.18)" }}
+        className="cr-rise rounded-xl border bg-[var(--raise)] p-5"
+        style={{ animationDelay: "110ms", borderColor: thin(FELT, 18) }}
       >
         <h3 className="font-display text-lg font-medium" style={{ color: INK }}>
           Where the points went
@@ -1319,14 +1332,14 @@ function Recommendations({
         {recs.map((rec, i) => (
           <li
             key={rec.category}
-            className="rounded-xl border bg-white/45 p-4"
-            style={{ borderColor: "rgba(23,80,90,0.18)", borderLeft: `3px solid ${GOLD}` }}
+            className="rounded-xl border bg-[var(--raise)] p-4"
+            style={{ borderColor: thin(FELT, 18), borderLeft: `3px solid ${GOLD}` }}
           >
             <div className="flex items-start justify-between gap-4">
               <div className="flex items-start gap-3">
                 <span
                   className="grid size-7 shrink-0 place-items-center rounded-full font-mono text-sm font-semibold tabular-nums"
-                  style={{ background: FELT, color: "#ffffff" }}
+                  style={{ background: FILL, color: ON_FILL }}
                 >
                   {i + 1}
                 </span>
@@ -1342,7 +1355,7 @@ function Recommendations({
               <div className="shrink-0 text-right">
                 <div
                   className="font-display text-2xl font-medium leading-none tabular-nums"
-                  style={{ color: "hsl(8 60% 38%)" }}
+                  style={{ color: RED }}
                 >
                   −{rec.sessionImpact.toFixed(1)}%
                 </div>
@@ -1433,15 +1446,15 @@ function Callout({
   tone: "good" | "warn";
   items: string[];
 }) {
-  const accent = tone === "good" ? FELT : GOLD;
+  const accent = tone === "good" ? GOOD : GOLD;
   const Icon = tone === "good" ? Check : TriangleAlert;
   return (
     <div
-      className="rounded-xl border bg-white/45 p-5"
-      style={{ borderColor: "rgba(23,80,90,0.18)", borderLeft: `3px solid ${accent}` }}
+      className="rounded-xl border bg-[var(--raise)] p-5"
+      style={{ borderColor: thin(FELT, 18), borderLeft: `3px solid ${accent}` }}
     >
       <div className="mb-3 flex items-center gap-2">
-        <span className="grid size-6 place-items-center rounded-full" style={{ background: accent, color: tone === "good" ? "#ffffff" : INK }}>
+        <span className="grid size-6 place-items-center rounded-full" style={{ background: accent, color: tone === "good" ? ON_FILL : ON_GOLD }}>
           <Icon className="size-3.5" />
         </span>
         <h3 className="font-display text-lg font-medium" style={{ color: INK }}>
@@ -1513,11 +1526,11 @@ function Scorecard({
             onClick={onOpen ? () => onOpen(o.board) : undefined}
             className={cn(
               "border-t",
-              onOpen && "cursor-pointer transition-colors hover:bg-[#17505a]/[0.05]",
+              onOpen && "cursor-pointer transition-colors hover:bg-accent/[0.05]",
             )}
-            style={{ borderColor: "rgba(23,80,90,0.1)" }}
+            style={{ borderColor: thin(FELT, 10) }}
           >
-            <td className="px-4 py-1.5 tabular-nums" style={{ color: "rgba(23,25,31,0.55)" }}>
+            <td className="px-4 py-1.5 tabular-nums" style={{ color: thin(INK, 55) }}>
               {o.board}
             </td>
             <td className="px-4 py-1.5" style={{ color: INK }}>{o.contract || "Pass"}</td>
@@ -1544,9 +1557,9 @@ function Scorecard({
     </table>
   );
 
-  if (flat) return <div className="overflow-x-auto bg-white/30">{body}</div>;
+  if (flat) return <div className="overflow-x-auto bg-[var(--raise)]">{body}</div>;
   return (
-    <section className="cr-rise overflow-hidden rounded-xl border bg-white/45" style={{ borderColor: "rgba(23,80,90,0.18)" }}>
+    <section className="cr-rise overflow-hidden rounded-xl border bg-[var(--raise)]" style={{ borderColor: thin(FELT, 18) }}>
       <h3 className="px-4 pt-4 font-display text-base font-medium" style={{ color: INK }}>
         {title}
       </h3>
@@ -1557,7 +1570,6 @@ function Scorecard({
 
 /* ── Board detail (the deal) ─────────────────────────────────────────── */
 
-const RED = "#c4202e";
 const SUIT_META: { key: keyof Hands["N"]; sym: string; red: boolean }[] = [
   { key: "S", sym: "♠", red: false },
   { key: "H", sym: "♥", red: true },
@@ -1605,8 +1617,8 @@ function Tag({ children, gold }: { children: React.ReactNode; gold?: boolean }) 
       className="rounded px-1 py-px font-mono text-[8px] font-semibold uppercase tracking-wider"
       style={
         gold
-          ? { background: GOLD, color: INK }
-          : { background: "rgba(23,80,90,0.12)", color: FELT }
+          ? { background: GOLD, color: ON_GOLD }
+          : { background: thin(FELT, 12), color: FELT }
       }
     >
       {children}
@@ -1633,8 +1645,8 @@ function HandBox({
     <div
       className="rounded-lg px-3 py-2"
       style={{
-        background: isPair ? "rgba(244,183,64,0.14)" : "rgba(255,255,255,0.6)",
-        border: `1px solid ${isPair ? "rgba(244,183,64,0.55)" : "rgba(23,80,90,0.15)"}`,
+        background: isPair ? thin(GOLD, 14) : "var(--raise)",
+        border: `1px solid ${isPair ? thin("var(--amber-line)", 45) : thin(FELT, 15)}`,
       }}
     >
       <div className="mb-1 flex flex-wrap items-center gap-1">
@@ -1706,8 +1718,8 @@ function DdGrid({ dd }: { dd: Board["dd"] }) {
                     <div
                       className="rounded py-1 text-center tabular-nums"
                       style={{
-                        background: `rgba(23,80,90,${(tricks / 13) * 0.55})`,
-                        color: tricks >= 9 ? "#ffffff" : INK,
+                        background: thin(FELT, (tricks / 13) * 42),
+                        color: INK,
                       }}
                     >
                       {tricks}
@@ -1764,7 +1776,7 @@ function BoardDealDialog({
   return (
     <Dialog open={open} onOpenChange={(o) => (!o ? onClose() : undefined)}>
       <DialogContent
-        className="max-h-[90vh] overflow-y-auto border-[rgba(23,80,90,0.25)] bg-[#ffffff] shadow-table sm:w-[min(calc(100vw-2rem),44rem)]"
+        className="max-h-[90vh] overflow-y-auto border-border bg-card shadow-table sm:w-[min(calc(100vw-2rem),44rem)]"
         style={{ color: INK }}
       >
         {board && (
@@ -1787,7 +1799,7 @@ function BoardDealDialog({
                 {handBox("N")}
                 <div />
                 {handBox("W")}
-                <div className="flex flex-col items-center justify-center rounded-lg p-2 text-center" style={{ background: FELT, color: "#ffffff" }}>
+                <div className="flex flex-col items-center justify-center rounded-lg p-2 text-center" style={{ background: FILL, color: ON_FILL }}>
                   <span className="font-mono text-[9px] uppercase tracking-[0.2em] opacity-70">Board</span>
                   <span className="font-display text-3xl font-medium leading-none">{board.number}</span>
                   <span className="mt-1 font-mono text-[9px] uppercase tracking-wider opacity-80">
@@ -1804,7 +1816,7 @@ function BoardDealDialog({
             )}
 
             {outcome && (
-              <div className="rounded-lg border px-4 py-3" style={{ borderColor: "rgba(244,183,64,0.5)", background: "rgba(244,183,64,0.1)" }}>
+              <div className="rounded-lg border px-4 py-3" style={{ borderColor: thin(GOLD, 50), background: thin(GOLD, 10) }}>
                 <p className="font-mono text-[10px] uppercase tracking-wider" style={{ color: SOFT }}>
                   At your table
                 </p>
