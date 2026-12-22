@@ -141,13 +141,13 @@ test("a suspended guest gets no seat, and loses the one they have", () => {
   }
   assert.deepEqual(putOut(waiting, "secret-Bob", 0).requests, []);
   assert.ok(!hasPlayedWith(playing, "secret-Ann", "secret-Bob"), "only sat there so far");
-  const [first, second] = playing.seats[playing.game!.turnSeat!]?.name === "Ann" ? ["Ann", "Bob"] : ["Bob", "Ann"];
-  const called = applyMessage(playing, `secret-${first}`, { type: "call", turn: playing.turn, bid: { kind: "pass" } }, { now: 0, connected: all, guest: true, rng: seededRng(1) }).room;
-  if (called !== playing) {
-    assert.ok(hasPlayedWith(called, `secret-${first}`, `secret-${second}`));
-    assert.ok(!hasPlayedWith(called, `secret-${second}`, `secret-${first}`));
-    assert.ok(!hasPlayedWith(called, `secret-${first}`, "secret-Eve"));
-  }
+  let hand = playing;
+  while (hand.game!.phase === "bidding" && hand.game!.turnSeat) hand = act(hand);
+  assert.ok(hasPlayedWith(hand, "secret-Ann", "secret-Bob"));
+  assert.ok(hasPlayedWith(hand, "secret-Bob", "secret-Ann"));
+  assert.ok(!hasPlayedWith(hand, "secret-Ann", "secret-Eve"));
+  while (hand.game!.phase !== "complete") hand = act(hand);
+  assert.ok(hasPlayedWith(deal(hand, "Bob"), "secret-Ann", "secret-Bob"), "dealing again hides nothing");
 });
 
 test("someone sees whom they have reported and blocked, and nobody else does", () => {

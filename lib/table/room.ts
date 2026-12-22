@@ -98,8 +98,9 @@ export type Room = {
   declined?: Record<string, number>;
   /** The seat each person has had in this deal: nobody may see two of its hands. */
   dealtTo?: Record<string, Seat>;
-  /** Who has made a call or played a card in this deal, at a public table. */
-  active?: string[];
+  /** Whom each person has really played with here: they bid or played a card in a deal
+   *  that the others had a seat in. */
+  met?: Record<string, string[]>;
   /** Who wants each person removed. It outlasts their leaving the table, or they could
    *  start afresh by standing up. */
   votes?: Record<string, string[]>;
@@ -347,9 +348,17 @@ function applyMove(room: Room, game: GameState, move: Move, now: number): Room {
   return advance(room, next, now);
 }
 
-/** Whether someone has really played in this deal, and with this other person. */
-export const hasPlayedWith = ({ dealtTo = {}, active = [] }: Room, playerId: string, other: string) =>
-  active.includes(playerId) && other in dealtTo;
+/** Whether someone has really played here with this other person. */
+export const hasPlayedWith = ({ met }: Room, playerId: string, other: string) =>
+  met?.[playerId]?.includes(other) ?? false;
+
+function meet(room: Room, playerId: string): Room {
+  const known = room.met?.[playerId] ?? [];
+  const others = Object.keys(room.dealtTo ?? {}).filter((id) => id !== playerId && !known.includes(id));
+  if (others.length === 0) return room;
+  const met = { ...omit(room.met, playerId), [playerId]: [...known, ...others].slice(-MAX_REMOVED) };
+  return { ...room, met: Object.fromEntries(Object.entries(met).slice(-MAX_REMOVED)) };
+}
 
 /** Removes someone who may no longer play at public tables. */
 export function putOut(before: Room, playerId: string, now: number): Room {
@@ -514,7 +523,7 @@ export function applyMessage(
           return occupant ? [[occupant.playerId, each]] : [];
         }),
       );
-      return { room: { ...dealt, dealtTo, active: [] } };
+      return { room: { ...dealt, dealtTo } };
     }
 
     case "call":
@@ -538,9 +547,7 @@ export function applyMessage(
           : { type: "PLAY_CARD", seat: turnSeat, card: message.card };
       if (!isLegalMove(game, move)) return byBot ? unchanged : refuse("You can’t do that now.");
       const moved = applyMove(room, game, move, now);
-      const { active } = room;
-      const isNew = !byBot && active && !active.includes(playerId);
-      return { room: isNew ? { ...moved, active: [...active, playerId] } : moved };
+      return { room: byBot ? moved : meet(moved, playerId) };
     }
 
     case "claim": {
