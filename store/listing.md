@@ -17,6 +17,7 @@ Bridge”, “Linen Bridge”. At most 30 characters. The phone’s home screen 
 - **Keywords** (100): cards,contract,bidding,sayc,2/1,double dummy,trick,partner,duplicate,notrump,learn,offline
 - **Category**: Games, Card. **Price**: free.
 - **Support address**: `https://<domain>/terms`, which shows the contact email.
+- **Support and privacy email**: `support@bridgeseat.com`
 - **Privacy address**: `https://<domain>/privacy`
 
 ## Google Play
@@ -27,28 +28,28 @@ Bridge”, “Linen Bridge”. At most 30 characters. The phone’s home screen 
 
 ## Description, for both
 
-Play contract bridge your way: against the computer, with friends, or at a public table.
+Play contract bridge against the computer, with friends, or at a public table. No account needed.
 
 PLAY SOLO, EVEN OFFLINE
-Your partner and opponents run on your phone, so you can play without a connection.
+Play with a computer partner and two computer opponents. Solo games work offline.
 
 LEARN AS YOU PLAY
-Turn on learning mode to see what each bid says about a hand, before you make it and after
-others do.
+Learning mode explains your partner’s and opponents’ bids. Preview what your own bid means
+before you make it, and follow the card count during play.
 
-SEE WHAT YOU COULD HAVE MADE
-After each hand, look at all four hands, what could be made double dummy, and the cards that
-cost tricks. Go back to any of them and try again.
+REVIEW A HAND
+See all four hands and the contracts that make with best play. Review plays that lost a trick,
+then return to the table to try them again.
 
 PLAY WITH FRIENDS
 Start a table and send the link. Friends can join from the app or a browser, and the computer
-fills empty seats.
+plays the empty seats.
 
 FIND A TABLE
 Join a public table, or open your own.
 
-Choose SAYC or 2/1, four color themes, and light or dark. No account needed. Free, with one ad
-when a hand is over and none while you play.
+Choose SAYC or 2/1 Game Force for bidding, with four colour themes and light or dark mode.
+Free to play. An ad may appear with the result after a hand; there are no ads during play.
 
 ## Pictures
 
@@ -88,11 +89,11 @@ On Play, choose an audience of 13 and over. Including children brings extra rule
 | Crashes and speed | Google: ads, analytics | Crash data, Performance data | Crash logs, Diagnostics |
 
 - Our data is linked to the player ID. Google’s rows are “shared” on Play.
-- Everything is sent encrypted. People can ask for deletion by email.
+- Data sent to the live service is encrypted in transit. People can request deletion by email.
 - **Advertising ID** (Play): no. The build removes the permission.
-- **Tracking** (App Store): the app asks for general ads only and never for the advertising
-  identifier, so the intended answer is no. Google leaves this answer to you: compare it with
-  Apple’s definition and Google’s
+- **Tracking** (App Store): verify this against the final SDK configuration and Apple’s definition.
+  Non-personalised ads still involve data collection; the absence of an advertising-ID permission
+  does not settle this answer. Review Google’s
   [iOS](https://developers.google.com/admob/ios/privacy/data-disclosure) and
   [Android](https://developers.google.com/admob/android/privacy/play-data-disclosure) pages. If you
   decide it is yes, Apple also wants the tracking prompt, which the app doesn’t have.
@@ -101,16 +102,18 @@ On Play, choose an audience of 13 and over. Including children brings extra rule
 
 > No sign-in is needed.
 >
-> Solo: the app opens on a new hand. It works in flight mode, because the bidding and card play
-> run on the device.
+> Solo play works in flight mode. Bidding and card play run on the device. An unfinished
+> solo hand can resume when the app is reopened.
 >
 > With others: open Tables, then Play now. If nobody is waiting, a table opens and the computer
 > takes the empty seats. Friends only makes a private table with a link to share.
 >
 > There is no chat. The only text that other people see is a player’s name, which is filtered.
 > To report or block someone, open Players at a public table and choose Report or Block beside
-> their name. Three separate reports keep a player out of public tables until we have reviewed
-> them, and we get every report by email. Players accept the terms before their first public
-> table.
+> their name. Three qualifying reports within a week can temporarily restrict access to public
+> tables pending review. Reports are stored; email delivery requires the reporting service to
+> be configured. Blocks apply to future public-table joins using saved player IDs, for up to
+> 180 days. Players accept the terms before their first public table and after material updates.
 >
-> One banner ad appears when a hand is over, never during a hand. We don’t track users.
+> An ad may appear with the result after a hand, never during play. Ads are requested as
+> non-personalised. The SDK still processes the data disclosed in the privacy policy.

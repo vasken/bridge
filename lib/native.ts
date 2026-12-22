@@ -21,4 +21,4 @@ export async function share(link: { title: string; url: string }) {
   });
 }
 
-export { hasAdChoices, showAdChoices, showBanner } from "./native-ads";
+export { askAboutAds, hasAdChoices, loadAd, showAd, showAdChoices } from "./native-ads";

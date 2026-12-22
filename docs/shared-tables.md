@@ -97,10 +97,12 @@ and decisions by guest id for 180 days.
   next deal. To make faking harder, a report counts only from someone who bid or played
   in a hand with them, everyone on one network counts as one, and reporters whose reports the owner
   set aside don't count again. The rest are still emailed.
-- **Blocks** work both ways: the two are never seated together again, and a request to join
-  is declined without saying why.
-- A guest who clears their cookies, or reinstalls the app, is somebody new. Only accounts
-  would prevent that.
+- **Blocks** work both ways on future public-table joins while the saved player IDs and block
+  record remain valid. They expire after 180 days and do not remove players from an existing
+  table or affect private tables. A blocked request is declined without saying why.
+- Clearing cookies or using a different device may create a new player ID. Reinstalling the
+  iPhone app may keep its ID in Keychain, so reinstalling is not a reliable reset. There are
+  no accounts to link the same person across devices.
 - Each report is emailed to the owner, at most 50 a day, with a signed link to `/review`
   that works for 30 days. The page has two buttons: let them play, or suspend them.
 

@@ -45,8 +45,8 @@ export function TableLobby({
         <h1 className={site.heading}>{yours ? "Your table" : "Choose a seat"}</h1>
         <p className={site.lead}>
           {handInProgress
-            ? "A hand is in progress. You can join when it ends."
-            : "Partners sit opposite each other. The computer fills any empty seats."}
+            ? "They’re playing a hand. You can take a seat after it ends."
+            : "Partners sit opposite each other. The computer plays the empty seats."}
         </p>
       </div>
 
@@ -73,7 +73,7 @@ export function TableLobby({
                   className={site.textLink}
                   onClick={() => send({ type: "freeSeat", seat })}
                 >
-                  Free this seat
+                  Clear seat
                 </button>
               )}
             </>
@@ -117,7 +117,7 @@ export function TableLobby({
           </button>
           {onBack && (
             <button type="button" className={site.secondary} onClick={onBack}>
-              View last hand
+              Last hand
             </button>
           )}
           <button type="button" className={site.secondary} onClick={() => send({ type: "stand" })}>
@@ -148,7 +148,7 @@ function Invite({ id, text }: { id: string; text: string }) {
         {canShare() ? "Invite friends" : copied === "yes" ? "Link copied" : "Copy invite link"}
       </button>
       <span role="status">
-        {copied === "failed" ? "Copy the address from your browser instead." : text}
+        {copied === "failed" ? "Couldn’t share the invitation. Try again." : text}
       </span>
     </div>
   );

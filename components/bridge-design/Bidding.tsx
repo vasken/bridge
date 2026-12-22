@@ -114,11 +114,11 @@ export function Auction({
               key={seat}
               type="button"
               className={classes}
-              title={`What you know about ${labels.inline(seat)}’s hand`}
+              title={`Notes on ${labels.inline(seat)}’s hand`}
               popoverTarget={notesId(seat)}
             >
               {label}
-              <span className={css.seatPoints}>{points ? `${points} pts` : "?"}</span>
+              <span className={css.seatPoints} title="High-card points">{points ? `${points} HCP` : "?"}</span>
             </button>
           );
         })}

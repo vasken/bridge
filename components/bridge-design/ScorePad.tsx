@@ -11,10 +11,10 @@ import css from "./Table.module.css";
 export type Scores = { lines: ScoreLine[]; totals: Totals; onClear?: () => void };
 
 function outcome({ contract, tricks }: ScoreLine) {
-  if (!contract) return "Nobody scores";
+  if (!contract) return "No score";
   const over = tricks - (contract.level + 6);
   if (over < 0) return `Down ${-over}`;
-  return over > 0 ? `Made with ${over} extra` : "Made";
+  return over > 0 ? `Made with ${over} overtrick${over === 1 ? "" : "s"}` : "Made exactly";
 }
 
 /** Every board of the session, latest first, with the totals at the head. */
@@ -27,7 +27,7 @@ export function ScorePad({ lines, totals, onClear }: Scores) {
         <thead>
           <tr>
             <th scope="col" colSpan={2}>
-              Score so far
+              Scores
             </th>
             <th scope="col">
               We <strong>{totals.NS}</strong>
@@ -64,7 +64,7 @@ export function ScorePad({ lines, totals, onClear }: Scores) {
           })}
         </tbody>
       </table>
-      {lines.length === 0 && <p>Each board you finish is added here.</p>}
+      {lines.length === 0 && <p>Your scores will appear here after each hand.</p>}
       {listed < totals.NS + totals.EW && <p>The totals include earlier boards not listed here.</p>}
       {onClear && lines.length > 0 && <ClearScores count={lines.length} onClear={onClear} />}
     </div>
@@ -82,7 +82,7 @@ function ClearScores({ count, onClear }: { count: number; onClear: () => void })
     );
   return (
     <div role="group" aria-label="Clear scores" className={css.padAsk}>
-      <span>{count === 1 ? "Clear this board?" : `Clear all ${count} boards?`}</span>
+      <span>{count === 1 ? "Clear this score?" : `Clear scores for all ${count} boards?`}</span>
       <button type="button" className={css.textButton} onClick={onClear}>
         Clear scores
       </button>
@@ -92,7 +92,7 @@ function ClearScores({ count, onClear }: { count: number; onClear: () => void })
         autoFocus
         onClick={() => setAsking(false)}
       >
-        Keep them
+        Cancel
       </button>
     </div>
   );

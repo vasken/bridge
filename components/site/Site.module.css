@@ -268,3 +268,40 @@
     color: var(--ink);
   }
 }
+
+/* The website's ad keeps its room while it loads. If none comes, the room goes too. */
+.webAd {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  margin: 48px auto 0;
+  color: var(--on-cloth);
+  font-size: 13px;
+}
+.webAd p {
+  margin: 0;
+}
+.webAd > :global(ins.adsbygoogle) {
+  display: block;
+  width: 300px;
+  height: 250px;
+}
+@media (min-width: 900px) {
+  .webAd > :global(ins.adsbygoogle) {
+    width: 728px;
+    height: 90px;
+  }
+}
+.webAd:has(> :global(ins[data-ad-status="unfilled"])) {
+  display: none;
+}
+.webAd button {
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}

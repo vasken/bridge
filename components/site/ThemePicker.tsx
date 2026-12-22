@@ -20,7 +20,7 @@ export function ThemePicker() {
               key={option.id}
               type="button"
               aria-pressed={option.id === mode}
-              title={option.id === "auto" ? "Match this device" : undefined}
+              title={option.id === "auto" ? "Use device appearance" : undefined}
               onClick={() => chooseMode(option.id)}
             >
               {option.name}

@@ -34,10 +34,10 @@ export function ContractLine({ contract }: { contract: DerivedContract }) {
   return (
     <span className={css.contractLine}>
       {contract.declarer === "S" ? (
-        "You play"
+        "You declare"
       ) : (
         <span>
-          <span className={css.name}>{labels.name(contract.declarer)}</span> plays
+          <span className={css.name}>{labels.name(contract.declarer)}</span> declares
         </span>
       )}
       <CallCard bid={{ kind: "bid", level: contract.level, denom: contract.denom }} />
@@ -128,7 +128,7 @@ export function LastTrick({ trick }: { trick: PastTrick }) {
         );
       })}
       <p className={css.lastTrickNote}>
-        {labels.name(trick.winner)} won it
+        {labels.name(trick.winner)} won the trick
         {trick.leadSeat && trick.leadSeat !== trick.winner
           ? `; ${labels.inline(trick.leadSeat)} led`
           : ""}

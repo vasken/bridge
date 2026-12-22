@@ -3,11 +3,10 @@
 import Link from "next/link";
 import * as React from "react";
 import { HapticsSwitch } from "@/components/app/HapticsSwitch";
-import { ResultsAd } from "@/components/app/ResultsAd";
 import { AppTabs, SiteLinks, SiteNav, usePeople } from "@/components/site/SiteNav";
 import { ThemePicker } from "@/components/site/ThemePicker";
 import { isApp } from "@/lib/platform";
-import { AuctionResult, BridgeTable, SystemSwitch, TableAlert, UNDO_HINT } from "./BridgeTable";
+import { AuctionResult, BridgeTable, SystemSwitch, TableAlert } from "./BridgeTable";
 import { engines, resetBridgeEngines } from "./engines";
 import { dealRandomHands, deriveContract, isAuctionComplete, sideOf } from "./game-engine";
 import {
@@ -223,7 +222,7 @@ export function SoloGame() {
           <p className={css.resultLine}>Everyone passed.</p>
           <div className={css.choices}>
             <button type="button" className={css.primary} onClick={newDeal}>
-              New deal
+              Next hand
             </button>
             <button type="button" className={css.quiet} onClick={start}>
               Show all hands
@@ -235,9 +234,9 @@ export function SoloGame() {
     if (!autoBid) return null;
     return (
       <section className={css.auctionResult}>
-        <p className={css.resultLine}>The computer is bidding for you.</p>
+        <p className={css.resultLine}>Auto-bidding…</p>
         <button type="button" className={css.quiet} onClick={() => chooseAutoBid(false)}>
-          Bid it myself
+          Let me bid
         </button>
       </section>
     );
@@ -251,20 +250,8 @@ export function SoloGame() {
         totals: addUp(lines),
         onClear: () => dispatch({ type: "CLEAR_SCORES" }),
       }}
-      // The apps show their tabs with the results instead.
-      nav={
-        isApp && state.phase === "complete" ? undefined : (
-          <SiteNav current="solo" people={people} inGame />
-        )
-      }
-      footer={
-        isApp && (
-          <>
-            <ResultsAd aboveTabs />
-            <AppTabs current="solo" people={people} />
-          </>
-        )
-      }
+      nav={<SiteNav current="solo" people={people} inGame />}
+      footer={isApp && <AppTabs current="solo" people={people} />}
       controls={
         <>
           <button type="button" className={css.quiet} popoverTarget="solo-options">
@@ -278,7 +265,7 @@ export function SoloGame() {
               className={css.switch}
               onClick={() => chooseAutoBid(!autoBid)}
             >
-              Bid my hand for me
+              Auto-bid my hand
               <span className={css.switchTrack} />
             </button>
             {learningSwitch}
@@ -306,7 +293,7 @@ export function SoloGame() {
       alert={
         botFailed ? (
           <TableAlert action="Try again" onAction={retryBot}>
-            The computer players stopped responding.
+            Computer play has stopped. Try again to continue.
           </TableAlert>
         ) : null
       }
@@ -314,22 +301,11 @@ export function SoloGame() {
         state: review,
         onRetry: retryReview,
         onGoBack: goBack,
-        actions: (
-          <>
-            <button type="button" className={css.primary} onClick={newDeal}>
-              New deal
-            </button>
-            {undoTo && (
-              <button type="button" className={css.quiet} title={UNDO_HINT} onClick={undo}>
-                Undo
-              </button>
-            )}
-            {!!people && (
-              <Link href="/play" className={css.textButton}>
-                {people === 1 ? "1 person is" : `${people} people are`} at the tables
-              </Link>
-            )}
-          </>
+        onNext: newDeal,
+        actions: !!people && (
+          <Link href="/play" className={css.textButton}>
+            {people === 1 ? "1 person is" : `${people} people are`} at the tables
+          </Link>
         ),
       }}
       learning={learning}

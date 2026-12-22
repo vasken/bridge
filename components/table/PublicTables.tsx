@@ -35,7 +35,7 @@ const soloSystem = (): BridgeSystem => (load("bridge.system") === "2/1" ? "2/1" 
 
 const STARTS: { access: Access; label: string; meaning: string }[] = [
   { access: "open", label: "Open to anyone", meaning: "Anyone can join your table." },
-  { access: "ask", label: "Ask to join", meaning: "Players need approval to join." },
+  { access: "ask", label: "Ask to join", meaning: "Players ask before taking a seat." },
   { access: "private", label: "Friends only", meaning: "Invite friends with a private link." },
 ];
 
@@ -120,7 +120,7 @@ export function PublicTables() {
     if (closed)
       return (
         <p className={css.about}>
-          Public tables are unavailable right now. You can still start a table with friends.
+          Public tables are closed right now. You can still play with friends.
         </p>
       );
     if (!floor)
@@ -142,7 +142,7 @@ export function PublicTables() {
         <div className={css.empty}>
           <p>
             {floor.tableCount > 0 ? "All tables are full." : "No one’s playing right now."} Start
-            a table below. The computer fills empty seats until other players join.
+            a table and play with the computer while you wait for others.
           </p>
           <TableMap
             large
@@ -207,7 +207,7 @@ export function PublicTables() {
           {!closed && (failed || !floor || floor.people > 0) && (
             <p className={css.status} role="status">
               {failed
-                ? "Couldn’t refresh the tables. Reconnecting…"
+                ? "Can’t load the tables. Trying again…"
                 : !floor
                   ? "Looking for tables…"
                   : `${count(floor.people, "person", "people")} at ${count(floor.tableCount, "table", "tables")}`}
@@ -253,7 +253,7 @@ export function PublicTables() {
               <div ref={checkBox} />
               {status === "failed" && (
                 <span role="alert" className={css.failure}>
-                  That didn’t work. Try again in a moment.
+                  Couldn’t join or start a table. Try again.
                 </span>
               )}
               {status === "suspended" && (
@@ -284,8 +284,8 @@ export function PublicTables() {
           </section>
           {!closed && (
             <p>
-              Games are for casual play. Computer hands are stored on a player’s device and
-              can be inspected.{" "}
+              These tables are for casual play. A player with technical knowledge could inspect
+              the computer’s cards on their device.{" "}
               <Link href="/privacy" className={site.textLink}>
                 Privacy
               </Link>{" "}
@@ -303,7 +303,7 @@ export function PublicTables() {
 
 function partnerText(table: ListedTable) {
   const names = [...new Set(partnersAt(table).map(({ partner }) => partner))];
-  if (names.length === 0) return "A computer partner until someone joins.";
+  if (names.length === 0) return "Play with a computer partner until someone joins.";
   if (names.length === 1) return `${names[0]} needs a partner.`;
   return `${names.join(" and ")} need partners.`;
 }
@@ -346,7 +346,7 @@ function Item({
       <p className={css.about}>
         {gone ? "This table is no longer available." : partnerText(table)}
         <span>
-          {system}, {inHand ? "hand under way" : board === null ? "about to start" : "between hands"}
+          {system} · {inHand ? "playing a hand" : board === null ? "waiting to deal" : "between hands"}
         </span>
       </p>
       {access === "ask" && !gone && (

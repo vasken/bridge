@@ -15,7 +15,7 @@ export const savedName = () => cleanName(load(NAME_KEY) ?? "");
 
 /** Public tables need agreement to these. A later wording that matters gets another number. */
 const TERMS_KEY = "bridge.terms";
-const TERMS = "1";
+const TERMS = "2";
 export const agreedToTerms = () => load(TERMS_KEY) === TERMS;
 
 type Pending = { action: string; run: ((name: string) => void) | null; terms: boolean };
@@ -77,8 +77,8 @@ function NameForm({
   };
   return (
     <form className={css.dialog} onSubmit={submit}>
-      <DialogTitle>Your name at the table</DialogTitle>
-      <DialogDescription>Choose a name other players will see.</DialogDescription>
+      <DialogTitle>Your name</DialogTitle>
+      <DialogDescription>Other players will see this name. A nickname is fine.</DialogDescription>
       <input
         value={text}
         maxLength={MAX_NAME}
@@ -108,8 +108,7 @@ function NameForm({
             I agree to the{" "}
             <Link href="/terms" target={isApp ? undefined : "_blank"} className={site.textLink}>
               terms
-            </Link>
-            : no offensive names, and no spoiling the game for others.
+            </Link>.
           </span>
         </label>
       )}

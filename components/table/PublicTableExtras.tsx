@@ -103,8 +103,8 @@ function PlayerItem({
         </div>
       )}
       <p role="status">
-        {reported && "Reported. We’ll look into it. "}
-        {blocked && "Blocked. You won’t be seated together again."}
+        {reported && "Report sent. We’ll review it. "}
+        {blocked && "Blocked for future public tables. This doesn’t remove them from this table."}
       </p>
     </li>
   );
@@ -116,17 +116,17 @@ export function Players({ table: { seat: yours, seats, handInProgress }, send }:
   return (
     <div className={css.players}>
       <h2>Players</h2>
-      {others.length === 0 && <p>You’re the only player here. Others can join at any time.</p>}
+      {others.length === 0 && <p>You’re playing with the computer. Other players can join.</p>}
       <ul>
         {others.map((seat) => (
           <PlayerItem key={`${seat} ${seats[seat]!.name}`} seat={seat} player={seats[seat]!} canVote={others.length > 1} send={send} />
         ))}
       </ul>
-      {others.length > 1 && <p>Removing a player requires at least two votes and a majority of the other players.</p>}
+      {others.length > 1 && <p>To remove someone, at least two players and a majority of the others must vote.</p>}
       <button type="button" className={css.quiet} onClick={() => send({ type: "stand" })}>
         Leave the table
       </button>
-      {handInProgress && <p>The computer takes over your cards.</p>}
+      {handInProgress && <p>If you leave, the computer will finish the hand for you.</p>}
     </div>
   );
 }

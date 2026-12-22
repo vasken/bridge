@@ -1,6 +1,8 @@
 "use client";
 
 import * as React from "react";
+import { useBackButton } from "@/components/app/back-button";
+import { WebAd } from "@/components/site/WebAd";
 import { claimText } from "./Claim";
 import { Auction, Board, CallCard } from "./Bidding";
 import { SuitPip } from "./Cards";
@@ -25,9 +27,9 @@ export type ReviewState =
   | { status: "error" }
   | { status: "ready"; data: HandReviewData };
 
-const signed = (score: number) => (score > 0 ? `+${score}` : `${score}`.replace("-", "−"));
+export const signed = (score: number) => (score > 0 ? `+${score}` : `${score}`.replace("-", "−"));
 
-function Result({ contract, won }: { contract: DerivedContract; won: number }) {
+export function Result({ contract, won }: { contract: DerivedContract; won: number }) {
   const labels = useSeatLabels();
   const over = won - (contract.level + 6);
   return (
@@ -35,7 +37,7 @@ function Result({ contract, won }: { contract: DerivedContract; won: number }) {
       {labels.name(contract.declarer)} {over < 0 ? `went down ${-over} in` : "made"}{" "}
       <CallCard bid={{ kind: "bid", level: contract.level, denom: contract.denom }} />
       {contract.redoubled ? " redoubled" : contract.doubled ? " doubled" : ""}
-      {over > 0 && ` with ${over} extra`}
+      {over > 0 && ` with ${over} overtrick${over === 1 ? "" : "s"}`}
     </>
   );
 }
@@ -55,7 +57,7 @@ function ParContract({ text }: { text: string }) {
         <SuitPip suit={denom as SuitId} />
       </strong>
       {doubled && (doubled === "XX" ? " redoubled" : " doubled")} by {by}
-      {sign && (sign === "+" ? ` with ${count} extra` : `, down ${count}`)}
+      {sign && (sign === "+" ? ` with ${count} overtrick${count === "1" ? "" : "s"}` : `, down ${count}`)}
     </>
   );
 }
@@ -75,7 +77,7 @@ function HandDiagram({ seat, hand }: { seat: Seat; hand: CardModel[] }) {
     <div className={css[`deal${seat}`]}>
       <h4 className={css.dealSeat}>
         <span className={css.name}>{labels.name(seat)}</span>{" "}
-        <span className={css.dealPoints}>{countHCP(hand)} points</span>
+        <span className={css.dealPoints} title="High-card points">{countHCP(hand)} HCP</span>
       </h4>
       {SUIT_IDS.map((suit) => (
         <div key={suit} className={css.dealSuit}>
@@ -93,41 +95,46 @@ function HandDiagram({ seat, hand }: { seat: Seat; hand: CardModel[] }) {
   );
 }
 
-function plural(n: number) {
+export function plural(n: number) {
   return `${n} ${n === 1 ? "trick" : "tricks"}`;
 }
 
 /** Tricks the contract makes when all four hands play perfectly. */
-function doubleDummyTricks(data: HandReviewData, contract: DerivedContract) {
+export function doubleDummyTricks(data: HandReviewData, contract: DerivedContract) {
   return data.tricks[contract.declarer][contract.denom === "N" ? "NT" : contract.denom];
 }
 
-/** Double dummy makes and par, laid out as on an ACBL hand record. */
-function DoubleDummy({ data }: { data: HandReviewData }) {
+/** What each side can make, two lines laid out as on an ACBL hand record. */
+export function Makes({ data }: { data: HandReviewData }) {
   const { compass } = useSeatLabels();
+  return (["NS", "EW"] as const).map((side) => {
+    const { makes, fails } = doubleDummyMakes(data.tricks, side);
+    return (
+      <p key={side} className={css.makesLine}>
+        <span>{sideOf(compass(side === "NS" ? "S" : "E")) === "NS" ? "N/S" : "E/W"}:</span>
+        {makes.map(({ denom, level }) => (
+          <strong key={denom}>
+            {level}
+            <SuitPip suit={denom} />
+          </strong>
+        ))}
+        {fails.map(({ denom, tricks }) => (
+          <span key={denom} className={css.fails}>
+            <SuitPip suit={denom} />
+            {tricks}
+          </span>
+        ))}
+      </p>
+    );
+  });
+}
+
+/** Double dummy makes and par. */
+function DoubleDummy({ data }: { data: HandReviewData }) {
   return (
     <div className={css.makes}>
-      <h4>Double dummy makes</h4>
-      {(["NS", "EW"] as const).map((side) => {
-        const { makes, fails } = doubleDummyMakes(data.tricks, side);
-        return (
-          <p key={side} className={css.makesLine}>
-            <span>{sideOf(compass(side === "NS" ? "S" : "E")) === "NS" ? "N/S" : "E/W"}:</span>
-            {makes.map(({ denom, level }) => (
-              <strong key={denom}>
-                {level}
-                <SuitPip suit={denom} />
-              </strong>
-            ))}
-            {fails.map(({ denom, tricks }) => (
-              <span key={denom} className={css.fails}>
-                <SuitPip suit={denom} />
-                {tricks}
-              </span>
-            ))}
-          </p>
-        );
-      })}
+      <h4>Double-dummy analysis</h4>
+      <Makes data={data} />
       <p className={css.makesLine}>
         <span>Par:</span>
         <span>
@@ -140,7 +147,11 @@ function DoubleDummy({ data }: { data: HandReviewData }) {
           ))}
         </span>
       </p>
-      <p className={css.fine}>Shaded numbers show tricks won; other numbers show the makeable contract level.</p>
+      <p className={css.fine}>
+        This analysis assumes all four hands are visible. Bold numbers show makeable contracts;
+        shaded numbers show tricks when fewer than seven can be taken. Par is the score with
+        best bidding and play by both sides.
+      </p>
     </div>
   );
 }
@@ -164,10 +175,10 @@ function CostlyPlays({
   return (
     <>
       {data.costly.length === 0 ? (
-        <p>None of the cards played gave a trick away.</p>
+        <p>No tricks lost in the play.</p>
       ) : (
         <>
-          {onGoBack && <p>Select a play to return to that trick and try again.</p>}
+          {onGoBack && <p>Select a play to try that trick again.</p>}
           <ul className={css.costly}>
             {data.costly.map((play) => {
               const row = (
@@ -197,8 +208,8 @@ function CostlyPlays({
             })}
           </ul>
           <p className={css.fine}>
-            This analysis sees all four hands. Your choice may have made sense with the cards
-            you could see.
+            This review assumes all four hands are visible. It doesn’t account for guesses
+            you faced at the table.
           </p>
         </>
       )}
@@ -212,6 +223,8 @@ export function HandReview({
   review,
   onRetry,
   onGoBack,
+  onNext,
+  onClose,
   actions,
   scores,
 }: {
@@ -221,10 +234,14 @@ export function HandReview({
   onRetry: () => void;
   /** Resumes the hand just before a card that cost a trick, where that is possible. */
   onGoBack?: (play: CostlyPlay) => void;
-  actions: React.ReactNode;
+  onNext: () => void;
+  /** Back to the cards on the table. */
+  onClose: () => void;
+  actions?: React.ReactNode;
   scores: Scores;
 }) {
   const labels = useSeatLabels();
+  useBackButton(onClose);
   const { claim } = game;
   const { initialHands: hands, auction, dealer, vuln, contract, trickCount, controls } = game;
   const bothHands = controls.includes("N") && controls.includes("S");
@@ -237,7 +254,7 @@ export function HandReview({
     if (review.status === "loading") return <p role="status">Analysing the hand…</p>;
     return (
       <p role="alert">
-        The analysis didn’t load.{" "}
+        Couldn’t analyse this hand.{" "}
         <button type="button" className={css.textButton} onClick={onRetry}>
           Try again
         </button>
@@ -254,21 +271,29 @@ export function HandReview({
             {contract
               ? `${plural(won)}${
                   review.status === "ready"
-                    ? `, double dummy ${doubleDummyTricks(review.data, contract)}`
+                    ? ` (${doubleDummyTricks(review.data, contract)} with best play)`
                     : ""
-                }. You score ${signed(yourScore)}.${
+                }. Your score: ${signed(yourScore)}.${
                   claim ? ` ${claimText(claim, tricksLeft(game), labels)}.` : ""
                 }`
-              : "No score for this hand."}
+              : "Passed out. No score."}
           </p>
           {scores.lines.length > 1 && (
             <p className={css.totals}>
-              Score so far: we <strong>{scores.totals.NS}</strong>, they{" "}
+              Total: we <strong>{scores.totals.NS}</strong>, they{" "}
               <strong>{scores.totals.EW}</strong>
             </p>
           )}
         </div>
-        <div className={css.choices}>{actions}</div>
+        <div className={css.choices}>
+          <button type="button" className={css.primary} onClick={onNext}>
+            Next hand
+          </button>
+          <button type="button" className={css.quiet} onClick={onClose}>
+            Back to table
+          </button>
+          {actions}
+        </div>
       </header>
 
       <div className={css.sheet}>
@@ -291,7 +316,7 @@ export function HandReview({
         <div className={css.column}>
           {contract && review.status !== "error" && (
             <section>
-              <h3>Cards that cost tricks</h3>
+              <h3>Play review</h3>
               {analysis((data) => (
                 <CostlyPlays data={data} bothHands={bothHands} onGoBack={onGoBack} />
               ))}
@@ -306,6 +331,7 @@ export function HandReview({
           </section>
         </div>
       </div>
+      <WebAd />
     </div>
   );
 }

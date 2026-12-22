@@ -60,12 +60,12 @@ function Outcome({
   return (
     <span className={css.claimOutcome}>
       <CallCard bid={{ kind: "bid", level: contract.level, denom: contract.denom }} />
-      {over < 0 ? `goes down ${-over}` : over > 0 ? `makes with ${over} extra` : "makes"}
+      {over < 0 ? `down ${-over}` : over > 0 ? `makes with ${over} overtrick${over === 1 ? "" : "s"}` : "makes exactly"}
     </span>
   );
 }
 
-const split = (yours: number, left: number) => `${yours} yours, ${left - yours} theirs`;
+const split = (yours: number, left: number) => `We take ${yours}, they take ${left - yours}`;
 
 /** Chooses how many of the tricks left to claim. */
 export function ClaimPicker({
@@ -81,13 +81,13 @@ export function ClaimPicker({
   const [yours, setYours] = React.useState(left);
   return (
     <section id="claim" className={css.claim} aria-label="Claim">
-      <h2>How will the last {left} tricks go?</h2>
+      <h2>Claim remaining tricks</h2>
       <Tally game={game} yours={yours} />
       <div className={css.claimCount}>
         <button
           type="button"
           className={css.quiet}
-          aria-label="One fewer for you"
+          aria-label="Claim one fewer trick"
           disabled={yours === 0}
           onClick={() => setYours(yours - 1)}
         >
@@ -100,7 +100,7 @@ export function ClaimPicker({
         <button
           type="button"
           className={css.quiet}
-          aria-label="One more for you"
+          aria-label="Claim one more trick"
           disabled={yours === left}
           onClick={() => setYours(yours + 1)}
         >
@@ -160,7 +160,7 @@ export function OpenClaim({
         <p role="status" className={css.claimWait}>
           {due.length > 0
             ? `Waiting for ${listed(due.map(labels.inline))} to agree`
-            : "The other players are checking it"}
+            : "Waiting for a response to the claim…"}
         </p>
       )}
     </section>

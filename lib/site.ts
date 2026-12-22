@@ -10,4 +10,9 @@ export const SITE = {
 };
 /** Where players can reach the owner, or null until app-settings.json has a real address. */
 export const CONTACT = settings.contactEmail.endsWith("@example.com") ? null : settings.contactEmail;
+/** The website's ads, or null until app-settings.json has the ids of a real account. */
+export const ADSENSE =
+  /^ca-pub-\d{16}$/.test(settings.adsense.client) && /^\d+$/.test(settings.adsense.unit)
+    ? settings.adsense
+    : null;
 export const titled = (page: string) => `${page} | ${SITE.name}`;

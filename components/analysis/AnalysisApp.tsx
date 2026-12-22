@@ -320,12 +320,12 @@ export function AnalysisApp() {
                     fallback={getLongUrl}
                     label="Copy link"
                     fallbackLabel="Copied full link"
-                    tooltip="Share this pair’s results. The link expires after 90 days."
+                    tooltip="Save the whole session, including player names, for 90 days. Anyone with the link can view it."
                   />
                   <CopyLinkButton
                     resolve={getLongUrl}
                     label="Full link"
-                    tooltip="Copy a link containing the full session. The session isn’t saved on the server."
+                    tooltip="Copy the whole session into the link. Anyone with it can view all results and player names. No automatic expiry."
                   />
                   <GhostButton onClick={() => window.print()}>
                     <Printer className="size-3.5" /> Print
@@ -337,6 +337,14 @@ export function AnalysisApp() {
               )
             }
           />
+
+          {analysis && (
+            <p className="cr-no-print mt-3 text-sm text-muted-foreground">
+              Sharing includes all pairs’ results and player names. Anyone with a link can view
+              the whole session. Copy link saves it on our server for 90 days; Full link keeps
+              the data in the link and has no automatic expiry.
+            </p>
+          )}
 
           {!analysis ? (
             importing ? (

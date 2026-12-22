@@ -33,8 +33,8 @@ export function useLeaving(isPublic: boolean, onLeave: () => void) {
           <DialogTitle>Leave the table?</DialogTitle>
           <DialogDescription>
             {isPublic
-              ? "The computer takes over your cards."
-              : "Your seat is kept. The others can let the computer play your cards until you’re back."}
+              ? "The computer will finish the hand for you."
+              : "Your seat will be saved. The other players can let the computer fill in until you return."}
           </DialogDescription>
           <div className="flex gap-3">
             <button type="button" className={site.primary} onClick={() => setOpen(false)}>

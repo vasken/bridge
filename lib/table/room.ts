@@ -234,12 +234,12 @@ function seatForNewcomer(
   if (free.length <= held.length) return { refused: "This table is full." };
   if (handInProgress(room)) {
     if (room.game?.claim?.status === "open")
-      return { refused: "They’re settling a claim. Try again in a moment." };
+      return { refused: "Wait for the players to resolve the claim, then try again." };
     const had = room.dealtTo?.[playerId];
     if (had) free = free.filter((seat) => seat === had);
-    if (free.length === 0) return { refused: "You can sit down again when this hand is over." };
+    if (free.length === 0) return { refused: "You can rejoin after this hand." };
   }
-  if (wanted) return free.includes(wanted) ? { seat: wanted } : { refused: "That seat isn’t free." };
+  if (wanted) return free.includes(wanted) ? { seat: wanted } : { refused: "That seat is taken." };
   // Strangers came to play with people, so give them a partner if possible.
   return { seat: free.find((seat) => room.seats[oppositeOf(seat)]) ?? free[0] };
 }
@@ -424,7 +424,7 @@ export function applyMessage(
 
   // Anyone with a private link may take a seat; everything else is for the players.
   if (message.type === "sit") {
-    if (handInProgress(room)) return refuse("Seats open when this hand is over.");
+    if (handInProgress(room)) return refuse("Wait until the hand ends to change seats.");
     const occupant = room.seats[message.seat];
     if (occupant && occupant.playerId !== playerId)
       return refuse(`${occupant.name} has that seat.`);
@@ -449,7 +449,7 @@ export function applyMessage(
     case "freeSeat": {
       const occupant = room.seats[message.seat];
       if (!occupant) return unchanged;
-      if (handInProgress(room)) return refuse("Seats open when this hand is over.");
+      if (handInProgress(room)) return refuse("Wait until the hand ends to clear a seat.");
       if (connected.has(occupant.playerId)) return refuse(`${occupant.name} is still here.`);
       return { room: vacate(room, message.seat, now) };
     }
@@ -506,7 +506,7 @@ export function applyMessage(
     }
 
     case "setSystem":
-      if (isPublic(room)) return refuse("The bidding system is fixed at this table.");
+      if (isPublic(room)) return refuse("Start a new table to use a different bidding system.");
       return { room: { ...room, system: message.system } };
 
     case "deal": {
@@ -539,7 +539,7 @@ export function applyMessage(
         // Late answers still count, but only from someone who was asked.
         const asked = room.bot?.turn === room.turn && room.bot.asked.includes(playerId);
         if (chooser !== null || !asked) return unchanged;
-      } else if (chooser !== seat) return refuse("It is not your turn.");
+      } else if (chooser !== seat) return refuse("It’s not your turn.");
 
       const move: Move =
         "bid" in message
@@ -553,7 +553,7 @@ export function applyMessage(
     case "claim": {
       const { game } = room;
       if (message.turn !== room.turn || !game?.turnSeat) return unchanged;
-      if (controller(room, game.turnSeat) !== seat) return refuse("It is not your turn.");
+      if (controller(room, game.turnSeat) !== seat) return refuse("It’s not your turn.");
       if (!canClaim(game) || message.tricks > tricksLeft(game))
         return refuse("You can’t claim now.");
       const claimed = reducer(game, { type: "CLAIM", seat, tricks: message.tricks });
@@ -589,7 +589,7 @@ export function applyMessage(
       if (!message.on)
         return message.seat === seat
           ? { room: { ...setStandIn(room, seat, false), bot: null } }
-          : refuse("Only they can take over again.");
+          : refuse("Only that player can resume playing their hand.");
       if (!canStandInFor(room, message.seat, around)) return unchanged;
       return { room: standInFor(room, message.seat, now) };
     }
@@ -616,7 +616,7 @@ function applyFromNewcomer(
     case "sit":
     case "join":
     case "ask": {
-      if (!guest) return refuse("Reload the page to join this table.");
+      if (!guest) return refuse("Return to Tables and try joining again.");
       if (!nameIsAllowed(message.name)) return refuse("Please choose another name.");
       if (standing.suspended) return refuse(SUSPENDED);
       const found = seatForNewcomer(room, playerId, now, message.type === "sit" ? message.seat : undefined);
@@ -633,7 +633,7 @@ function applyFromNewcomer(
 
       const requests = room.requests ?? [];
       if (requests.some((request) => request.playerId === playerId)) return { room };
-      if ((room.declined?.[playerId] ?? 0) > now) return refuse("They’d rather not add a player now.");
+      if ((room.declined?.[playerId] ?? 0) > now) return refuse("The players declined your request. Try another table.");
       if (requests.length >= MAX_REQUESTS) return refuse("Too many people are asking. Try again soon.");
       const id = (room.lastRequest ?? 0) + 1;
       return {

@@ -8,7 +8,7 @@ export function Contact() {
     <>
       <h2>Contact</h2>
       <p>
-        Questions, problems, or something we should know about another player? Write to{" "}
+        For help, privacy requests or questions about a report, email{" "}
         <a href={`mailto:${CONTACT}`} className={css.textLink}>
           {CONTACT}
         </a>

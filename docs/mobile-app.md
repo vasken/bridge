@@ -13,7 +13,8 @@ wrapped with Capacitor 8. Solo play needs no connection. Shared tables use the s
 - An app stays old while the server moves on. If a change to `lib/table/protocol.ts` breaks old
   apps, raise `VERSION` and `MIN_VERSION` there; they then ask to be updated, and solo play
   goes on.
-- An ad is shown only with the result of a hand: `components/app/ResultsAd.tsx`.
+- An ad is loaded while a hand is played and shown only in the slip with its result:
+  `components/app/SlipAd.tsx`.
 
 ## Building
 
@@ -31,9 +32,11 @@ closes accounts for it.
 
 ## Before the first release
 
-In this order. Steps 1 to 5 can wait for nothing else.
+In this order. Steps 1 to 6 can wait for nothing else.
 
 ### 1. Domain
+
+Done for `bridgeseat.com`. For another domain:
 
 1. Add the domain to Cloudflare.
 2. In `wrangler.jsonc`, at the top level:
@@ -59,7 +62,7 @@ passwords somewhere safe, outside this folder.** Then
 
 ### 4. AdMob
 
-1. Add an iPhone and an Android app, each with one banner ad unit. Put the four IDs in
+1. Add an iPhone and an Android app, each with one banner ad unit (it serves both sizes we use). Put the four IDs in
    `app-settings.json`.
 2. Privacy and messaging: make a European regulations message for both apps, with a “Do not
    consent” button, and publish it. Without it, players there see no ads.
@@ -67,12 +70,31 @@ passwords somewhere safe, outside this folder.** Then
 4. After the next deploy, `https://<domain>/app-ads.txt` should match the line AdMob shows
    under Apps, app-ads.txt. The server makes it from the IDs above.
 
-### 5. Reports by email, Turnstile and secrets
+### 5. AdSense, for ads on the website
+
+Optional. The website has no ads, and loads nothing from Google’s ad service, until this is done.
+The ad is below the full review of a hand (`components/site/WebAd.tsx`). Don’t move it into the slip
+on the table: Google’s rules forbid ads in floating boxes and beside buttons such as “Next”.
+
+1. Do step 1 first, then add the domain in AdSense under Sites. Google reviews the
+   site; it usually takes a few days, sometimes 2 to 4 weeks.
+2. Put the publisher ID in `adsense.client` (`ca-pub-` and 16 digits) and deploy. `https://<domain>/ads.txt`
+   then proves to Google that the site is yours. No ads show yet.
+3. Leave Auto ads off, or Google puts ads on the table itself.
+4. Privacy and messaging: publish a European regulations message for the site, with a “Do not
+   consent” button.
+5. Blocking controls: block gambling and other sensitive categories.
+6. Make one Display ad unit, Responsive. Put its number in `adsense.unit` and deploy. The privacy
+   page then describes the ads by itself.
+7. Open a review with `?fc=alwaysshow&fctype=gdpr` in the address. Check that the message appears, that
+   no ad loads before you answer, and that “Ad choices” brings it back.
+
+### 6. Reports by email, Turnstile and secrets
 
 `docs/shared-tables.md` has the steps, under “Reports and blocks” and “Deploying”. Do all of them
 before turning on public tables. Turnstile’s widget must list the new domain.
 
-### 6. Try it on staging, then go live
+### 7. Try it on staging, then go live
 
 1. `npm run cf:deploy:staging`, with its two secrets.
 2. `APP_SERVER=https://<staging> npm run app:build`, and play from a real iPhone and a real
@@ -82,7 +104,7 @@ before turning on public tables. Turnstile’s widget must list the new domain.
 5. Open `https://<domain>/.well-known/apple-app-site-association` and
    `/.well-known/assetlinks.json`. Both should show the app’s ID.
 
-### 7. Upload
+### 8. Upload
 
 1. `npm run app:build -- --release`
 2. **iPhone:** `npx cap open ios`, choose Any iOS Device, Product, Archive, Distribute App. It
@@ -107,4 +129,4 @@ invitations opening the iPhone app, the iPhone share sheet, and a weak connectio
 ## Later releases
 
 Raise `version` and `build` in `app-settings.json`; `build` must grow with each upload. Deploy
-the server first if the app needs it, then repeat step 7.
+the server first if the app needs it, then repeat step 8.

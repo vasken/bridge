@@ -14,7 +14,7 @@ export function useComings({ seats, seat: yours }: TableView): string | null {
     const changes = SEAT_ORDER.flatMap((seat) => {
       const [was, is] = [before[seat]?.name, seats[seat]?.name];
       if (seat === yours || was === is) return [];
-      return is ? `${is} sat down, ${SEAT_NAMES[seat]}` : `${was} left. The computer plays ${SEAT_NAMES[seat]}`;
+      return is ? `${is} joined as ${SEAT_NAMES[seat]}` : `${was} left. The computer is playing ${SEAT_NAMES[seat]}`;
     });
     if (changes.length > 0) setNews(`${changes.join(". ")}.`);
   }

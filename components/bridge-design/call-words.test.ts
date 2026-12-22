@@ -9,10 +9,10 @@ const said = (announcement: string, known = true) => {
 
 test("announcements are put in plain words", () => {
   assert.deepEqual(said("Notrump opening: 15-17 HCP, balanced"), [
-    "Notrump opening: 15–17 points, balanced", "", false,
+    "15–17 high-card points and a balanced hand", "", false,
   ]);
   assert.deepEqual(said("Major opening: 5+ spades; 10-21 HCP"), [
-    "Major opening: 5+ spades", "10–21 points", false,
+    "Opens with at least 5 spades", "10–21 high-card points", false,
   ]);
   assert.deepEqual(said("Stayman: asks for a 4-card major; artificial, forcing"), [
     "Stayman: asks for a 4-card major", "", false,
@@ -21,7 +21,7 @@ test("announcements are put in plain words", () => {
 });
 
 test("a fact is not repeated, or given two strengths", () => {
-  assert.deepEqual(said("Transfer to spades; 0-10 HCP, 5+ spades, 0-4 hearts, artificial")[1], "at most 10 points");
+  assert.deepEqual(said("Transfer to spades; 0-10 HCP, 5+ spades, 0-4 hearts, artificial")[1], "at most 10 high-card points");
   assert.equal(said("Overcall: five spades, 8-16 total points; 7-16 HCP, 5+ spades")[1], "");
 });
 
@@ -33,5 +33,5 @@ test("a pass is worth mentioning only if it limits the hand", () => {
 });
 
 test("a call outside the system has no meaning, only what it must show", () => {
-  assert.deepEqual(said("5+ clubs", false), [null, "5+ clubs", false]);
+  assert.deepEqual(said("5+ clubs", false), [null, "at least 5 clubs", false]);
 });

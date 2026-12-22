@@ -1092,6 +1092,104 @@
   color: var(--on-cloth);
 }
 
+/* The end of a hand: the same small panel, with all the cards face up around it. */
+.slip {
+  animation: settle 0.18s ease-out;
+}
+.slip h2 .callCard {
+  height: 1.5em;
+  min-width: 0;
+  padding: 0 0.4em;
+  font-size: 0.95em;
+}
+.slipResult,
+.slipMakes {
+  width: 100%;
+}
+.app .slipScore {
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+.slipScores {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  margin: 0;
+  line-height: 1.3;
+}
+.slipScores > div + div {
+  border-left: 1px solid var(--dash);
+}
+.slipScores dt {
+  font-weight: 600;
+}
+.slipScores dd {
+  margin: 0;
+}
+.app .slipTotals {
+  margin-top: 8px;
+  color: var(--on-cloth);
+  font-variant-numeric: tabular-nums;
+}
+.slipMakes {
+  min-height: 74px;
+  font-size: 15px;
+}
+.slipMakes h3 {
+  margin: 0 0 4px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--on-cloth);
+}
+.slipMakes .makesLine {
+  display: flex;
+  justify-content: center;
+  align-items: baseline;
+  gap: 0 8px;
+  height: 25px;
+  line-height: 21px;
+}
+/* These suits are on the tray, not on card. */
+.slipMakes {
+  --red-here: var(--sheet-red);
+  --black-here: var(--fg);
+}
+.slipMakes .fails {
+  background: var(--lift);
+}
+.slip:has(.slipAd) {
+  width: 360px;
+}
+/* Well clear of the buttons, so that nobody taps the ad by accident. */
+.slipAd {
+  display: grid;
+  place-items: center;
+  margin-top: 10px;
+}
+/* The menu has the totals as well. */
+@media (max-height: 820px) and (orientation: landscape) {
+  .slip:has(.slipAd) {
+    gap: 10px;
+  }
+  .app .slip:has(.slipAd) .slipTotals {
+    display: none;
+  }
+}
+@media (max-height: 500px), (max-width: 800px) and (max-height: 720px) {
+  .app .slipTotals {
+    display: none;
+  }
+}
+.finished .hand {
+  animation: settle 0.18s ease-out;
+}
+@keyframes settle {
+  from {
+    opacity: 0;
+  }
+}
+
 .board {
   --edge: 27%;
   position: relative;
@@ -1865,6 +1963,28 @@ button.costlyRow:hover .better {
   }
 }
 
+/* The smallest ad is wider than the space between the side hands. The slip gets a foot
+   across the whole screen for it, and those hands end above that. */
+@media (max-width: 800px) and (orientation: portrait) {
+  .center:has(.slipAd) {
+    justify-content: flex-end;
+  }
+  .slip:has(.slipAd) {
+    width: min(344px, var(--screen-w) - 2 * var(--side-in) - 14px);
+    border-radius: 10px 10px 0 0;
+  }
+  .slipAd {
+    --foot: 74px;
+    width: 100vw;
+    height: var(--foot);
+    margin: 2px calc(50% - 50vw) -14px;
+    background: var(--tray);
+  }
+  .table:has(.slipAd) .side {
+    bottom: calc(var(--card-w) * 1.5 + 46px + var(--safe-bottom) * 0.6 + 82px);
+  }
+}
+
 /* A short phone held upright has less room for the trick above a claim. */
 @media (max-width: 800px) and (max-height: 720px) and (orientation: portrait) {
   .center:has(.claim) .trick {
@@ -2024,6 +2144,8 @@ button.costlyRow:hover .better {
   .tallyTrick,
   .card,
   .played,
+  .slip,
+  .finished .hand,
   .latestCall {
     animation: none;
     transition: none;

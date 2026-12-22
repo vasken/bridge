@@ -19,7 +19,7 @@ export default function NotFound() {
         </>
       }
     >
-      Check the address, or head back to a game.
+      This link doesn’t lead to a page. Choose a table or play solo.
     </Message>
   );
 }

@@ -13,7 +13,11 @@ const SUIT_WORDS = { C: "club", D: "diamond", H: "heart", S: "spade" };
 
 const plain = (text: string) =>
   text
-    .replace(/\bHCP\b/g, "points")
+    .replace(/\bHCP\b/g, "high-card points")
+    .replace(/^Major opening: /, "Opens with ")
+    .replace(/^Notrump opening: /, "")
+    .replace(/\b(\d+)\+ (?=spades|hearts|diamonds|clubs)/g, "at least $1 ")
+    .replace(/, balanced\b/g, " and a balanced hand")
     .replace(/\b([1-7])([CDHS])\b/g, (_, level: string, suit: keyof typeof SUIT_WORDS) =>
       `${level} ${SUIT_WORDS[suit]}${level === "1" ? "" : "s"}`,
     )

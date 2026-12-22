@@ -47,4 +47,4 @@ export type Standing = {
 export const CLEAN: Standing = { suspended: false, apart: [] };
 
 export const SUSPENDED =
-  "Several players have reported you, so public tables are closed to you until we’ve looked into it.";
+  "You can’t join public tables. Contact us if you think this is a mistake. You can still play solo or with friends.";

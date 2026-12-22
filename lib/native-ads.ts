@@ -1,10 +1,9 @@
-// The one advertisement, on the results page of the phone apps; see components/app/ResultsAd.tsx.
+// The one advertisement, at the end of a hand in the phone apps; see components/app/SlipAd.tsx.
 // It is general, never chosen for the person, so the apps don't ask to track anyone.
 import {
   AdMob,
   AdmobConsentDebugGeography,
   AdmobConsentStatus,
-  BannerAdPluginEvents,
   BannerAdPosition,
   BannerAdSize,
   MaxAdContentRating,
@@ -23,51 +22,65 @@ const consent = () => AdMob.requestConsentInfo(region);
 
 let ready: Promise<boolean> | null = null;
 
-/** Asks for consent where the law wants it, before anything else is sent to Google. */
+/** Prepares Google's ads if that is allowed by now. It never asks anything. */
 async function prepare() {
-  let info = await consent();
-  if (info.status === AdmobConsentStatus.REQUIRED && info.isConsentFormAvailable)
-    info = await AdMob.showConsentForm();
-  if (!info.canRequestAds) return false;
+  const { canRequestAds } = await consent();
+  if (!canRequestAds) return false;
   await AdMob.initialize({ maxAdContentRating: MaxAdContentRating.General });
   return true;
 }
 
-/** Whether ads may be shown. Offline it can't be known, so the next hand asks again. */
-const mayShow = () =>
-  (ready ??= prepare().catch((error) => {
+/** Whether ads may be shown. Until they may, such as offline, the next hand looks again. */
+async function mayShow() {
+  const allowed = await (ready ??= prepare()).catch((error) => {
     ready = null;
     throw error;
-  }));
-
-/**
- * Puts the banner `margin` above the phone's own bar, and reports its height whenever that
- * changes: 0 while there is none. Returns what takes it away.
- */
-export function showBanner(margin: number, onHeight: (height: number) => void): () => void {
-  let gone = false;
-  const listening = AdMob.addListener(BannerAdPluginEvents.SizeChanged, ({ height }) => {
-    if (!gone) onHeight(height);
   });
-  const show = async () => {
-    if (!(await mayShow()) || gone) return;
-    await AdMob.showBanner({
-      adId: settings.admob[Capacitor.getPlatform() === "ios" ? "ios" : "android"].banner,
-      adSize: BannerAdSize.ADAPTIVE_BANNER,
-      position: BannerAdPosition.BOTTOM_CENTER,
-      margin,
-      npa: true,
-      // Showing oneself real ads gets an account closed.
-      isTesting: !RELEASE,
-    });
-    if (gone) await AdMob.removeBanner();
+  if (!allowed) ready = null;
+  return allowed;
+}
+
+/** Asks for consent where the law wants it and the person hasn't answered yet. */
+export async function askAboutAds() {
+  const { status, isConsentFormAvailable } = await consent();
+  if (status === AdmobConsentStatus.REQUIRED && isConsentFormAvailable) await AdMob.showConsentForm();
+}
+
+type Size = "BANNER" | "MEDIUM_RECTANGLE";
+const options = (size: Size) => ({
+  adId: settings.admob[Capacitor.getPlatform() === "ios" ? "ios" : "android"].banner,
+  adSize: BannerAdSize[size],
+  npa: true,
+  // Showing oneself real ads gets an account closed.
+  isTesting: !RELEASE,
+});
+
+/** Loads an ad without showing it. False if none may be shown. */
+export async function loadAd(size: Size) {
+  if (!(await mayShow())) return false;
+  await AdMob.prepareBanner(options(size));
+  return true;
+}
+
+/** Shows the ad that was loaded, `margin` above the phone's own bar. */
+export function showAd(size: Size, margin: number) {
+  let hidden = false;
+  // One after the other, as the phone may still be putting the ad up.
+  let last: Promise<unknown> = AdMob.showBanner({
+    ...options(size),
+    position: BannerAdPosition.BOTTOM_CENTER,
+    margin,
+  });
+  const then = (next: () => Promise<unknown>) => {
+    last = last.then(next).catch(console.warn);
   };
-  // Without an ad the game is only better.
-  show().catch(console.warn);
-  return () => {
-    gone = true;
-    void listening.then((listener) => listener.remove());
-    AdMob.removeBanner().catch(() => {});
+  return {
+    hide(hide: boolean) {
+      if (hide === hidden) return;
+      hidden = hide;
+      then(() => (hide ? AdMob.hideBanner() : AdMob.resumeBanner()));
+    },
+    remove: () => then(() => AdMob.removeBanner()),
   };
 }
 

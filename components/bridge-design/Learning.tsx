@@ -29,7 +29,7 @@ const list = (parts: string[]) =>
 
 export const pointsText = ({ hcp }: HandKnowledge) => {
   const text = rangeText(hcp, widePoints(hcp.min));
-  return text && `${upperFirst(text)} points`;
+  return text && `${upperFirst(text)} HCP`;
 };
 
 /** The same, short enough to go under a name. */
@@ -38,7 +38,7 @@ export const pointsShort = ({ hcp }: HandKnowledge) =>
 
 /** "Stayman: asks for a 4-card major. At most 4 hearts." */
 function meaningText({ meaning, facts }: CallMeaning, system: string) {
-  const start = meaning ?? `This has no standard meaning in ${system}`;
+  const start = meaning ?? `No agreed meaning in ${system}`;
   const more = facts.length > 0 ? ` ${sentence(upperFirst(facts.join(", ")))}` : "";
   return sentence(upperFirst(start)) + more;
 }
@@ -83,7 +83,7 @@ export function CallNote({
   };
 
   let body: React.ReactNode = hint;
-  if (failed) body = "The bidding can’t be explained at the moment. Play goes on as usual.";
+  if (failed) body = "Bid explanations aren’t available right now. You can keep playing.";
   else if (preview) {
     // Until the answer comes, name the call, so the note does not flicker.
     body = (
@@ -148,7 +148,7 @@ function SuitSketch({ suit, left }: { suit: Suit; left: Range }) {
 export function HandSketch({ note, row = false }: { note: HandNote; row?: boolean }) {
   return (
     <div className={`${css.sketch} ${row ? css.sketchRow : ""}`}>
-      <p>{pointsText(note.likely) ?? "Points unknown"}</p>
+      <p title="High-card points">{pointsText(note.likely) ?? "HCP unknown"}</p>
       {SUIT_IDS.map((suit) => (
         <SuitSketch key={suit} suit={suit} left={note.left[suit]} />
       ))}
@@ -161,7 +161,7 @@ export function OutOf({ suits }: { suits: Suit[] }) {
   if (suits.length === 0) return null;
   return (
     <span className={css.outOf}>
-      out of{" "}
+      void in{" "}
       {suits.map((suit) => (
         <SuitPip key={suit} suit={suit} />
       ))}
@@ -177,18 +177,18 @@ export function PlayNote({ game }: { game: GameView }) {
   const text = () => {
     if (news.kind === "points") {
       const others = (["W", "N", "E"] as const).filter((seat) => !game.hands[seat]);
-      return `The two hands you see have ${news.seen} points, so ${list(
+      return `You can see ${news.seen} of the 40 high-card points. ${upperFirst(list(
         others.map((seat) => labels.inline(seat)),
-      )} share ${news.hidden}.`;
+      ))} hold the other ${news.hidden}.`;
     }
     const { suit, out } = news;
     if (news.kind === "count")
       return out === 0
-        ? `Every ${suitWord(suit, 1)} you can’t see has been played.`
-        : `${cardsOf(out, suit)} still out.`;
-    const gone = `${labels.name(news.seat)} ${news.seat === "S" ? "have" : "has"} no ${suitWord(suit)} left`;
-    if (out === 0 || !news.holder) return `${gone}, and neither has anyone else you can’t see.`;
-    return `${gone}, so ${labels.inline(news.holder)} has the other ${out === 1 ? "one" : out}.`;
+        ? `No ${suitWord(suit)} left in the hidden hands.`
+        : `${cardsOf(out, suit)} left in the hidden hands.`;
+    const gone = `${labels.name(news.seat)} ${news.seat === "S" ? "are" : "is"} void in ${suitWord(suit)}`;
+    if (out === 0 || !news.holder) return `${gone}. No ${suitWord(suit)} left in the hidden hands.`;
+    return `${gone}. ${labels.name(news.holder)} holds the remaining ${cardsOf(out, suit)}.`;
   };
   return (
     <p role="status" className={css.playNote}>
@@ -200,8 +200,8 @@ export function PlayNote({ game }: { game: GameView }) {
 function certainFacts(note: HandNote, notes: TableNotes, playing: boolean) {
   const { certain, voids } = note;
   const facts = voids.map((suit) =>
-    `Out of ${suitWord(suit)}${
-      certain.lengths[suit].min === 0 ? " from the start" : `, after starting with ${certain.lengths[suit].min}`
+    `Void in ${suitWord(suit)}${
+      certain.lengths[suit].min === 0 ? " from the start" : `; started with ${certain.lengths[suit].min}`
     }.`,
   );
   if (!playing) return facts;
@@ -212,8 +212,8 @@ function certainFacts(note: HandNote, notes: TableNotes, playing: boolean) {
   if (certain.hcp.min > 0)
     facts.push(
       certain.hcp.min === certain.hcp.max
-        ? `Started with ${certain.hcp.min} points.`
-        : `Started with at least ${certain.hcp.min} of the ${notes.hiddenPoints} points you can’t see.`,
+        ? `Started with ${certain.hcp.min} high-card points.`
+        : `Started with at least ${certain.hcp.min} of the ${notes.hiddenPoints} hidden high-card points.`,
     );
   return facts;
 }
@@ -245,11 +245,11 @@ export function HandNotes({
       <h2>{labels.name(note.seat)}</h2>
       <HandSketch note={note} />
       <p className={css.key}>
-        Filled cards are there if the bidding was accurate. Outlined ones may be.
+        Solid cards are expected from the bidding. Outlines show possible extra cards.
       </p>
       {facts.length > 0 && (
         <>
-          <h3>Certain from the cards</h3>
+          <h3>What the play shows</h3>
           <ul>
             {facts.map((fact) => (
               <li key={fact}>{fact}</li>
@@ -257,7 +257,7 @@ export function HandNotes({
           </ul>
         </>
       )}
-      <h3>Promised in the bidding</h3>
+      <h3>What the bidding shows</h3>
       {calls.length > 0 ? (
         <ul>
           {calls.map(({ call, bid, i }) => (
@@ -267,15 +267,15 @@ export function HandNotes({
           ))}
         </ul>
       ) : (
-        <p>{playing ? "Nothing much." : "Nothing much yet."}</p>
+        <p>No useful bidding information{playing ? "." : " yet."}</p>
       )}
       {note.broken.map(({ what, promised, shown }) => {
-        const unit = what === "points" ? "points" : suitWord(what);
+        const unit = what === "points" ? "high-card points" : suitWord(what);
         return (
           <p key={what} className={css.broken}>
             {shown.min > promised.max
-              ? `The bidding promised at most ${promised.max} ${unit}, but the cards show at least ${shown.min}.`
-              : `The bidding promised at least ${promised.min} ${unit}, but the cards leave at most ${shown.max}.`}
+              ? `The bidding suggested at most ${promised.max} ${unit}. The play shows at least ${shown.min}.`
+              : `The bidding suggested at least ${promised.min} ${unit}. The play shows at most ${shown.max}.`}
           </p>
         );
       })}

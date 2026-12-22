@@ -2,9 +2,9 @@
 //
 // The whole session (boards + raw table results + the pair directory) is packed
 // into a compact JSON payload, gzip-compressed, and base64url-encoded so it can
-// ride in a URL hash fragment. The fragment never leaves the browser — it isn't
-// sent to any server — so this preserves the tool's "nothing is uploaded"
-// guarantee while still letting a recipient open the exact same analysis.
+// ride in a URL hash fragment. A full link keeps the payload in the fragment;
+// the separate short-link option uploads it to /api/share for 90 days. Both
+// options share the whole session, including names and all pairs' results.
 
 import {
   type Board,

@@ -20,10 +20,12 @@ import {
 import { boardNumber, canClaim, type GameView } from "./game-state";
 import { takeNotes, type HandNote } from "./hand-notes";
 import { HandReview, type ReviewState } from "./HandReview";
+import { HandSlip } from "./HandSlip";
 import { HandNotes, HandSketch, notesId, OutOf, PlayNote } from "./Learning";
 import { ContractLine, LastTrick, Score, Trick, trickWinner } from "./Playing";
 import { ScoreButton, ScorePad, type Scores } from "./ScorePad";
 import { ThemePicker } from "@/components/site/ThemePicker";
+import { useNextAd } from "@/components/app/SlipAd";
 import { tap } from "@/lib/haptics";
 import { SITE } from "@/lib/site";
 import type { CostlyPlay } from "./play-review";
@@ -34,7 +36,7 @@ import { useAuctionNotes, type AuctionNotes } from "./use-auction-notes";
 import learn from "./Learning.module.css";
 import css from "./Table.module.css";
 
-export const UNDO_HINT = "Go back to your last choice";
+export const UNDO_HINT = "Take back your last bid or play";
 
 const SYSTEMS: BridgeSystem[] = ["SAYC", "2/1"];
 
@@ -64,9 +66,9 @@ export function BridgeTable({
   game: GameView;
   /** The boards finished so far. */
   scores: Scores;
-  /** Links to the rest of the site, outside the play. */
+  /** Links to the rest of the site, outside the play and wherever the footer has none. */
   nav?: React.ReactNode;
-  /** Under the results. */
+  /** Under the review of a hand. */
   footer?: React.ReactNode;
   /** Header buttons, outside the play. */
   controls: React.ReactNode;
@@ -86,7 +88,9 @@ export function BridgeTable({
     state: ReviewState;
     onRetry: () => void;
     onGoBack?: (play: CostlyPlay) => void;
-    actions: React.ReactNode;
+    /** Deals again, from the table or from the review. */
+    onNext: () => void;
+    actions?: React.ReactNode;
   };
   /** The people who still have to answer an open claim. */
   claimDue: Seat[];
@@ -167,6 +171,15 @@ export function BridgeTable({
   };
 
   const playing = game.phase === "play";
+  useNextAd(!initialHands);
+  // A finished hand stays on the table, face up, until the player asks for the review.
+  const [asked, setAsked] = React.useState(false);
+  if (asked && !initialHands) setAsked(false);
+  const reviewing = asked && !!initialHands;
+  const finished = !!initialHands && !reviewing;
+  const cards = finished ? initialHands : hands;
+  const faceUp = playing || finished;
+  const links = reviewing && footer ? null : nav;
   const trump: SuitId = contract?.denom ?? "N";
   const board = boardNumber(game.dealId);
   const winner = contract ? trickWinner(game.trick, game.leadSeat, contract) : null;
@@ -176,7 +189,7 @@ export function BridgeTable({
       : promptFor(game, labels, yourTurn, pending, winner);
 
   const side = (seat: "W" | "E") => {
-    const open = playing && hands[seat];
+    const open = faceUp && cards[seat];
     return (
       <div className={`${css.side} ${seat === "W" ? css.west : css.east}`}>
         {open ? (
@@ -202,10 +215,10 @@ export function BridgeTable({
 
   return (
     <main className={css.app}>
-      <header className={`${css.topbar} ${!playing && nav ? css.withNav : ""}`}>
-        <h1 className={playing || nav ? css.srOnly : undefined}>{SITE.name}</h1>
-        {!playing && nav}
-        {playing && contract ? (
+      <header className={`${css.topbar} ${!(faceUp && contract) && links ? css.withNav : ""}`}>
+        <h1 className={(faceUp && contract) || links ? css.srOnly : undefined}>{SITE.name}</h1>
+        {!(faceUp && contract) && links}
+        {faceUp && contract ? (
           <>
             <ContractDetails game={game} contract={contract} learning={auctionLearning} />
             <Score contract={contract} tricks={game.trickCount} />
@@ -223,7 +236,7 @@ export function BridgeTable({
         ) : (
           <>
             <span className={css.boardName}>Board {board}</span>
-            {/* The results sheet shows the score itself. */}
+            {/* The review shows the score itself. */}
             {!initialHands && scores.lines.length > 0 && <ScoreButton {...scores} />}
             {controls}
           </>
@@ -235,13 +248,15 @@ export function BridgeTable({
           <HandNotes key={note.seat} note={note} table={known} notes={notes} playing={playing} />
         ))}
 
-      {initialHands ? (
+      {reviewing ? (
         <HandReview
           board={board}
           game={{ ...game, initialHands }}
           review={review.state}
           onRetry={review.onRetry}
           onGoBack={review.onGoBack}
+          onNext={review.onNext}
+          onClose={() => setAsked(false)}
           actions={review.actions}
           scores={scores}
         />
@@ -249,13 +264,14 @@ export function BridgeTable({
         <div
           className={[
             css.table,
-            playing ? "" : css.inAuction,
-            contract && sideOf(contract.declarer) === "NS" ? css.partnerOpen : "",
+            faceUp ? "" : css.inAuction,
+            finished ? css.finished : "",
+            finished || (contract && sideOf(contract.declarer) === "NS") ? css.partnerOpen : "",
           ].join(" ")}
         >
           <div className={css.north}>
-            {playing && hands.N ? (
-              <HandRow cards={hands.N} trump={trump} picker={pickerFor("N")} place="partner" />
+            {faceUp && cards.N ? (
+              <HandRow cards={cards.N} trump={trump} picker={pickerFor("N")} place="partner" />
             ) : (
               <>
                 <HiddenHand count={game.counts.N} />
@@ -269,7 +285,15 @@ export function BridgeTable({
 
           {side("W")}
           <div className={css.center}>
-            {playing ? (
+            {finished ? (
+              <HandSlip
+                game={game}
+                scores={scores}
+                review={review.state}
+                onNext={review.onNext}
+                onReview={() => setAsked(true)}
+              />
+            ) : playing ? (
               <>
                 {learning && !claiming && claim?.status !== "open" && <PlayNote game={game} />}
                 {(game.leadSeat || (!claiming && claim?.status !== "open")) && (
@@ -307,8 +331,8 @@ export function BridgeTable({
                             ? considered.bid
                             : null,
                       hint: coarse
-                        ? "Tap a bid once to see what it would tell partner."
-                        : "Point at a bid to see what it would tell partner.",
+                        ? "Tap a bid to see its meaning. Tap again to bid."
+                        : "Hover over a bid to see its meaning.",
                     }
                   }
                 />
@@ -365,12 +389,12 @@ export function BridgeTable({
                   {claiming ? "Cancel" : "Claim"}
                 </button>
               )}
-              {!playing && hands.S && (
-                <span className={css.points}>{countHCP(hands.S)} points</span>
+              {!faceUp && hands.S && (
+                <span className={css.points} title="High-card points">{countHCP(hands.S)} HCP</span>
               )}
             </div>
             <HandRow
-              cards={hands.S ?? []}
+              cards={cards.S ?? []}
               trump={trump}
               picker={pickerFor("S")}
               place="own"
@@ -378,7 +402,7 @@ export function BridgeTable({
           </div>
         </div>
       )}
-      {initialHands && footer}
+      {reviewing && footer}
     </main>
   );
 }
@@ -415,7 +439,7 @@ function promptFor(
   if (claim?.status === "refused")
     return claim.refusedBy
       ? `${labels.name(claim.refusedBy)} wants to play on`
-      : "Those tricks aren’t certain yet, so play on";
+      : "The computer can’t accept that claim. Play on.";
 
   const from = seat === "N" ? `${upperFirst(labels.inline("N"))}’s hand: ` : "";
   const say = (text: string) => from + (from ? text : upperFirst(text));
@@ -472,7 +496,7 @@ function SeatPlate({
     <button
       type="button"
       className={`${classes} ${css.seatButton}`}
-      title={`What you know about ${labels.inline(seat)}’s hand`}
+      title={`Notes on ${labels.inline(seat)}’s hand`}
       popoverTarget={notesId(seat)}
     >
       {label}
@@ -502,13 +526,13 @@ export function AuctionResult({
       </p>
       <p>
         {declaring
-          ? `Win ${tricksNeeded(contract)} of the 13 tricks to make it. ${
+          ? `Take ${tricksNeeded(contract)} tricks to make the contract. ${
               bothHands
-                ? `You play ${labels.inline("N")}’s cards as well as your own.`
-                : `${labels.name(contract.declarer)} plays your cards too.`
+                ? "You play both hands."
+                : `${labels.name(contract.declarer)} is declarer and plays both hands.`
             }`
-          : `Win ${tricksNeeded(contract)} of the 13 tricks to beat it.`}{" "}
-        {leader === "S" ? "You lead the first card." : `${labels.name(leader)} leads the first card.`}
+          : `Take ${tricksNeeded(contract)} tricks to defeat the contract.`}{" "}
+        {leader === "S" ? "You have the opening lead." : `${labels.name(leader)} has the opening lead.`}
       </p>
       <button type="button" className={css.primary} onClick={onStart}>
         Start play
@@ -551,7 +575,7 @@ function ContractDetails({
           auction={game.auction}
           dealer={game.dealer}
           vuln={game.vuln}
-          learning={learning && { ...learning, hint: "Pick a call to see what it meant." }}
+          learning={learning && { ...learning, hint: "Select a call to see its meaning." }}
         />
       </div>
     </>
@@ -586,7 +610,7 @@ export function SystemSwitch({
     <div className={`${css.system} ${labelled ? css.labelled : ""}`}>
       {value !== current ? (
         <span role="status" className={css.systemNote}>
-          Starts next deal
+          Next deal
         </span>
       ) : (
         <span className={css.systemLabel}>Bidding system</span>
@@ -597,6 +621,7 @@ export function SystemSwitch({
             key={system}
             type="button"
             aria-pressed={system === value}
+            title={system === "SAYC" ? "Standard American Yellow Card" : "2/1 Game Force"}
             onClick={() => onChange(system)}
           >
             {system}

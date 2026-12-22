@@ -29,7 +29,7 @@ const answers = (system: BridgeSystem, calls: string) =>
 for (const system of ["SAYC", "2/1"] as const) {
   test(`${system}: explains Stayman and its answers`, () => {
     const { calls } = explainAuction(context(system, "1NT Pass 2C Pass 2D"));
-    assert.match(calls[0].meaning + calls[0].facts.join(), /15–17 points.*balanced/);
+    assert.match(calls[0].meaning + calls[0].facts.join(), /15–17 high-card points.*balanced/);
     assert.equal(calls[1].quiet, true);
     assert.equal(calls[2].meaning, "Stayman: asks for a 4-card major");
     assert.equal(calls[2].asks, true);

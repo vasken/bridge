@@ -21,7 +21,7 @@ export default function ErrorPage({ error, retry }: { error: unknown; retry: () 
         </>
       }
     >
-      Try loading the page again. If you were playing, your seat is saved for a few minutes.
+      Try again, or return to Tables to rejoin your game.
     </Message>
   );
 }

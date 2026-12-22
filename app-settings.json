@@ -4,10 +4,14 @@
   "appId": "com.example.bridge",
   "version": "1.0.0",
   "build": 1,
-  "siteUrl": "https://play.duplicate-bridge.workers.dev",
-  "contactEmail": "contact@example.com",
+  "siteUrl": "https://bridgeseat.com",
+  "contactEmail": "support@bridgeseat.com",
   "appleTeamId": "XXXXXXXXXX",
   "androidCertificates": [],
+  "adsense": {
+    "client": "",
+    "unit": ""
+  },
   "admob": {
     "ios": {
       "app": "ca-app-pub-3940256099942544~1458002511",

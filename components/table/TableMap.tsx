@@ -91,6 +91,6 @@ export function Chair({
 export const FreeSeat = ({ seat, large = false }: { seat: Seat; large?: boolean }) => (
   <div className={css.free}>
     <span className={large ? css.seatName : "sr-only"}>{SEAT_NAMES[seat]} </span>
-    Free
+    Empty
   </div>
 );

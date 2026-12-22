@@ -78,14 +78,14 @@ export function PublicLobby({
   const lost = wanted.seat !== null && seats[wanted.seat] !== null;
 
   const note = () => {
-    if (asked === "waiting") return "Your request has been sent. You’ll join when a player accepts.";
-    if (asked === "declined") return "Your request to join was declined.";
+    if (asked === "waiting") return "Waiting for a player to accept your request…";
+    if (asked === "declined") return "The players declined your request. Try another table.";
     if (closed) return closed;
-    if (mustAsk) return "Ask the players for permission to join this table.";
+    if (mustAsk) return "Ask the players to join this table.";
     if (lost) return `${SEAT_NAMES[wanted.seat!]} is taken. Choose another seat.`;
     return table.handInProgress
-      ? "A hand is in progress. Choose a seat to take over from the computer."
-      : "Choose a seat. The computer fills any empty seats.";
+      ? "They’re playing a hand. Choose a seat to take over from the computer."
+      : "Choose a seat. The computer plays the empty seats.";
   };
   const text = note();
 
@@ -93,7 +93,7 @@ export function PublicLobby({
     <div className={css.lobby}>
       <div>
         <h1 className={site.heading}>
-          {asked === "waiting" ? "Waiting for approval" : mayEnter ? "Join this table" : "Unable to join this table"}
+          {asked === "waiting" ? "Request sent" : mayEnter ? "Join this table" : "Can’t join this table"}
         </h1>
         <p className={site.lead} role="status">
           {text}
@@ -134,7 +134,7 @@ export function PublicLobby({
       )}
       {check === "failed" && (
         <p role="alert" className={css.failure}>
-          That didn’t work. Try again in a moment.
+          Couldn’t join the table. Try again.
         </p>
       )}
       <div className={site.actions} style={{ marginTop: 0 }}>

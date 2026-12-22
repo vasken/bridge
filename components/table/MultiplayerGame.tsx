@@ -20,7 +20,6 @@ import { SeatLabelsContext, type SeatLabels } from "@/components/bridge-design/s
 import css from "@/components/bridge-design/Table.module.css";
 import { SEAT_NAMES, type Seat } from "@/components/bridge-design/tokens";
 import { useHandReview } from "@/components/bridge-design/use-hand-review";
-import { ResultsAd } from "@/components/app/ResultsAd";
 import { isApp } from "@/lib/platform";
 import type { TableView } from "@/lib/table/protocol";
 import { useTable, type TableConnection } from "@/lib/table/use-table";
@@ -57,13 +56,13 @@ export function MultiplayerGame({ id }: { id: string }) {
           </>
         }
       >
-        The link may be incorrect, or the table may have expired after everyone left.
+        This link is wrong or the table has closed.
       </Message>
     );
   if (status === "outdated")
     return (
       <Message
-        title={isApp ? "Update Bridge to play with others" : "Reload to play with others"}
+        title={isApp ? "Update Bridge" : "Reload Bridge"}
         actions={
           <>
             {!isApp && (
@@ -78,8 +77,8 @@ export function MultiplayerGame({ id }: { id: string }) {
         }
       >
         {isApp
-          ? "This version is too old for the tables. Get the new one from the app store."
-          : "This page is from before the last update."}
+          ? "Update the app to join a table. You can still play solo."
+          : "Reload the page to join a table. You can still play solo."}
       </Message>
     );
   if (!table)
@@ -240,6 +239,12 @@ function SeatedGame({
   const isPublic = real.access !== "private";
   const leaving = useLeaving(isPublic, () => isPublic && send({ type: "stand" }));
 
+  const changeSeats = (
+    <button type="button" className={css.quiet} onClick={onSeats}>
+      Change seats
+    </button>
+  );
+
   const alert = () => {
     if (status !== "open") return <Reconnecting />;
     if (you?.standIn)
@@ -256,7 +261,7 @@ function SeatedGame({
     if (real.botFailed)
       return (
         <TableAlert action="Try again" onAction={() => send({ type: "retryBot" })}>
-          The computer players stopped responding.
+            Computer play has stopped. Try again to continue.
         </TableAlert>
       );
     if (absent)
@@ -266,8 +271,8 @@ function SeatedGame({
           onAction={() => send({ type: "standIn", seat: realSeat(absent), on: true })}
         >
           {seats[absent]?.connected
-            ? `Still waiting for ${labels.inline(absent)}.`
-            : `${labels.name(absent)} has lost connection.`}
+            ? `Waiting for ${labels.inline(absent)}. The computer can fill in.`
+            : `${labels.name(absent)} disconnected. The computer can fill in.`}
         </TableAlert>
       );
     return null;
@@ -299,8 +304,12 @@ function SeatedGame({
             </>
           )
         }
-        footer={isApp && <ResultsAd />}
-        menu={isPublic ? <Players table={real} send={send} /> : isApp && leaving.button}
+        menu={
+          <>
+            {isPublic ? <Players table={real} send={send} /> : isApp && leaving.button}
+            {phase === "complete" && changeSeats}
+          </>
+        }
         auctionPanel={
           showContract ? (
             <AuctionResult
@@ -315,20 +324,8 @@ function SeatedGame({
         review={{
           state: review,
           onRetry: retryReview,
-          actions: (
-            <>
-              <button
-                type="button"
-                className={css.primary}
-                onClick={() => send({ type: "deal", turn })}
-              >
-                Next hand
-              </button>
-              <button type="button" className={css.quiet} onClick={onSeats}>
-                Change seats
-              </button>
-            </>
-          ),
+          onNext: () => send({ type: "deal", turn }),
+          actions: changeSeats,
         }}
         onCall={(bid) => send({ type: "call", turn, bid })}
         onPlay={(_, card) => send({ type: "play", turn, card })}
