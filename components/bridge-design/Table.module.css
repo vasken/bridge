@@ -1156,6 +1156,12 @@
   min-width: 0;
   font-size: 19px;
 }
+@media (max-width: 385px) {
+  .slipBest {
+    gap: 6px;
+    font-size: 17px;
+  }
+}
 .slipBest strong {
   font-weight: 700;
 }

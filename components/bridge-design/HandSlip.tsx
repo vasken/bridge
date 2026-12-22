@@ -19,30 +19,21 @@ function outcome(contract: DerivedContract, won: number) {
   return over < 0 ? `down ${-over}` : over ? `made +${over}` : "made";
 }
 
-/** What perfect play by everyone would have given, in the same suit, and how far off that was. */
-function DoubleDummyLine({ contract, won, review }: { contract: DerivedContract; won: number; review: ReviewState }) {
-  if (review.status !== "ready")
-    return (
-      <p className={css.slipBest} role="status">
-        {review.status === "loading" ? "DD: …" : "DD: couldn’t analyse this hand"}
-      </p>
-    );
-  const best = doubleDummyTricks(review.data, contract);
-  const ours = sideOf(contract.declarer) === "NS";
-  const gain = ours ? won - best : best - won;
+/** What declarer could make in this suit with all four hands visible. */
+function DoubleDummyLine({ contract, review }: { contract: DerivedContract; review: ReviewState }) {
+  const best = review.status === "ready" ? doubleDummyTricks(review.data, contract) : null;
   return (
-    <p className={css.slipBest}>
+    <p className={css.slipBest} role="status">
       <span>
-        <abbr title="Double dummy: all four hands played perfectly">DD</abbr>:
+        <abbr title="Double dummy: best play with all four hands visible">DD</abbr> makes:
       </span>
-      {best > 6 ? (
+      {best === null ? (
+        <span>{review.status === "loading" ? "…" : "unavailable"}</span>
+      ) : best > 6 ? (
         <CallCard bid={{ kind: "bid", level: best - 6, denom: contract.denom }} />
       ) : (
-        <span>down {contract.level + 6 - best}</span>
+        <span>{plural(best)}</span>
       )}
-      <strong>
-        {gain ? `${plural(Math.abs(gain))} ${gain > 0 ? "better" : "worse"}` : "same as you"}
-      </strong>
     </p>
   );
 }
@@ -94,10 +85,10 @@ export function HandSlip({
               )}
               <span>{outcome(contract, won)}</span>
             </h2>
-            <DoubleDummyLine contract={contract} won={won} review={review} />
+            <DoubleDummyLine contract={contract} review={review} />
             {makes}
             <p className={css.slipScore}>
-              {labels.name(contract.declarer)} declared, your score {signed(scoreLine(game)?.score ?? 0)}
+              {labels.name(contract.declarer)} declared. Your score: {signed(scoreLine(game)?.score ?? 0)}
             </p>
           </>
         ) : (
