@@ -15,8 +15,8 @@ is only yours once each store accepts it. Its availability and trademarks haven�
 ## App Store
 
 - **Subtitle** (30): Play solo or with friends
-- **Promotional text** (170): Deal a hand against the computer, even offline, or send a link and play with friends.
-- **Keywords** (100): cards,contract,bidding,sayc,2/1,double dummy,trick,partner,duplicate,notrump,learn,offline
+- **Promotional text** (170): Play bridge with friends or practise against the computer. Solo play works offline, and you don’t need an account.
+- **Keywords** (100): bridge,cards,contract,bidding,sayc,2/1,double dummy,trick,partner,duplicate,notrump,learn
 - **Category**: Games, Card. **Price**: free.
 - **Support address**: `https://bridgeseat.com/terms`, which shows the contact email.
 - **Support and privacy email**: `support@bridgeseat.com`
@@ -30,26 +30,17 @@ is only yours once each store accepts it. Its availability and trademarks haven�
 
 ## Description, for both
 
-Play contract bridge against the computer or invite friends.
-You don’t need an account.
+Play contract bridge with a computer partner and opponents, or invite friends to your table. There’s no account to set up, and you can play solo without an internet connection.
 
-PLAY SOLO, EVEN OFFLINE
-Play with a computer partner and two computer opponents, even without an internet connection.
+Turn on learning mode to see what everyone’s bids mean, including what your own bid would tell your partner before you make it. During play, the card count helps you keep track of what’s still out.
 
-LEARN AS YOU PLAY
-Learning mode explains your partner’s and opponents’ bids. Preview what your own bid means
-before you make it, and follow the card count during play.
+After a hand, look through all four hands and see what each side could make with best play. You can also go back to a play that cost a trick and try a different card.
 
-REVIEW A HAND
-See all four hands and which contracts make with best play. Go back to a play that lost a trick
-and try it again.
+To play with friends, start a private table and send them the link. They can join in the app or a browser. You don’t need four people; the computer fills any empty seats.
 
-PLAY WITH FRIENDS
-Start a table and send the link. Friends can join from the app or a browser, and the computer
-fills any empty seats.
+Choose SAYC or 2/1 Game Force, and a table colour you like. There are four themes, each with light and dark mode.
 
-Choose SAYC or 2/1 Game Force for bidding. Pick from four colour themes, each with light and dark mode.
-It’s free to play. An ad may appear with the result after a hand, never during play.
+BridgeSeat is free. You may see an ad with the result after a hand, but never during play.
 
 ## Pictures
 
@@ -58,13 +49,16 @@ It’s free to play. An ad may appear with the result after a hand, never during
 | App Store, iPhone 6.9″ | `screenshots/iphone` | 1320 × 2868 |
 | App Store, iPhone 6.3″ (required) | `screenshots/iphone-6.3`, scaled from the above | 1206 × 2622 |
 | App Store, iPad 13″ | `screenshots/ipad` | 2048 × 2732 |
+| App Store, page header | `header-appstore-3840x1646.png` | 3840 × 1646 |
+| App Store, search results | `search-appstore-3840x2560.png` | 3840 × 2560 |
 | Play, phone | `screenshots/android-phone` | 1080 × 2160 |
 | Play, tablet | `screenshots/android-tablet` | 2560 × 1600 |
 | Play, icon | `icon-play-512.png` | 512 × 512 |
 | Play, banner | `feature-play-1024x500.png` | 1024 × 500 |
 
 The people in them are made up, and the pictures leave out the ad. `scripts/app-art.sh` makes the icon and the
-splash screens from `art/`, generated with Codex; the banner is `art/banner.png` with a title.
+splash screens from `art/`, generated with Codex; the banner is `art/banner.png` with a title. The App Store
+header and search pictures are also by Codex. Each shows a full, sorted hand inside Apple’s safe area.
 
 ## Age rating
 
@@ -101,16 +95,12 @@ On Play, choose an audience of 13 and over. Including children brings extra rule
 
 ## Notes for the reviewer
 
-> No sign-in is needed.
+> No account or sign-in is required.
 >
-> Solo play works in flight mode. Bidding and card play run on the device. An unfinished
-> solo hand can resume when the app is reopened.
+> Solo play works in airplane mode. Bidding and card play run on the device. Close and reopen the app to resume an unfinished hand.
 >
-> With others: open Tables, then Start a table, and send the link to a second device. The computer
-> takes the empty seats. Tables are private: only people with the link can join, and there is no
-> way to find or meet strangers.
+> To test multiplayer, open Tables, select Start a table, and open the invitation link on a second device. The computer plays any empty seats. All tables are private and require an invitation link to join. There are no public tables or ways to find strangers.
 >
-> There is no chat. The only text that other people see is a player’s name.
+> Players can choose a name that others at the table can see. There is no chat.
 >
-> An ad may appear with the result after a hand, never during play. Ads are requested as
-> non-personalised. The SDK still processes the data disclosed in the privacy policy.
+> An ad may appear with the result after a hand. Ads never appear during play. We request non-personalised ads; the ad SDK still processes data as described in the privacy policy.
