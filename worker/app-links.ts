@@ -2,7 +2,7 @@
 import settings from "../app-settings.json";
 import { reply } from "./reply";
 
-const { appId, appleTeamId, androidCertificates } = settings;
+const { appId, appleTeamId, androidCertificates, admob } = settings;
 
 const FILES: Record<string, () => unknown> = {
   "/.well-known/apple-app-site-association": () =>
@@ -22,8 +22,17 @@ const FILES: Record<string, () => unknown> = {
     ],
 };
 
+/** Tells advertisers that Google sells the ads in our apps. The last part is Google's own id. */
+function appAds() {
+  const publishers = new Set(Object.values(admob).map(({ app }) => app.slice("ca-app-".length).split("~")[0]));
+  return new Response([...publishers].map((id) => `google.com, ${id}, DIRECT, f08c47fec0942fa0\n`).join(""), {
+    headers: { "Content-Type": "text/plain; charset=utf-8" },
+  });
+}
+
 /** Null for any other address. Until app-settings.json is filled in, there is nothing to say. */
 export function appLinks({ pathname }: URL): Response | null {
+  if (pathname === "/app-ads.txt") return appAds();
   const file = Object.hasOwn(FILES, pathname) ? FILES[pathname] : null;
   if (!file) return null;
   const body = file();

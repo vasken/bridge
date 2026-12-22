@@ -6,6 +6,8 @@ Contract bridge table built with Next.js. You play South with three computer pla
 
 **Analysis** (`/analysis`) reviews a duplicate session from its hand record and scoring file.
 
+**The iPhone and Android apps** are the same code. See `docs/mobile-app.md`.
+
 ## Run Locally
 
 Use Node 22.19 or later (`.node-version` pins one for version managers).

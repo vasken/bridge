@@ -48,8 +48,8 @@ export default function PrivacyPage() {
           <p>
             Google AdMob shows one ad with the result of a hand. The ads are general, not chosen for
             you, and the app doesn’t use an advertising ID. To show ads, measure them and prevent
-            fraud, Google receives your IP address, which gives a rough location, and details about
-            your device, the app and the ads you see. Where the law requires it, we ask first, and
+            fraud, Google receives your IP address, which gives a rough location, an ID for your
+            device that covers only our apps, how the app runs, and the ads you see. Where the law requires it, we ask first, and
             you can change your answer under More.{" "}
             <a href="https://policies.google.com/technologies/partner-sites" className={css.textLink}>
               How Google uses this data

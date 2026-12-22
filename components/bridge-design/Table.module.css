@@ -1648,7 +1648,7 @@ button.costlyRow:hover .better {
     padding: 0 8px;
   }
   .side {
-    bottom: calc(var(--card-w) * 1.4);
+    bottom: calc(var(--card-w) * 1.4 + var(--safe-bottom) * 0.6);
   }
   .partnerOpen .side {
     top: calc(var(--partner-w) * 1.4 + 14px);
@@ -1855,6 +1855,13 @@ button.costlyRow:hover .better {
   }
   .dealSuit {
     font-size: 16px;
+  }
+}
+
+/* The buttons beside the prompt reach the edges here, so the side hands end above them. */
+@media (max-width: 800px) and (orientation: portrait) {
+  .side {
+    bottom: calc(var(--card-w) * 1.5 + 46px + var(--safe-bottom) * 0.6);
   }
 }
 
