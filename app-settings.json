@@ -1,0 +1,21 @@
+{
+  "name": "Bridge",
+  "storeName": "PLACEHOLDER store name",
+  "appId": "com.example.bridge",
+  "version": "1.0.0",
+  "build": 1,
+  "siteUrl": "https://play.duplicate-bridge.workers.dev",
+  "contactEmail": "contact@example.com",
+  "appleTeamId": "XXXXXXXXXX",
+  "androidCertificates": [],
+  "admob": {
+    "ios": {
+      "app": "ca-app-pub-3940256099942544~1458002511",
+      "banner": "ca-app-pub-3940256099942544/2435281174"
+    },
+    "android": {
+      "app": "ca-app-pub-3940256099942544~3347511713",
+      "banner": "ca-app-pub-3940256099942544/9214589741"
+    }
+  }
+}

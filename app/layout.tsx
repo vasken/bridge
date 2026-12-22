@@ -1,5 +1,6 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { ThemeColor } from "@/components/site/ThemePicker";
+import { PAGE_SCRIPT } from "@/lib/app-pages";
 import { SITE } from "@/lib/site";
 import { DEFAULT_THEME, THEME_SCRIPT } from "@/lib/themes";
 import { archivo } from "./fonts";
@@ -14,6 +15,9 @@ export const metadata: Metadata = {
   twitter: { card: "summary_large_image" },
 };
 
+/** The page reaches under a phone's notch; theme.css says how much to keep clear. */
+export const viewport: Viewport = { viewportFit: "cover" };
+
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html
@@ -24,6 +28,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
       suppressHydrationWarning // The script may have changed the theme and mode.
     >
       <head>
+        {process.env.NEXT_PUBLIC_APP && <script dangerouslySetInnerHTML={{ __html: PAGE_SCRIPT }} />}
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
       </head>
       <body>

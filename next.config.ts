@@ -1,19 +1,32 @@
 import type { NextConfig } from "next";
+import settings from "./app-settings.json";
+
+/** `npm run app:build` makes the files that the phone apps contain; see docs/mobile-app.md. */
+const isApp = process.env.APP_BUILD === "1";
 
 const nextConfig: NextConfig = {
   // (init for Cloudflare bindings during `next dev` is wired below)
   reactStrictMode: true,
-  output: "standalone",
+  output: isApp ? "export" : "standalone",
+  // The app has only the pages with a `page.app.tsx`, which the website ignores.
+  // (Next fails on a list of one.)
+  pageExtensions: isApp ? ["app.tsx", "app.ts"] : ["tsx", "ts"],
+  // `npx tsc` checks the app's pages too. Here it would trip over the website's list of pages.
+  typescript: { ignoreBuildErrors: isApp },
+  // The app loads each page as a folder's index.html.
+  trailingSlash: isApp,
+  env: isApp
+    ? { NEXT_PUBLIC_APP: "1", NEXT_PUBLIC_SITE_URL: process.env.APP_SERVER ?? settings.siteUrl }
+    : { NEXT_PUBLIC_APP: "" },
   // Deployed, worker/index.ts answers these before Next sees them. Locally they
   // go to `npm run dev:tables`.
-  async rewrites() {
-    if (process.env.NODE_ENV !== "development") return [];
-    return [
+  ...(process.env.NODE_ENV === "development" && {
+    rewrites: async () => [
       { source: "/api/guest", destination: "http://localhost:8787/api/guest" },
       { source: "/api/tables", destination: "http://localhost:8787/api/tables" },
       { source: "/api/tables/:path*", destination: "http://localhost:8787/api/tables/:path*" },
-    ];
-  },
+    ],
+  }),
   webpack(config, { isServer }) {
     if (!isServer) {
       config.resolve.fallback = {
@@ -32,4 +45,4 @@ export default nextConfig;
 // `getCloudflareContext()` while running the local `next dev` server. This is a
 // no-op for `next build` / production.
 import { initOpenNextCloudflareForDev } from "@opennextjs/cloudflare";
-void initOpenNextCloudflareForDev();
+if (!isApp) void initOpenNextCloudflareForDev();
