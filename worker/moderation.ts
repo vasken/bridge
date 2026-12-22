@@ -2,12 +2,13 @@
 // One object holds them all. Tables ask it only when someone wants a seat.
 import { DurableObject } from "cloudflare:workers";
 import {
-  isSuspended,
+  enoughReports,
   KEEP_MS,
-  type Decision,
+  WINDOW_MS,
   type Reason,
   type Report,
   type Standing,
+  type State,
 } from "@/lib/table/moderation";
 import type { TablesEnv } from "./env";
 import { log } from "./log";
@@ -20,11 +21,18 @@ const DAY = 24 * 60 * 60 * 1000;
 
 export const moderationFor = (env: TablesEnv) => env.MODERATION.getByName("main");
 
-export type NewReport = { table: string; reporter: string; target: string; name: string; reason: Reason };
+export type NewReport = {
+  table: string;
+  reporter: string;
+  target: string;
+  name: string;
+  reason: Reason;
+  played: boolean;
+  network: string | null;
+};
 export type Case = {
-  suspended: boolean;
-  decision: Decision | null;
-  reports: { name: string; reason: Reason; at: number; reporter: string }[];
+  state: State | null;
+  reports: { name: string; reason: Reason; at: number }[];
 };
 
 export class Moderation extends DurableObject<TablesEnv> {
@@ -37,29 +45,36 @@ export class Moderation extends DurableObject<TablesEnv> {
     this.sql.exec(`
       CREATE TABLE IF NOT EXISTS reports (
         id INTEGER PRIMARY KEY, target TEXT, reporter TEXT, name TEXT, reason TEXT, place TEXT,
-        at INTEGER, emailed INTEGER, UNIQUE (target, reporter)
+        at INTEGER, played INTEGER, aside INTEGER DEFAULT 0, network TEXT, emailed INTEGER DEFAULT 0,
+        UNIQUE (target, reporter)
       );
       CREATE TABLE IF NOT EXISTS blocks (
         blocker TEXT, blocked TEXT, at INTEGER, PRIMARY KEY (blocker, blocked)
       ) WITHOUT ROWID;
       CREATE INDEX IF NOT EXISTS blocks_by_blocked ON blocks (blocked);
-      CREATE TABLE IF NOT EXISTS decisions (
-        target TEXT PRIMARY KEY, suspended INTEGER, at INTEGER
+      CREATE TABLE IF NOT EXISTS states (
+        target TEXT PRIMARY KEY, state TEXT, at INTEGER
       ) WITHOUT ROWID;
+      CREATE TABLE IF NOT EXISTS emails (at INTEGER);
     `);
   }
 
   /** Records a report, and says whether the person is now kept out. */
-  async report({ table, reporter, target, name, reason }: NewReport): Promise<boolean> {
+  async report({ table, reporter, target, name, reason, played, network }: NewReport): Promise<boolean> {
     const now = Date.now();
+    // Reporting the same person again within a day changes the report, but sends no email.
     this.sql.exec(
-      `INSERT INTO reports (target, reporter, name, reason, place, at, emailed) VALUES (?, ?, ?, ?, ?, ?, 0)
+      `INSERT INTO reports (target, reporter, name, reason, place, at, played, network)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (target, reporter) DO UPDATE SET
-         name = excluded.name, reason = excluded.reason, place = excluded.place, at = excluded.at, emailed = 0`,
-      target, reporter, name, reason, table, now,
+         name = excluded.name, reason = excluded.reason, place = excluded.place, at = excluded.at,
+         played = MAX(played, excluded.played), network = excluded.network,
+         emailed = CASE WHEN emailed > ? THEN emailed ELSE 0 END`,
+      target, reporter, name, reason, table, now, Number(played), network, now - DAY,
     );
+    if (!this.keptOut(target) && enoughReports(this.reportsOn(target), now)) this.setState(target, "held");
     await this.wakeBy(now);
-    const suspended = this.suspended(target);
+    const suspended = this.keptOut(target);
     log("reported", { reason, suspended });
     return suspended;
   }
@@ -77,62 +92,73 @@ export class Moderation extends DurableObject<TablesEnv> {
       guest,
       guest,
     );
-    return { suspended: this.suspended(guest), apart: rows.toArray().map(({ other }) => other) };
+    return { suspended: this.keptOut(guest), apart: rows.toArray().map(({ other }) => other) };
+  }
+
+  /** Which of these people may no longer play. */
+  async suspendedAmong(guests: string[]): Promise<string[]> {
+    return guests.filter((guest) => this.keptOut(guest));
   }
 
   /** What the owner sees before deciding. */
   async look(target: string): Promise<Case> {
     const reports = this.sql
       .exec<Case["reports"][number]>(
-        "SELECT name, reason, at, reporter FROM reports WHERE target = ? ORDER BY at DESC LIMIT 100",
+        "SELECT name, reason, at FROM reports WHERE target = ? ORDER BY at DESC LIMIT 100",
         target,
       )
       .toArray();
-    return { suspended: this.suspended(target), decision: this.decision(target), reports };
+    return { state: this.state(target), reports };
   }
 
-  async decide(target: string, suspended: boolean): Promise<void> {
-    const now = Date.now();
-    this.sql.exec("INSERT OR REPLACE INTO decisions VALUES (?, ?, ?)", target, Number(suspended), now);
-    log("decided", { suspended });
-    await this.wakeBy(now + KEEP_MS);
+  async decide(target: string, state: "suspended" | "cleared"): Promise<void> {
+    if (state === "cleared") this.sql.exec("UPDATE reports SET aside = 1 WHERE target = ?", target);
+    this.setState(target, state);
+    log("decided", { state });
+    await this.wakeBy(Date.now() + KEEP_MS);
   }
 
   /** Sends what has not been sent, and forgets what is too old. */
   async alarm() {
     const now = Date.now();
-    for (const table of ["reports", "blocks", "decisions"])
+    for (const table of ["reports", "blocks", "states"])
       this.sql.exec(`DELETE FROM ${table} WHERE at <= ?`, now - KEEP_MS);
+    // Networks matter only while reports are being counted.
+    this.sql.exec("UPDATE reports SET network = NULL WHERE at <= ?", now - WINDOW_MS);
+    this.sql.exec("DELETE FROM emails WHERE at <= ?", now - DAY);
 
-    const sent = this.sql
-      .exec<{ n: number }>("SELECT COUNT(*) AS n FROM reports WHERE emailed > ?", now - DAY)
-      .one().n;
+    const room = MAX_EMAILS_A_DAY - this.count("emails");
     const waiting = this.sql
       .exec<ReportToSend & { id: number }>(
         "SELECT id, target, name, reason, place, at FROM reports WHERE emailed = 0 ORDER BY at LIMIT ?",
-        Math.max(0, MAX_EMAILS_A_DAY - sent),
+        Math.max(0, room),
       )
       .toArray();
     let failed = false;
     for (const { id, ...report } of waiting) {
       try {
-        await emailReport(this.env, report, this.suspended(report.target));
-        // A newer report by the same person, made meanwhile, still has to go.
-        this.sql.exec("UPDATE reports SET emailed = ? WHERE id = ? AND at = ?", now, id, report.at);
+        await emailReport(this.env, report, this.keptOut(report.target));
+        this.sql.exec("INSERT INTO emails VALUES (?)", now);
+        this.sql.exec("UPDATE reports SET emailed = ? WHERE id = ?", now, id);
       } catch (error) {
         console.error(error);
         failed = true;
         break;
       }
     }
-    const left = this.sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM reports WHERE emailed = 0").one().n;
-    const oldest = this.sql
+    const next = this.sql
       .exec<{ at: number | null }>(
-        "SELECT MIN(at) AS at FROM (SELECT at FROM reports UNION ALL SELECT at FROM blocks UNION ALL SELECT at FROM decisions)",
+        `SELECT MIN(at) AS at FROM (
+           SELECT at + ?1 AS at FROM reports UNION ALL SELECT at + ?1 FROM blocks
+           UNION ALL SELECT at + ?1 FROM states
+           UNION ALL SELECT at + ?2 FROM reports WHERE network IS NOT NULL
+         )`,
+        KEEP_MS,
+        WINDOW_MS,
       )
       .one().at;
-    if (left > 0) await this.wakeBy(now + (failed || sent < MAX_EMAILS_A_DAY ? RETRY_MS : DAY / 4));
-    else if (oldest !== null) await this.wakeBy(oldest + KEEP_MS);
+    if (next !== null) await this.wakeBy(next);
+    if (this.count("reports WHERE emailed = 0") > 0) await this.wakeBy(now + (failed ? RETRY_MS : DAY / 4));
   }
 
   private async wakeBy(at: number) {
@@ -140,18 +166,28 @@ export class Moderation extends DurableObject<TablesEnv> {
     if (set === null || set > at) await this.ctx.storage.setAlarm(at);
   }
 
-  private decision(target: string): Decision | null {
-    const [row] = this.sql.exec<{ suspended: number; at: number }>(
-      "SELECT suspended, at FROM decisions WHERE target = ?",
-      target,
-    );
-    return row ? { suspended: row.suspended === 1, at: row.at } : null;
+  private count = (rows: string) =>
+    this.sql.exec<{ n: number }>(`SELECT COUNT(*) AS n FROM ${rows}`).one().n;
+
+  private setState(target: string, state: State) {
+    this.sql.exec("INSERT OR REPLACE INTO states VALUES (?, ?, ?)", target, state, Date.now());
   }
 
-  private suspended(target: string) {
-    const reports = this.sql
-      .exec<Report>("SELECT reporter, at FROM reports WHERE target = ?", target)
-      .toArray();
-    return isSuspended(reports, this.decision(target), Date.now());
+  private state(target: string): State | null {
+    const [row] = this.sql.exec<{ state: State }>("SELECT state FROM states WHERE target = ?", target);
+    return row?.state ?? null;
+  }
+
+  private keptOut(target: string) {
+    const state = this.state(target);
+    return state === "held" || state === "suspended";
+  }
+
+  private reportsOn(target: string): Report[] {
+    type Row = { reporter: string; at: number; played: number; aside: number; network: string | null };
+    return this.sql
+      .exec<Row>("SELECT reporter, at, played, aside, network FROM reports WHERE target = ?", target)
+      .toArray()
+      .map((row) => ({ ...row, played: row.played === 1, aside: row.aside === 1 }));
   }
 }

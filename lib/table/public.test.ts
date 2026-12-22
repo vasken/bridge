@@ -36,6 +36,7 @@ import {
   holdSeat,
   idleDummy,
   nextBotJob,
+  playedTogether,
   putOut,
   seatOf,
   tick,
@@ -129,6 +130,18 @@ test("a suspended guest gets no seat, and loses the one they have", () => {
   assert.equal(seatFor(out, "Bob"), null);
   assert.ok(send(out, "Bob", { type: "join", name: "Bob" }).refused);
   assert.ok(out.game, "the hand goes on with a bot");
+
+  // Nor may someone at the table let them in, or a person kept apart from anyone there.
+  const waiting = must(join(table("ask"), "Ann"), "Bob", { type: "ask", name: "Bob" });
+  for (const kept of [standing, { suspended: false, apart: ["secret-Ann"] }]) {
+    const letIn = applyMessage(waiting, "secret-Ann", { type: "answerAsk", id: 1, agree: true }, { now: 0, connected: all, guest: true, rng: seededRng(1), standing: kept });
+    assert.ok(letIn.refused);
+    assert.equal(seatFor(letIn.room, "Bob"), null);
+    assert.deepEqual(letIn.room.requests, []);
+  }
+  assert.deepEqual(putOut(waiting, "secret-Bob", 0).requests, []);
+  assert.ok(playedTogether(playing, "secret-Ann", "secret-Bob"));
+  assert.ok(!playedTogether(join(playing, "Cat"), "secret-Ann", "secret-Eve"));
 });
 
 test("someone sees whom they have reported and blocked, and nobody else does", () => {

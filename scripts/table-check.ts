@@ -300,6 +300,9 @@ async function reports() {
     await until("the guest is let in", () => !!player.table!.seat);
     others.push(player);
   }
+  // Reports by people who never played with her don't count.
+  eve.send({ type: "deal", turn: eve.table!.turn });
+  await until("a hand is dealt", () => eve.table!.handInProgress);
   const seat = eve.table!.seat!;
   for (const [i, player] of others.entries()) {
     assert.equal(eve.table!.seat, seat, `${i} reports are not enough`);
@@ -315,6 +318,7 @@ async function reports() {
   const elsewhere = await new Player(await publicTable("open", cookies[0]), "Eve", eves).connect();
   elsewhere.send({ type: "join", name: "Eve" });
   await until("Eve is refused elsewhere", () => elsewhere.errors.length === 1);
+  assert.ok(!elsewhere.table!.seat);
 
   // The owner's page. Only a local server has a secret that this script knows.
   if (SERVER.includes("localhost")) {

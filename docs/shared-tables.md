@@ -93,8 +93,10 @@ report has a fixed reason and no free text. One `Moderation` object keeps report
 and decisions by guest id for 180 days.
 
 - **Reports** by three different people within a week put someone out of public tables until
-  the owner decides. The one reported on that table loses the seat at once; at other tables
-  they finish, but can't sit down again.
+  the owner decides. They lose their seat at that table at once, and at any other with the
+  next deal. To make faking harder, a report counts only from someone who was in a hand
+  with them, everyone on one network counts as one, and reporters whose reports the owner
+  set aside don't count again. The rest are still emailed.
 - **Blocks** work both ways: the two are never seated together again, and a request to join
   is declined without saying why.
 - A guest who clears their cookies, or reinstalls the app, is somebody new. Only accounts

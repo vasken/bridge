@@ -113,7 +113,7 @@ export type Surroundings = {
   connected: ReadonlySet<string>;
   /** Whether the player concerned is a guest, as public tables require. */
   guest?: boolean;
-  /** For a newcomer to a public table; see worker/moderation.ts. */
+  /** For a newcomer to a public table, or whoever is let in; see worker/moderation.ts. */
   standing?: Standing;
   rng: () => number;
 };
@@ -345,10 +345,17 @@ function applyMove(room: Room, game: GameState, move: Move, now: number): Room {
   return advance(room, next, now);
 }
 
+/** Whether two people have both had a seat in this deal. */
+export const playedTogether = ({ dealtTo = {} }: Room, one: string, other: string) =>
+  one in dealtTo && other in dealtTo;
+
 /** Removes someone who may no longer play at public tables. */
-export function putOut(room: Room, playerId: string, now: number): Room {
+export function putOut(before: Room, playerId: string, now: number): Room {
+  if (!isPublic(before)) return before;
+  const requests = before.requests?.filter((request) => request.playerId !== playerId);
+  const room = { ...before, requests };
   const seat = seatOf(room, playerId);
-  if (!seat || !isPublic(room)) return room;
+  if (!seat) return room;
   return { ...vacate(room, seat, now), removed: [...(room.removed ?? []), playerId].slice(-MAX_REMOVED) };
 }
 
@@ -397,7 +404,7 @@ export function applyMessage(
   message: ClientMessage,
   around: Surroundings,
 ): Outcome {
-  const { now, connected, rng } = around;
+  const { now, connected, rng, standing = CLEAN } = around;
   const seat = seatOf(room, playerId);
   const refuse = (refused: string): Outcome => ({ room, refused });
   const unchanged: Outcome = { room };
@@ -446,6 +453,11 @@ export function applyMessage(
             requests: room.requests!.filter((each) => each !== request),
             declined: { ...room.declined, [request.playerId]: now + DECLINED_MS },
           },
+        };
+      if (standing.suspended || mustKeepApart(room, standing))
+        return {
+          room: { ...room, requests: room.requests!.filter((each) => each !== request) },
+          refused: `${request.name} can’t sit down just now.`,
         };
       const found = seatForNewcomer(room, request.playerId, now);
       return "refused" in found

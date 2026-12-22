@@ -26,6 +26,7 @@ import {
   idleDummy,
   isPublic,
   nextBotJob,
+  playedTogether,
   putOut,
   seatOf,
   tick,
@@ -48,11 +49,19 @@ const KEEP = {
 const REPORT_RETRY_MS = 30_000;
 /** Set by worker/tables.ts for guests with a genuine cookie, and by nothing else. */
 export const GUEST_HEADER = "x-bridge-guest";
+/** Likewise: a scrambled form of the guest's network, to count reports; see moderation.ts. */
+export const NETWORK_HEADER = "x-bridge-network";
 
 /** Kept with each connection, so it survives the table sleeping. */
-type Connection = { guest?: string | null; playerId: string; visible: boolean; at?: number };
+type Connection = {
+  guest?: string | null;
+  network?: string | null;
+  playerId: string;
+  visible: boolean;
+  at?: number;
+};
 /** Before a browser has said hello. */
-type Arrival = { guest: string | null; playerId: null; at: number };
+type Arrival = { guest: string | null; network: string | null; playerId: null; at: number };
 
 type Details = { id: string; lobby: string };
 /** The last report to the lobby. A null `listing` means that it did not arrive. */
@@ -129,7 +138,8 @@ export class TableRoom extends DurableObject<TablesEnv> {
     }
     const { 0: client, 1: server } = new WebSocketPair();
     this.ctx.acceptWebSocket(server);
-    server.serializeAttachment({ guest, playerId: null, at: Date.now() } satisfies Arrival);
+    const network = request.headers.get(NETWORK_HEADER);
+    server.serializeAttachment({ guest, network, playerId: null, at: Date.now() } satisfies Arrival);
     // A browser that offers protocols expects one of them back.
     const offered = request.headers.get("Sec-WebSocket-Protocol")?.split(/,\s*/) ?? [];
     const headers = offered.includes(SOCKET_PROTOCOL) ? { "Sec-WebSocket-Protocol": SOCKET_PROTOCOL } : undefined;
@@ -158,10 +168,10 @@ export class TableRoom extends DurableObject<TablesEnv> {
         socket.close(CLIENT_OUTDATED, "Update needed");
         return;
       }
-      const { guest = null, at } = arrived;
+      const { guest = null, network = null, at } = arrived;
       const token = isPublic(this.room) ? null : (message.token ?? crypto.randomUUID());
       const playerId = token ?? guest ?? `onlooker-${crypto.randomUUID()}`;
-      socket.serializeAttachment({ guest, playerId, visible: message.visible, at } satisfies Connection);
+      socket.serializeAttachment({ guest, network, playerId, visible: message.visible, at } satisfies Connection);
       this.send(socket, { type: "welcome", token });
       await this.update(welcomeBack(this.room, playerId));
       return;
@@ -174,26 +184,46 @@ export class TableRoom extends DurableObject<TablesEnv> {
     }
 
     const { playerId, guest } = connection;
-    const wantsSeat = message.type === "sit" || message.type === "join" || message.type === "ask";
-    const standing =
-      guest && wantsSeat && isPublic(this.room) && !seatOf(this.room, playerId)
-        ? await this.standingOf(guest)
-        : CLEAN;
+    const newcomer = isPublic(this.room) ? this.newcomer(message, playerId, guest ?? null) : null;
+    const standing = newcomer ? await this.standingOf(newcomer) : CLEAN;
+    // A suspension elsewhere takes effect here with the next deal.
+    const out = message.type === "deal" ? await this.suspendedHere() : [];
     if (!this.room) return; // It was deleted while waiting.
     const target = "seat" in message ? this.room.seats[message.seat] : null;
-    const { room, refused } = applyMessage(this.room, playerId, message, {
+    const applied = applyMessage(this.room, playerId, message, {
       now: Date.now(),
       connected: this.connected(),
       guest: !!guest,
       standing,
       rng: secureRandom,
     });
+    const { refused } = applied;
+    const room = applied.room === this.room ? this.room : out.reduce((r, id) => putOut(r, id, Date.now()), applied.room);
     if (room !== this.room && target && (message.type === "report" || message.type === "block"))
-      this.ctx.waitUntil(this.moderate(playerId, target, message).catch(console.error));
+      this.ctx.waitUntil(this.moderate(connection, target, message).catch(console.error));
     if (refused) this.send(socket, { type: "error", message: refused });
     if (room !== this.room) await this.update(room);
     // A dropped move means the sender is out of date.
     else this.sendTable(socket, connection);
+  }
+
+  /** The guest who gets a seat if this message is granted. */
+  private newcomer(message: ClientMessage, playerId: string, guest: string | null) {
+    if (message.type === "answerAsk" && message.agree)
+      return this.room!.requests?.find(({ id }) => id === message.id)?.playerId ?? null;
+    const wantsSeat = message.type === "sit" || message.type === "join" || message.type === "ask";
+    return wantsSeat && !seatOf(this.room!, playerId) ? guest : null;
+  }
+
+  private async suspendedHere(): Promise<string[]> {
+    if (!this.room || !isPublic(this.room)) return [];
+    const guests = Object.values(this.room.seats).flatMap((occupant) => occupant?.playerId ?? []);
+    return moderationFor(this.env)
+      .suspendedAmong(guests)
+      .catch((error) => {
+        console.error(error);
+        return [];
+      });
   }
 
   /** If the answer doesn't come, letting people play matters more. */
@@ -206,15 +236,23 @@ export class TableRoom extends DurableObject<TablesEnv> {
       });
 
   private async moderate(
-    playerId: string,
+    { playerId: reporter, network = null }: Connection,
     { playerId: target, name }: Occupant,
     message: Extract<ClientMessage, { type: "report" | "block" }>,
   ) {
     const moderation = moderationFor(this.env);
-    if (message.type === "block") return moderation.block(playerId, target, message.on);
+    if (message.type === "block") return moderation.block(reporter, target, message.on);
     const table = this.ctx.storage.kv.get<Details>("details")?.id ?? "";
     const { reason } = message;
-    const suspended = await moderation.report({ table, reporter: playerId, target, name, reason });
+    const suspended = await moderation.report({
+      table,
+      reporter,
+      target,
+      name,
+      reason,
+      played: !!this.room && playedTogether(this.room, reporter, target),
+      network,
+    });
     if (suspended && this.room) await this.update(putOut(this.room, target, Date.now()));
   }
 

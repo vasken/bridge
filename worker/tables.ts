@@ -12,12 +12,12 @@ import { SUSPENDED } from "@/lib/table/moderation";
 import { isAccess, isSystem, type Access } from "@/lib/table/protocol";
 import type { TablesEnv } from "./env";
 import { guestOf, handleGuest, publicTablesOn } from "./guests";
-import { withinLimit } from "./limits";
+import { networkOf, withinLimit } from "./limits";
 import { lobbyFor, MAIN_LOBBY } from "./lobby";
 import { log } from "./log";
 import { moderationFor } from "./moderation";
 import { allowApp, appOrigin, forApp, reply } from "./reply";
-import { GUEST_HEADER } from "./table-room";
+import { GUEST_HEADER, NETWORK_HEADER } from "./table-room";
 
 const ID = /^[0-9A-Za-z]{10}$/;
 const ROUTE = /^\/api\/tables(?:\/([0-9A-Za-z]{10})(\/socket)?)?$/;
@@ -79,8 +79,11 @@ async function answer(request: Request, env: TablesEnv): Promise<Response> {
   // The table believes this header, so it must only ever come from here.
   const headers = new Headers(request.headers);
   headers.delete(GUEST_HEADER);
+  headers.delete(NETWORK_HEADER);
   const guest = await guestOf(request, env);
   if (guest) headers.set(GUEST_HEADER, guest);
+  const network = guest && (await networkOf(request, env));
+  if (network) headers.set(NETWORK_HEADER, network);
   return table.fetch(new Request(request, { headers }));
 }
 

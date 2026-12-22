@@ -17,17 +17,26 @@ export const KEEP_MS = 180 * DAY;
 export const REPORTERS = 3;
 export const WINDOW_MS = 7 * DAY;
 
-export type Report = { reporter: string; at: number };
-/** What the owner decided, and when. */
-export type Decision = { suspended: boolean; at: number };
+export type Report = {
+  reporter: string;
+  at: number;
+  /** Whether they were in a hand together. Anyone can sit down just to report. */
+  played: boolean;
+  /** The owner has looked at it and let the person play, so this reporter counts no more. */
+  aside: boolean;
+  /** A scrambled form of the reporter's network address, if known. */
+  network: string | null;
+};
 
-export function isSuspended(reports: readonly Report[], decision: Decision | null, now: number) {
-  if (decision?.suspended) return true;
-  // Someone the owner has cleared starts afresh.
-  const since = Math.max(now - WINDOW_MS, decision?.at ?? 0);
-  const reporters = new Set(reports.filter(({ at }) => at > since).map(({ reporter }) => reporter));
-  return reporters.size >= REPORTERS;
+/** Whether to keep someone out until the owner decides. It is easy to be several guests,
+ *  so everyone on one network counts as one. */
+export function enoughReports(reports: readonly Report[], now: number) {
+  const counted = reports.filter(({ at, played, aside }) => played && !aside && at > now - WINDOW_MS);
+  return new Set(counted.map(({ reporter, network }) => network ?? reporter)).size >= REPORTERS;
 }
+
+/** `held` until the owner decides, which is one of the others. */
+export type State = "held" | "suspended" | "cleared";
 
 /** What a table has to know about someone who wants a seat. */
 export type Standing = {

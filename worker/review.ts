@@ -37,23 +37,23 @@ ${content}
   });
 }
 
-function show({ suspended, decision, reports }: Case) {
+function show({ state, reports }: Case) {
   const names = [...new Set(reports.map(({ name }) => name))].map(escaped).join(", ");
-  const state = !suspended
+  const standing = state !== "held" && state !== "suspended"
     ? "They can join public tables."
-    : decision?.suspended
+    : state === "suspended"
       ? "You suspended them, so they can’t join public tables."
       : "They’re on hold, so they can’t join public tables until you decide.";
   return page(
     200,
     `<h1>${names || "Reported player"}</h1>
-<p>${state}</p>
+<p>${standing}</p>
 <ul>${reports.map(({ name, reason, at }) => `<li>${REASONS[reason]}, as “${escaped(name)}”, ${when(at)}</li>`).join("")}</ul>
 <form method="post">
   <button name="decision" value="clear">Let them play</button>
   <button name="decision" value="suspend">Suspend them</button>
 </form>
-<p>A suspension lasts 180 days, unless you let them play again. Letting them play sets aside the reports so far.</p>`,
+<p>A suspension lasts 180 days, unless you let them play again. Letting them play sets aside these reports, and later ones by the same people.</p>`,
   );
 }
 
@@ -65,7 +65,8 @@ export async function review(request: Request, env: TablesEnv): Promise<Response
   const moderation = moderationFor(env);
   if (request.method === "POST") {
     const decision = (await request.formData().catch(() => null))?.get("decision");
-    if (decision === "clear" || decision === "suspend") await moderation.decide(target, decision === "suspend");
+    if (decision === "clear") await moderation.decide(target, "cleared");
+    if (decision === "suspend") await moderation.decide(target, "suspended");
   }
   return show(await moderation.look(target));
 }
