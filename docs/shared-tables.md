@@ -35,7 +35,8 @@ After a refusal the claimer has to play a card before claiming again.
 
 A bot that is sure of every trick left claims them (`botClaimRest`), and every person
 at the table is asked, dummy included. Refusing stops bots claiming for the
-rest of the hand.
+rest of the hand. A bot defender does not claim while its partner is winning the
+trick on the table; a bot declarer may claim on dummy's turn.
 
 Every move names the `turn` it was made for. The server ignores any other, so
 double taps and late answers are harmless.

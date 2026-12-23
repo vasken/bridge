@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { dealRandomHands, getLeadSuit, legalCardsForPlay } from "./game-engine";
 import { cardKey } from "./engine-serializers";
-import { botMayClaim, claimAnswersDue, claimRest, initGame, trickIsFull, type Action, type GameState } from "./game-state";
+import { botMayClaim, claimAnswersDue, claimRest, emptyTrick, initGame, trickIsFull, type Action, type GameState } from "./game-state";
 import { seededRng } from "./test-helpers";
-import type { Bid } from "./tokens";
+import type { Bid, CardModel, Seat } from "./tokens";
 import { positionBefore, undoReducer, type UndoableGame } from "./undo";
 
 const deal = (seed: number) => ({ hands: dealRandomHands(seededRng(seed)), system: "SAYC" as const });
@@ -72,6 +72,25 @@ test("undoing the answer to a bot's claim asks again", () => {
   assert.equal(refused.now.turnSeat, game.now.turnSeat);
   assert.equal(botMayClaim(step(refused).now), false);
   for (const each of [over, refused]) assert.deepEqual(undoReducer(each, { type: "UNDO" }), open);
+});
+
+test("a bot defender does not claim while its partner is winning the trick", () => {
+  let game = start(1);
+  while (game.now.phase !== "play" || game.now.tricks.length < 3) game = step(game);
+  const card = (rank: CardModel["rank"]): CardModel => ({ suit: "H", rank });
+  // Dummy, North, leads; West is last to play.
+  const westToPlay = (east: CardModel, south: CardModel, declarer: Seat = "S"): GameState => ({
+    ...game.now,
+    contract: { ...game.now.contract!, declarer },
+    leadSeat: "N",
+    turnSeat: "W",
+    trick: { N: card("5"), E: east, S: south, W: null },
+  });
+  assert.equal(botMayClaim(westToPlay(card("K"), card("6"))), false, "East is winning");
+  assert.equal(botMayClaim(westToPlay(card("6"), card("K"))), true, "South is winning");
+  assert.equal(botMayClaim(westToPlay(card("K"), card("6"), "E")), true, "West is dummy");
+  const onLead = { ...westToPlay(card("K"), card("6")), leadSeat: null, trick: emptyTrick() };
+  assert.equal(botMayClaim(onLead), true, "West is on lead");
 });
 
 test("a new deal cannot be undone", () => {

@@ -290,9 +290,28 @@ export function canClaim(
   );
 }
 
-/** Whether a bot on turn may claim, if it is sure of every trick left. */
-export function botMayClaim(state: Parameters<typeof canClaim>[0] & Pick<GameState, "botsPlayOn">) {
-  return canClaim(state) && !state.botsPlayOn;
+/** Whether a defender is on turn while their partner is winning the trick on the table. */
+function partnerIsWinning({
+  turnSeat,
+  leadSeat,
+  trick,
+  contract,
+}: Pick<GameState, "turnSeat" | "leadSeat" | "trick" | "contract">) {
+  if (!turnSeat || !leadSeat || !contract) return false;
+  if (sideOf(turnSeat) === sideOf(contract.declarer)) return false;
+  const trump = contract.denom === "N" ? null : contract.denom;
+  return sideOf(determineTrickWinner(trick, leadSeat, trump)) === sideOf(turnSeat);
+}
+
+/**
+ * Whether a bot on turn may claim, if it is sure of every trick left. A defender
+ * does not claim over a partner who is about to take the trick. Declarer may claim
+ * whichever of their two hands is winning or on turn.
+ */
+export function botMayClaim(
+  state: Parameters<typeof canClaim>[0] & Pick<GameState, "botsPlayOn" | "trick" | "contract">,
+) {
+  return canClaim(state) && !state.botsPlayOn && !partnerIsWinning(state);
 }
 
 /** A bot's claim of all the tricks left. Declarer claims, even on dummy's turn. */
