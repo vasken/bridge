@@ -1,5 +1,4 @@
 import { readFileSync } from "node:fs";
-import { createRequire } from "node:module";
 import { loadDdsSolver } from "./dds-adapter";
 import { cardKey, type BridgeEngineState } from "./engine-serializers";
 import {
@@ -25,10 +24,9 @@ export function seededRng(seed: number) {
 }
 
 export function loadSolverForNode() {
-  const path = createRequire(import.meta.url).resolve(
-    "@bridge-tools/dd/wasm/compiled.wasm",
+  return loadDdsSolver(
+    readFileSync(new URL("../../vendor/dds-wasm/compiled.wasm", import.meta.url)),
   );
-  return loadDdsSolver(readFileSync(path));
 }
 
 export function contractOf(

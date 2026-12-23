@@ -12,8 +12,9 @@ import {
 import { getLeadSuit, legalCardsForPlay } from "./game-engine";
 import { RANK_VALUE, RANKS, type CardModel, type Seat, type SuitId } from "./tokens";
 
+// Not the package's own file, which overflows a worker's stack on iOS 27: see vendor/dds-wasm/README.md.
 const ddsWasmUrl = new URL(
-  "@bridge-tools/dd/wasm/compiled.wasm",
+  "../../vendor/dds-wasm/compiled.wasm",
   import.meta.url,
 ).toString();
 

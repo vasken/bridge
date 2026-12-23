@@ -22,7 +22,8 @@ This is the method [NeuralPlay documents](https://www.neuralplay.com/bridge_help
    the cards played, and suits others have shown out of. Nothing else reaches
    the simulation.
 2. `sampler.ts` deals the unseen cards at random to fit that and the auction.
-3. `dds-adapter.ts` solves each deal with every card visible (double dummy).
+3. `dds-adapter.ts` solves each deal with every card visible (double dummy). Read
+   `vendor/dds-wasm/README.md` before updating the solver.
 4. `monte-carlo.ts` plays the card with the best average score, and uses
    customary leads and cheapest cards to settle near-ties.
 
