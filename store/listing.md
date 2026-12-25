@@ -58,7 +58,7 @@ BridgeSeat is free. You may see an ad with the result after a hand, but never du
 
 The people in them are made up, and the pictures leave out the ad. `scripts/app-art.sh` makes the icon and the
 splash screens from `art/`, generated with Codex; the banner is `art/banner.png` with a title. The App Store
-header and search pictures are also by Codex. Each shows a full, sorted hand inside Apple’s safe area.
+header and search pictures are also by Codex. Each shows the word “Bridge” and four aces inside Apple’s safe area.
 
 ## Age rating
 
