@@ -1,12 +1,14 @@
 "use client";
 
 import * as React from "react";
+import { ChevronDown } from "lucide-react";
 import { CallCard } from "./Bidding";
 import { sideOf, type DerivedContract } from "./game-engine";
 import type { GameView } from "./game-state";
 import { SlipAd } from "@/components/app/SlipAd";
 import { doubleDummyTricks, Makes, plural, signed, type ReviewState } from "./HandReview";
 import { scoreLine } from "./score-pad";
+import { PAD_ID } from "./ScorePad";
 import { useSeatLabels } from "./seat-labels";
 import css from "./Table.module.css";
 
@@ -46,11 +48,14 @@ function DoubleDummyLine({ contract, review }: { contract: DerivedContract; revi
 export function HandSlip({
   game,
   review,
+  hasPad,
   onNext,
   onReview,
 }: {
   game: GameView;
   review: ReviewState;
+  /** There is a score pad to open, which a player may have cleared. */
+  hasPad: boolean;
   onNext: () => void;
   onReview: () => void;
 }) {
@@ -67,6 +72,7 @@ export function HandSlip({
 
   const { contract, trickCount } = game;
   const won = contract ? trickCount[sideOf(contract.declarer)] : 0;
+  const yourScore = `Your score: ${signed(scoreLine(game)?.score ?? 0)}`;
   // It keeps its place while the computer works it out, so that no button moves.
   const makes = review.status !== "error" && (
     <div className={css.slipMakes} role="group" aria-label="Double-dummy makes">
@@ -88,7 +94,20 @@ export function HandSlip({
             <DoubleDummyLine contract={contract} review={review} />
             {makes}
             <p className={css.slipScore}>
-              {labels.name(contract.declarer)} declared. Your score: {signed(scoreLine(game)?.score ?? 0)}
+              {labels.name(contract.declarer)} declared.{" "}
+              {hasPad ? (
+                <button
+                  type="button"
+                  className={css.slipScoreButton}
+                  title="Show the score for each board"
+                  popoverTarget={PAD_ID}
+                >
+                  {yourScore}
+                  <ChevronDown size={16} aria-hidden />
+                </button>
+              ) : (
+                yourScore
+              )}
             </p>
           </>
         ) : (

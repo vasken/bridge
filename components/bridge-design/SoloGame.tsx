@@ -249,6 +249,8 @@ export function SoloGame() {
         lines,
         totals: addUp(lines),
         onClear: () => dispatch({ type: "CLEAR_SCORES" }),
+        onNewGame: () =>
+          dispatch({ type: "NEW_GAME", deal: { hands: dealRandomHands(), system } }),
       }}
       nav={<SiteNav current="solo" people={people} inGame />}
       footer={isApp && <AppTabs current="solo" people={people} />}

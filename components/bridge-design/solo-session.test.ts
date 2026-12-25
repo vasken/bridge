@@ -82,6 +82,13 @@ test("clearing the scores leaves the hand alone", () => {
   assert.deepEqual(cleared, { ...session, lines: [] });
 });
 
+test("a new game starts at board 1 with an empty pad and nothing to undo", () => {
+  let session = playOut(bidding(start(), ONE_NT));
+  session = playOut(bidding(soloReducer(session, { type: "NEW_HAND", deal: deal(2) }), ONE_NT));
+  const fresh = soloReducer(session, { type: "NEW_GAME", deal: deal(3) });
+  assert.deepEqual(fresh, { now: initGame(deal(3)), past: [], lines: [] });
+});
+
 test("the pad survives a reload, but not a night away or bad data", (t) => {
   const stored = new Map<string, string>();
   const localStorage = {

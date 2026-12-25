@@ -221,7 +221,12 @@ export function BridgeTable({
         {faceUp && contract ? (
           <>
             <ContractDetails game={game} contract={contract} learning={auctionLearning} />
-            <Score contract={contract} tricks={game.trickCount} />
+            {/* The slip gives the result, so the score of the session takes its place. */}
+            {finished && scores.lines.length > 0 ? (
+              <ScoreButton {...scores} />
+            ) : (
+              <Score contract={contract} tricks={game.trickCount} />
+            )}
             <button type="button" className={css.quiet} popoverTarget="play-menu">
               Menu
             </button>
@@ -237,7 +242,7 @@ export function BridgeTable({
           <>
             <span className={css.boardName}>Board {board}</span>
             {/* The review shows the score itself. */}
-            {!initialHands && scores.lines.length > 0 && <ScoreButton {...scores} />}
+            {!reviewing && scores.lines.length > 0 && <ScoreButton {...scores} />}
             {controls}
           </>
         )}
@@ -289,6 +294,7 @@ export function BridgeTable({
               <HandSlip
                 game={game}
                 review={review.state}
+                hasPad={scores.lines.length > 0}
                 onNext={review.onNext}
                 onReview={() => setAsked(true)}
               />

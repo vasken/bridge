@@ -1,5 +1,6 @@
 // A solo game and its score pad, which is kept in this browser.
 import { addLine, scoreLine, type ScoreLine } from "./score-pad";
+import { initGame, type NewDeal } from "./game-state";
 import { load, save } from "./storage";
 import { undoReducer, type UndoableAction, type UndoableGame } from "./undo";
 
@@ -8,9 +9,14 @@ export type SoloSession = UndoableGame & { lines: ScoreLine[] };
 /** A solo game that writes each finished hand on the pad. */
 export function soloReducer(
   session: SoloSession,
-  action: UndoableAction | { type: "CLEAR_SCORES" },
+  action:
+    | UndoableAction
+    | { type: "CLEAR_SCORES" }
+    /** Starts over at board 1 with an empty pad. */
+    | { type: "NEW_GAME"; deal: NewDeal },
 ): SoloSession {
   if (action.type === "CLEAR_SCORES") return { ...session, lines: [] };
+  if (action.type === "NEW_GAME") return { now: initGame(action.deal), past: [], lines: [] };
   const game = undoReducer(session, action);
   const line = game.now === session.now ? null : scoreLine(game.now);
   return { ...game, lines: line ? addLine(session.lines, line) : session.lines };
