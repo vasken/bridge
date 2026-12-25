@@ -92,6 +92,13 @@ export function rotateTable(table: TableView, steps: number): TableView {
 }
 
 /**
+ * Whether a player may use learning mode, given the seats as turned for them. It would
+ * be unfair on a person, so both opponents have to be computers. A person whom the
+ * computer is standing in for may be back at any time, and still counts.
+ */
+export const mayLearn = (seats: TableView["seats"]) => !seats.E && !seats.W;
+
+/**
  * The server clears a trick as soon as it is complete. If that just happened,
  * returns the table with its four cards still down, to be shown for a moment.
  */

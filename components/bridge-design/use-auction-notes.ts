@@ -34,8 +34,12 @@ export type AuctionNotes = {
   failed: boolean;
 };
 
+/** Compares by value, as a shared table sends the whole auction again with every message. */
+export const sameCall = (a: AuctionEntry | undefined, b: AuctionEntry) =>
+  a?.seat === b.seat && JSON.stringify(a.bid) === JSON.stringify(b.bid);
+
 const startsWith = (auction: AuctionEntry[], start: AuctionEntry[]) =>
-  start.length <= auction.length && start.every((entry, i) => entry === auction[i]);
+  start.every((entry, i) => sameCall(auction[i], entry));
 
 /** What the calls so far meant. Null when learning mode is off. */
 export function useAuctionNotes(on: boolean, table: AuctionContext): AuctionNotes | null {

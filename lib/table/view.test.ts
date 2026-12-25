@@ -7,7 +7,7 @@ import { dealRandomHands } from "@/components/bridge-design/game-engine";
 import type { Seat } from "@/components/bridge-design/tokens";
 import type { TableView } from "./protocol";
 import { createRoom, viewRoom } from "./room";
-import { rotateTable, stepsToBottom, turnSeatBy, withLastTrickDown } from "./view";
+import { mayLearn, rotateTable, stepsToBottom, turnSeatBy, withLastTrickDown } from "./view";
 
 const SEATS = ["N", "E", "S", "W"] as const;
 
@@ -105,4 +105,21 @@ test("a finished trick stays down until it has been seen", () => {
     assert.deepEqual(shown.game!.tricks, views[i - 1].game!.tricks);
   }
   assert.equal(held, 13);
+});
+
+test("learning mode needs computers in both opponents' seats", () => {
+  const person = { name: "Ann", connected: true, standIn: false, canStandIn: false };
+  const allowed = (viewer: Seat, people: Partial<Record<Seat, object>>) => {
+    const [view] = hand(viewer);
+    const seats = { N: null, E: null, S: null, W: null, ...people } as TableView["seats"];
+    return mayLearn(rotateTable({ ...view, seats }, stepsToBottom(viewer)).seats);
+  };
+  for (const viewer of ["N", "S"] as const) {
+    assert.ok(allowed(viewer, { [viewer]: person }), "alone against computers");
+    assert.ok(allowed(viewer, { N: person, S: person }), "two partners");
+    assert.ok(!allowed(viewer, { N: person, S: person, E: person }));
+    assert.ok(!allowed(viewer, { [viewer]: person, W: { ...person, standIn: true } }), "away for now");
+  }
+  assert.ok(allowed("E", { E: person, W: person }));
+  assert.ok(!allowed("E", { E: person, W: person, S: person }));
 });

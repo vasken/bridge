@@ -10,7 +10,7 @@ import {
   SEAT_ORDER,
 } from "./game-engine";
 import type { HandNote } from "./hand-notes";
-import { CallNote, notesId, pointsShort } from "./Learning";
+import { CallNote, LearningOffer, notesId, pointsShort } from "./Learning";
 import { useSeatLabels } from "./seat-labels";
 import {
   SUIT_BY_ID,
@@ -20,7 +20,7 @@ import {
   type Seat,
   type Vuln,
 } from "./tokens";
-import type { AuctionNotes } from "./use-auction-notes";
+import { sameCall, type AuctionNotes } from "./use-auction-notes";
 import css from "./Table.module.css";
 
 const COLUMNS: Seat[] = ["W", "N", "E", "S"];
@@ -67,6 +67,7 @@ export function Auction({
   vuln,
   turnSeat = null,
   learning,
+  onLearn,
 }: {
   auction: AuctionEntry[];
   dealer: Seat;
@@ -79,15 +80,28 @@ export function Auction({
     preview?: Bid | null;
     hint: string;
   };
+  /** Turns learning mode on. Offered when the player picks a call while it is off. */
+  onLearn?: () => void;
 }) {
   const labels = useSeatLabels();
   const scroller = React.useRef<HTMLDivElement>(null);
   React.useEffect(() => {
     scroller.current?.scrollTo({ top: scroller.current.scrollHeight });
   }, [auction.length]);
-  // A new call takes the note back to the latest one.
-  const [picked, setPicked] = React.useState({ length: 0, at: 0 });
-  const selected = picked.length === auction.length && auction[picked.at] ? picked.at : null;
+  const [picked, setPicked] = React.useState<{
+    at: number;
+    entry: AuctionEntry;
+    length: number;
+  } | null>(null);
+  // A new call takes the note back to the latest one. The offer of learning mode stays,
+  // or the bots would bid it away before it could be read.
+  const selected =
+    picked &&
+    sameCall(auction[picked.at], picked.entry) &&
+    (!learning || picked.length === auction.length)
+      ? picked.at
+      : null;
+  const offerId = React.useId();
 
   const blanks = COLUMNS.indexOf(dealer);
   return (
@@ -129,15 +143,22 @@ export function Auction({
         ))}
         {auction.map((entry, i) => (
           <div key={i} className={i === auction.length - 1 ? css.latestCall : undefined}>
-            {learning ? (
+            {learning || onLearn ? (
               <button
                 type="button"
                 className={css.pickCall}
                 aria-pressed={i === selected}
                 aria-label={`${labels.name(entry.seat)}: ${callName(entry.bid)}. Explain`}
-                onClick={() =>
-                  setPicked({ length: i === selected ? 0 : auction.length, at: i })
-                }
+                popoverTarget={learning ? undefined : offerId}
+                popoverTargetAction="show"
+                onClick={(event) => {
+                  if (i !== selected) return setPicked({ at: i, entry, length: auction.length });
+                  setPicked(null);
+                  // Another call moves the offer; the same one closes it.
+                  if (learning) return;
+                  event.preventDefault();
+                  document.getElementById(offerId)?.hidePopover();
+                }}
               >
                 <CallCard bid={entry.bid} />
               </button>
@@ -159,6 +180,17 @@ export function Auction({
           selected={selected}
           preview={selected === null ? learning.preview : null}
           hint={learning.hint}
+        />
+      )}
+      {!learning && onLearn && (
+        <LearningOffer
+          id={offerId}
+          onClose={() => setPicked(null)}
+          onAccept={() => {
+            // Explain the call that was picked, whatever has been called since.
+            setPicked(picked && { ...picked, length: auction.length });
+            onLearn();
+          }}
         />
       )}
     </section>

@@ -122,6 +122,33 @@ export function CallNote({
   );
 }
 
+/** Opens under a call the player picks while learning mode is off. */
+export function LearningOffer({
+  id,
+  onClose,
+  onAccept,
+}: {
+  id: string;
+  onClose: () => void;
+  onAccept: () => void;
+}) {
+  return (
+    <div
+      id={id}
+      popover="auto"
+      className={`${tableCss.menu} ${css.offer}`}
+      onToggle={(event) => {
+        if (event.newState === "closed") onClose();
+      }}
+    >
+      <p>Learning mode explains what each bid means.</p>
+      <button type="button" className={tableCss.quiet} onClick={onAccept}>
+        Turn on learning mode
+      </button>
+    </div>
+  );
+}
+
 /** One suit as a row of cards: filled in if certain to be there, outlined if possible. */
 function SuitSketch({ suit, left }: { suit: Suit; left: Range }) {
   const open = left.min === 0 && left.max >= WIDE_LENGTH;

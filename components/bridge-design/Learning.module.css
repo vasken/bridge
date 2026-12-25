@@ -11,6 +11,27 @@
   line-height: 1.4;
   text-wrap: pretty;
 }
+.offer p {
+  margin: 0 0 12px;
+  text-wrap: balance;
+}
+.offer.offer {
+  --offer-w: 256px;
+  width: var(--offer-w);
+  text-align: center;
+}
+@supports (top: anchor(--picked-call bottom)) {
+  .offer.offer {
+    position-anchor: --picked-call;
+    inset: calc(anchor(bottom, 60px) + 8px) auto auto
+      clamp(
+        12px,
+        anchor(center, 50vw) - var(--offer-w) / 2,
+        var(--screen-w) - var(--offer-w) - 12px
+      );
+    position-try-fallbacks: flip-block;
+  }
+}
 .replies {
   display: grid;
   gap: 2px;

@@ -79,7 +79,12 @@ A switch in the solo game's options explains what each call and card showed.
   the time. A promise the cards disprove is dropped and reported.
 
 Bots do not signal with their discards, so learning mode does not read any meaning
-into them. Shared tables do not offer it, as it would help one player over the others.
+into them.
+
+Shared tables offer it only while both opponents are computers (`mayLearn` in
+`lib/table/view.ts`), as it would be unfair on a person. It goes off when a person takes
+an opponent's seat, and comes back when they leave. Each player turns it on for
+themselves; nobody else at the table sees it.
 
 ## Review
 

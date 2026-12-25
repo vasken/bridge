@@ -54,6 +54,7 @@ export function BridgeTable({
   notice,
   alwaysPrompt = false,
   learning = false,
+  onLearn,
   review,
   claimDue,
   onUndo,
@@ -84,6 +85,8 @@ export function BridgeTable({
   alwaysPrompt?: boolean;
   /** Explain what each call and card showed. */
   learning?: boolean;
+  /** Turns that on. Left out where there is no learning mode. */
+  onLearn?: () => void;
   review: {
     state: ReviewState;
     onRetry: () => void;
@@ -133,6 +136,8 @@ export function BridgeTable({
     bid: null,
   });
   const auctionLearning = notes && known ? { notes, hands: known.hands } : undefined;
+  // A finished hand has the review instead.
+  const offerLearning = learning || initialHands ? undefined : onLearn;
 
   // Claiming is part of a turn, so playing a card instead puts the question away.
   const [claimingAt, setClaimingAt] = React.useState("");
@@ -220,7 +225,7 @@ export function BridgeTable({
         {!(faceUp && contract) && links}
         {faceUp && contract ? (
           <>
-            <ContractDetails game={game} contract={contract} learning={auctionLearning} />
+            <ContractDetails game={game} contract={contract} learning={auctionLearning} onLearn={offerLearning} />
             {/* The slip gives the result, so the score of the session takes its place. */}
             {finished && scores.lines.length > 0 ? (
               <ScoreButton {...scores} />
@@ -324,6 +329,7 @@ export function BridgeTable({
                   dealer={game.dealer}
                   vuln={game.vuln}
                   turnSeat={turnSeat}
+                  onLearn={offerLearning}
                   learning={
                     auctionLearning && {
                       ...auctionLearning,
@@ -551,10 +557,12 @@ function ContractDetails({
   game,
   contract,
   learning,
+  onLearn,
 }: {
   game: GameView;
   contract: DerivedContract;
   learning?: { notes: AuctionNotes; hands: HandNote[] };
+  onLearn?: () => void;
 }) {
   const last = game.tricks.at(-1);
   return (
@@ -581,6 +589,7 @@ function ContractDetails({
           dealer={game.dealer}
           vuln={game.vuln}
           learning={learning && { ...learning, hint: "Select a call to see its meaning." }}
+          onLearn={onLearn}
         />
       </div>
     </>

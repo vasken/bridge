@@ -20,10 +20,11 @@ import { SeatLabelsContext, type SeatLabels } from "@/components/bridge-design/s
 import css from "@/components/bridge-design/Table.module.css";
 import { SEAT_NAMES, type Seat } from "@/components/bridge-design/tokens";
 import { useHandReview } from "@/components/bridge-design/use-hand-review";
+import { useLearning } from "@/components/bridge-design/use-learning";
 import { isApp } from "@/lib/platform";
 import type { TableView } from "@/lib/table/protocol";
 import { useTable, type TableConnection } from "@/lib/table/use-table";
-import { rotateTable, stepsToBottom, turnSeatBy } from "@/lib/table/view";
+import { mayLearn, rotateTable, stepsToBottom, turnSeatBy } from "@/lib/table/view";
 import { runBot } from "./run-bot";
 import { Message } from "@/components/site/Message";
 import site from "@/components/site/Site.module.css";
@@ -239,6 +240,17 @@ function SeatedGame({
   const isPublic = real.access !== "private";
   const leaving = useLeaving(isPublic, () => isPublic && send({ type: "stand" }));
 
+  const { learning, chooseLearning, learningSwitch } = useLearning();
+  const canLearn = mayLearn(seats);
+
+  const systemSwitch = (
+    <SystemSwitch
+      labelled
+      value={real.system}
+      current={turned.system}
+      onChange={(system) => send({ type: "setSystem", system })}
+    />
+  );
   const changeSeats = (
     <button type="button" className={css.quiet} onClick={onSeats}>
       Change seats
@@ -290,23 +302,27 @@ function SeatedGame({
           </>
         }
         controls={
-          isPublic ? (
-            <PlayersButton table={real} send={send} />
-          ) : (
-            <>
-            <SystemSwitch
-              labelled
-              value={real.system}
-              current={turned.system}
-              onChange={(system) => send({ type: "setSystem", system })}
-            />
-            {isApp && leaving.button}
-            </>
-          )
+          <>
+            {canLearn ? (
+              <>
+                <button type="button" className={css.quiet} popoverTarget="table-options">
+                  Options
+                </button>
+                <div id="table-options" popover="auto" className={`${css.menu} ${css.options}`}>
+                  {learningSwitch}
+                  {!isPublic && systemSwitch}
+                </div>
+              </>
+            ) : (
+              !isPublic && systemSwitch
+            )}
+            {isPublic ? <PlayersButton table={real} send={send} /> : isApp && leaving.button}
+          </>
         }
         menu={
           <>
             {isPublic ? <Players table={real} send={send} /> : isApp && leaving.button}
+            {canLearn && <div className={css.menuSwitch}>{learningSwitch}</div>}
             {phase === "complete" && changeSeats}
           </>
         }
@@ -321,6 +337,8 @@ function SeatedGame({
         }
         alert={alert()}
         alwaysPrompt
+        learning={canLearn && learning}
+        onLearn={canLearn ? () => chooseLearning(true) : undefined}
         review={{
           state: review,
           onRetry: retryReview,
