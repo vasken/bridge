@@ -276,7 +276,8 @@ export function BridgeTable({
             css.table,
             faceUp ? "" : css.inAuction,
             finished ? css.finished : "",
-            finished || (contract && sideOf(contract.declarer) === "NS") ? css.partnerOpen : "",
+            finished || (contract && sideOf(contract.declarer) === "NS") || (playing && cards.N)
+              ? css.partnerOpen : "",
           ].join(" ")}
         >
           <div className={css.north}>

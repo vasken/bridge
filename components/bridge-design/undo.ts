@@ -65,6 +65,7 @@ export function positionBefore(
     trickCount: { NS: 0, EW: 0 },
     claim: null,
   };
+  delete state.faceUp;
   for (const { cards } of tricks.slice(0, trick)) {
     for (let i = 0; i < 4; i++) {
       const turn = state.turnSeat;

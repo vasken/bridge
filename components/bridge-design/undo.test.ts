@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { dealRandomHands, getLeadSuit, legalCardsForPlay } from "./game-engine";
 import { cardKey } from "./engine-serializers";
-import { botMayClaim, claimAnswersDue, claimRest, emptyTrick, initGame, trickIsFull, type Action, type GameState } from "./game-state";
+import { botMayClaim, claimAnswersDue, claimRest, emptyTrick, initGame, trickIsFull, viewGame, type Action, type GameState } from "./game-state";
 import { seededRng } from "./test-helpers";
 import type { Bid, CardModel, Seat } from "./tokens";
 import { positionBefore, undoReducer, type UndoableGame } from "./undo";
@@ -71,6 +71,13 @@ test("undoing the answer to a bot's claim asks again", () => {
   const refused = answer("REFUSE_CLAIM");
   assert.equal(refused.now.turnSeat, game.now.turnSeat);
   assert.equal(botMayClaim(step(refused).now), false);
+  const { seat } = open.now.claim!;
+  assert.ok(!viewGame(game.now, "S", (each) => each === "S").hands[seat]);
+  let after = refused;
+  while (after.now.phase === "play") {
+    assert.deepEqual(viewGame(after.now, "S", (each) => each === "S").hands[seat], after.now.hands[seat]);
+    after = step(after);
+  }
   for (const each of [over, refused]) assert.deepEqual(undoReducer(each, { type: "UNDO" }), open);
 });
 

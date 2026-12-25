@@ -62,6 +62,8 @@ export type GameState = {
   claim: Claim | null;
   /** Someone refused a bot's claim, so bots make no more of them this hand. */
   botsPlayOn?: boolean;
+  /** Hands shown for a claim that was refused. They stay face up until the hand ends. */
+  faceUp?: Seat[];
   initialHands: Record<Seat, CardModel[]>;
 };
 
@@ -126,6 +128,13 @@ function transitionToPlay(state: GameState): GameState {
     tricks: [],
     trickCount: { NS: 0, EW: 0 },
   };
+}
+
+/** The hands a claim shows: the claimer's, and declarer's if dummy's side claims. */
+function shownBy(claim: Claim, contract: DerivedContract): Seat[] {
+  return sideOf(claim.seat) === sideOf(contract.declarer)
+    ? [claim.seat, contract.declarer]
+    : [claim.seat];
 }
 
 export function trickIsFull(trick: TrickMap) {
@@ -214,10 +223,11 @@ export function reducer(state: GameState, action: Action): GameState {
 
     case "REFUSE_CLAIM": {
       const { claim } = state;
-      if (claim?.status !== "open") return state;
+      if (claim?.status !== "open" || !state.contract) return state;
       return {
         ...state,
         turnSeat: claim.turnSeat,
+        faceUp: [...new Set([...(state.faceUp ?? []), ...shownBy(claim, state.contract)])],
         botsPlayOn: state.botsPlayOn || claim.byBot,
         claim: { ...claim, status: "refused", refusedBy: action.seat },
       };
@@ -403,11 +413,9 @@ export function viewGame(
       visible.add(dummySeatForContract(contract));
     // Dummy playing for a bot declarer. Declarer waits for the opening lead.
     if (controls.includes(contract.declarer)) visible.add(contract.declarer);
-    // Claiming means showing your cards, until the claim is answered.
-    if (claim?.status === "open") {
-      visible.add(claim.seat);
-      if (sideOf(claim.seat) === sideOf(contract.declarer)) visible.add(contract.declarer);
-    }
+    // Claiming means showing your cards, and they stay face up if play goes on.
+    if (claim?.status === "open") shownBy(claim, contract).forEach((seat) => visible.add(seat));
+    state.faceUp?.forEach((seat) => visible.add(seat));
   }
   const hands: GameView["hands"] = {};
   for (const seat of visible) hands[seat] = state.hands[seat];

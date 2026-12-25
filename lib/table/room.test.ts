@@ -445,14 +445,19 @@ test("a claim does not wait for someone who has gone", () => {
   assert.equal(must(open, "N", standIn, { now: IDLE_MS }).game!.phase, "play", "East has not");
 });
 
-test("a claim shows the claimer's cards, but only while it is open", () => {
+test("a claim shows the claimer's cards, which stay face up if it is refused", () => {
   const shown = (room: Room, viewer: Seat) =>
     Object.keys(viewRoom(room, idOf(viewer), { now: 0, connected: everyone }).game!.hands).sort().join("");
   for (const [claimer, during] of [["N", "ENS"], ["W", "ESW"]] as const) {
     const room = claimable(SEATS, oneSpade, claimer);
     const open = must(room, claimer, { type: "claim", turn: room.turn, tricks: 1 });
     const refused = must(open, "E", { type: "answerClaim", turn: open.turn, agree: false });
-    assert.deepEqual([room, open, refused].map((each) => shown(each, "E")), ["ES", during, "ES"]);
+    const later = act(refused, legalCards(refused.game!)[0]);
+    assert.equal(later.game!.claim, null);
+    assert.deepEqual(
+      [room, open, refused, later].map((each) => shown(each, "E")),
+      ["ES", during, during, during],
+    );
   }
 });
 

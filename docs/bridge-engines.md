@@ -50,6 +50,10 @@ trick left. It looks at 2,000 positions at most, about 40 ms, as it does this be
 each card. The claim is put to every person playing. If one of them would rather play
 on, bots claim no more that hand.
 
+Claiming shows the claimer's cards to the table. If the claim is refused they stay face
+up until the hand ends (`faceUp`). Bots still choose from `PlayerView`, which leaves
+those cards out, so a refused claim does not help them.
+
 ## Score pad
 
 Every finished board adds a line to the score pad: `score-pad.ts` works it out and

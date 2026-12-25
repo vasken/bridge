@@ -82,11 +82,12 @@ test("a claim turns with the table", () => {
   const claim = {
     seat: "E", tricks: 2, status: "refused", agreed: ["N"], refusedBy: "S", turnSeat: "W",
   } as const;
-  const claimed = { ...view, game: { ...view.game!, claim: { ...claim, agreed: [...claim.agreed] } } };
+  const claimed = { ...view, game: { ...view.game!, claim: { ...claim, agreed: [...claim.agreed] }, faceUp: ["E" as Seat] } };
   const turned = rotateTable(claimed, stepsToBottom("E"));
   assert.deepEqual(turned.game!.claim, {
     ...claim, seat: "S", agreed: ["E"], refusedBy: "W", turnSeat: "N",
   });
+  assert.deepEqual(turned.game!.faceUp, ["S"]);
   assert.deepEqual(rotateTable(turned, 4 - stepsToBottom("E")), claimed);
 });
 

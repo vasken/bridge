@@ -52,6 +52,7 @@ function rotateGame(game: GameView, steps: number): GameView {
       refusedBy: maybe(game.claim.refusedBy),
       turnSeat: seat(game.claim.turnSeat),
     },
+    ...(game.faceUp && { faceUp: game.faceUp.map(seat) }),
     hands: rotateSeats(game.hands, steps),
     counts: rotateSeats(game.counts, steps),
     initialHands: game.initialHands && rotateSeats(game.initialHands, steps),
