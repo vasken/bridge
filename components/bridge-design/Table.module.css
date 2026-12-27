@@ -598,7 +598,12 @@
 .points {
   grid-column: 3;
   justify-self: end;
-  color: var(--on-cloth);
+  display: flex;
+  gap: 0 12px;
+  color: var(--fg);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 /* ── Bidding ─────────────────────────────────────────── */
@@ -2013,6 +2018,14 @@ button.costlyRow:hover .better {
   .prompt:has(+ .claimButton) {
     margin: 0;
   }
+  /* Beside the prompt there is room for the points only one above the other. */
+  .points {
+    flex: none;
+    flex-direction: column;
+    align-items: flex-end;
+    font-size: 14px;
+    line-height: 1.3;
+  }
   .claimButton,
   .undoButton {
     flex: none;
@@ -2121,32 +2134,42 @@ button.costlyRow:hover .better {
   }
 }
 
-/* Learning mode on a short phone. The bids scroll, so the note about them can be read.
-   Its height is fixed: a bid takes two taps, and may not move between them. */
-@media (max-width: 800px) and (max-height: 760px) and (orientation: portrait) {
-  .inAuction .auction:has(.learningNote) {
+/* Bidding on a phone. The calls and the box scroll where they must, so neither covers
+   the other. In learning mode the note scrolls too, at a fixed height: a bid takes two
+   taps, and may not move between them. */
+@media (max-width: 800px) and (orientation: portrait) {
+  /* As tall as a prompt of two lines. */
+  .inAuction .southBar {
+    min-height: 3.2em;
+  }
+  .inAuction .auction {
     flex: none;
   }
-  .inAuction .auction:has(.learningNote) .auctionCalls {
+  .inAuction .auctionCalls {
     flex: none;
+    max-height: max(86px, 100dvh - 620px);
+  }
+  .inAuction .auction:has(.learningNote) .auctionCalls {
     min-height: 0;
-    max-height: clamp(48px, 100dvh - 520px, 86px);
+    max-height: max(clamp(48px, 100dvh - 520px, 86px), 100dvh - 810px);
   }
   .inAuction .learningNote + * {
     flex: none;
-    height: 66px;
+    height: clamp(66px, 100dvh - 700px, 130px);
     margin-top: 4px;
+    animation: more-below linear;
+    animation-timeline: scroll(self);
   }
   .inAuction .auctionSeat:has(.seatPoints) .deals {
     display: none;
   }
-  .auction:has(.learningNote) + .box {
+  .auction + .box {
     flex: 0 1 auto;
   }
-  .auction:has(.learningNote) + .box .boxCalls {
+  .auction + .box .boxCalls {
     flex: none;
   }
-  .auction:has(.learningNote) + .box .boxBids {
+  .auction + .box .boxBids {
     min-height: 0;
     overflow-y: auto;
     overscroll-behavior: contain;

@@ -18,6 +18,8 @@ const plain = (text: string) =>
     .replace(/^Notrump opening: /, "")
     .replace(/\b(\d+)\+ (?=spades|hearts|diamonds|clubs)/g, "at least $1 ")
     .replace(/, balanced\b/g, " and a balanced hand")
+    .replace(/(\d-\d+|\d\+) balanced\b/g, "$1 points, balanced")
+    .replace(/\b(\d\d-\d\d|\d\d\+) with\b/g, "$1 points with")
     .replace(/\b([1-7])([CDHS])\b/g, (_, level: string, suit: keyof typeof SUIT_WORDS) =>
       `${level} ${SUIT_WORDS[suit]}${level === "1" ? "" : "s"}`,
     )

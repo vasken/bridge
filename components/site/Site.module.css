@@ -259,6 +259,13 @@
   }
 }
 
+/* Room for the game's own buttons beside the links, also with large text. */
+@media (max-width: 430px) {
+  .nav > .link {
+    padding: 0 7px;
+  }
+}
+
 @media print {
   .header {
     display: none;

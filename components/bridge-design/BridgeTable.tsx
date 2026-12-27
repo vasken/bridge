@@ -10,6 +10,7 @@ import { cardName, HandRow, HiddenHand, type CardPicker } from "./Cards";
 import { cardKey, dummySeatForContract } from "./engine-serializers";
 import {
   countHCP,
+  countTotalPoints,
   getLeadSuit,
   legalCardsForPlay,
   nextSeat,
@@ -402,7 +403,12 @@ export function BridgeTable({
                 </button>
               )}
               {!faceUp && hands.S && (
-                <span className={css.points} title="High-card points">{countHCP(hands.S)} HCP</span>
+                <span className={css.points}>
+                  <span title="High-card points">{countHCP(hands.S)} HCP</span>{" "}
+                  <span title="High-card points, plus one for each card beyond four in a suit">
+                    {countTotalPoints(hands.S)} total
+                  </span>
+                </span>
               )}
             </div>
             <HandRow

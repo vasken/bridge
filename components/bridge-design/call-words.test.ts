@@ -17,6 +17,11 @@ test("announcements are put in plain words", () => {
   assert.deepEqual(said("Stayman: asks for a 4-card major; artificial, forcing"), [
     "Stayman: asks for a 4-card major", "", false,
   ]);
+  assert.equal(
+    said("15-18 balanced with a stopper in spades")[0],
+    "15–18 points, balanced with a stopper in spades",
+  );
+  assert.equal(said("17-21 with heart stopped")[0], "17–21 points with heart stopped");
   assert.equal(said("Relay to 3C: a weak hand with a long minor")[0], "Relay to 3 clubs: a weak hand with a long minor");
 });
 

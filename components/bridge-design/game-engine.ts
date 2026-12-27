@@ -194,6 +194,13 @@ export function countHCP(hand: CardModel[]) {
   return hand.reduce((sum, card) => sum + (HIGH_CARD_POINTS[card.rank] ?? 0), 0);
 }
 
+/** High-card points, and one for each card beyond four in a suit. */
+export function countTotalPoints(hand: CardModel[]) {
+  const lengths = new Map<string, number>();
+  for (const { suit } of hand) lengths.set(suit, (lengths.get(suit) ?? 0) + 1);
+  return [...lengths.values()].reduce((sum, n) => sum + Math.max(0, n - 4), countHCP(hand));
+}
+
 export function isVulnerable(seat: Seat, vuln: Vuln) {
   return vuln === "both" || vuln === sideOf(seat);
 }
