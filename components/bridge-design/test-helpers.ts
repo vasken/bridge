@@ -10,7 +10,8 @@ import {
   sideOf,
   type DerivedContract,
 } from "./game-engine";
-import type { CardModel, Seat } from "./tokens";
+import { parseCall } from "./rbb-core";
+import type { AuctionEntry, CardModel, Rank, Seat } from "./tokens";
 
 /** Small deterministic generator (mulberry32). */
 export function seededRng(seed: number) {
@@ -85,4 +86,26 @@ export function play(state: BridgeEngineState, card: CardModel): BridgeEngineSta
 export function declarerTricks(state: BridgeEngineState) {
   const side = sideOf(state.contract!.declarer);
   return state.tricks.filter((trick) => sideOf(trick.winner) === side).length;
+}
+
+/** A hand such as "AK52.KJ7.Q94.K83", spades first. */
+export const handFrom = (pbn: string): CardModel[] =>
+  pbn.split(".").flatMap((ranks, i) =>
+    [...ranks].map((r) => ({
+      suit: "SHDC"[i] as CardModel["suit"],
+      rank: (r === "T" ? "10" : r) as Rank,
+    })),
+  );
+
+/** An auction such as "1NT Pass 2C". */
+export function auctionFrom(dealer: Seat, calls: string): AuctionEntry[] {
+  let seat = dealer;
+  return calls
+    .split(" ")
+    .filter(Boolean)
+    .map((call) => {
+      const entry = { seat, bid: parseCall(call) };
+      seat = nextSeat(seat);
+      return entry;
+    });
 }

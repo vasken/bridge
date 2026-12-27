@@ -2,34 +2,13 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { initSync } from "@/vendor/rbb-wasm/rbb_wasm.js";
-import { nextSeat } from "./game-engine";
 import { doubleDummyMakes } from "./play-review";
 import { analyseDeal, callText, chooseCall, parseCall, readAuction, type BridgeSystem } from "./rbb-core";
-import type { AuctionEntry, CardModel, Rank, Seat } from "./tokens";
+import { auctionFrom, handFrom as hand } from "./test-helpers";
 
 initSync({
   module: readFileSync(new URL("../../vendor/rbb-wasm/rbb_wasm_bg.wasm", import.meta.url)),
 });
-
-const hand = (pbn: string): CardModel[] =>
-  pbn.split(".").flatMap((ranks, i) =>
-    [...ranks].map((r) => ({
-      suit: "SHDC"[i] as CardModel["suit"],
-      rank: (r === "T" ? "10" : r) as Rank,
-    })),
-  );
-
-const auctionFrom = (dealer: Seat, calls: string): AuctionEntry[] => {
-  let seat = dealer;
-  return calls
-    .split(" ")
-    .filter(Boolean)
-    .map((call) => {
-      const entry = { seat, bid: parseCall(call) };
-      seat = nextSeat(seat);
-      return entry;
-    });
-};
 
 const context = (system: BridgeSystem, calls: string) => ({
   system,

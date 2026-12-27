@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import * as React from "react";
-import { load } from "@/components/bridge-design/storage";
+import { savedStandardSystem } from "@/components/bridge-design/saved-system";
 import site from "@/components/site/Site.module.css";
 import { SitePage } from "@/components/site/SitePage";
 import { tableHref } from "@/lib/platform";
@@ -20,7 +20,7 @@ export function FriendsTables() {
   const start = async () => {
     setStatus("busy");
     try {
-      const system = load("bridge.system") === "2/1" ? "2/1" : "SAYC";
+      const system = savedStandardSystem();
       router.push(tableHref(await createTable({ access: "private", system }), { join: "1" }));
     } catch (error) {
       console.error(error);

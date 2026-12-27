@@ -13,7 +13,7 @@ export function serve(methods: Methods, ready: Promise<unknown>) {
   scope.onmessage = async ({ data: { id, method, payload } }) => {
     try {
       await ready;
-      scope.postMessage({ id, result: methods[method](payload as never) });
+      scope.postMessage({ id, result: await methods[method](payload as never) });
     } catch (error) {
       scope.postMessage({
         id,
@@ -27,7 +27,7 @@ export type RpcClient<M extends Methods> = {
   call<K extends keyof M & string>(
     method: K,
     payload: Parameters<M[K]>[0],
-  ): Promise<ReturnType<M[K]>>;
+  ): Promise<Awaited<ReturnType<M[K]>>>;
   close(): void;
 };
 

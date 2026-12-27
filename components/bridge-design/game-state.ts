@@ -21,7 +21,8 @@ import {
   sideOf,
   type DerivedContract,
 } from "./game-engine";
-import type { AuctionContext, BridgeSystem } from "./rbb-core";
+import type { AnySystem } from "./custom-system";
+import type { AuctionContext } from "./rbb-core";
 import type { AuctionEntry, Bid, CardModel, Seat, SuitId, Vuln } from "./tokens";
 
 export type Phase = "bidding" | "play" | "complete";
@@ -47,7 +48,8 @@ export type Claim = {
 
 export type GameState = {
   dealId: number;
-  system: BridgeSystem;
+  /** Kept whole, so that changing it later leaves this hand alone. */
+  system: AnySystem;
   phase: Phase;
   dealer: Seat;
   vuln: Vuln;
@@ -67,7 +69,7 @@ export type GameState = {
   initialHands: Record<Seat, CardModel[]>;
 };
 
-export type NewDeal = { hands: Record<Seat, CardModel[]>; system: BridgeSystem };
+export type NewDeal = { hands: Record<Seat, CardModel[]>; system: AnySystem };
 
 export type Move =
   | { type: "SUBMIT_CALL"; seat: Seat; bid: Bid }

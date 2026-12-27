@@ -3,13 +3,22 @@
 import * as rbb from "@/vendor/rbb-wasm/rbb_wasm.js";
 import type { DoubleDummy } from "@/lib/analysis/types";
 import { describeCall, type CallWords } from "./call-words";
+import {
+  baseOf,
+  engineSwitches,
+  isStandard,
+  needsExtraRules,
+  type AnySystem,
+  type BridgeSystem,
+} from "./custom-system";
+import { EXTRA_RULES } from "./extra-rules";
 import { callIsLegal } from "./game-state";
 import { nextSeat, sideOf } from "./game-engine";
 import { handToPbn, type EngineVulnerability } from "./engine-serializers";
 import type { AuctionKnowledge, HandKnowledge } from "./sampler";
 import { SUITS, type AuctionEntry, type Bid, type CardModel, type Seat, type SuitId } from "./tokens";
 
-export type BridgeSystem = "SAYC" | "2/1";
+export type { BridgeSystem } from "./custom-system";
 
 const CARD_FOR_SYSTEM: Record<BridgeSystem, string> = {
   SAYC: "SAYC",
@@ -24,7 +33,7 @@ const VUL: Record<EngineVulnerability, string> = {
 };
 
 export type AuctionContext = {
-  system: BridgeSystem;
+  system: AnySystem;
   dealer: Seat;
   vuln: EngineVulnerability;
   auction: AuctionEntry[];
@@ -67,15 +76,38 @@ export function parseCall(text: string): Bid {
   };
 }
 
-const engines = new Map<BridgeSystem, number>();
+const engines = new Map<string, number>();
+// A player trying out agreements makes a new engine for each deal.
+const MAX_ENGINES = 4;
 
-function engineFor(system: BridgeSystem) {
-  let engine = engines.get(system);
+/** The engine's own rules, which it wants back when it is given more. */
+export type RulePack = { files: Record<string, string> };
+let rulePack: RulePack | null = null;
+/** Needed before bidding a system that `needsExtraRules`. It is large, so it is loaded only then. */
+export const setRulePack = (pack: RulePack) => {
+  rulePack = pack;
+};
+
+export function engineRequest(system: AnySystem, pack: RulePack | null) {
+  const card = CARD_FOR_SYSTEM[baseOf(system)];
+  // The player and their partner sit North and South.
+  const cards = { ns: card, ew: card, ns_set: isStandard(system) ? [] : engineSwitches(system) };
+  if (!needsExtraRules(system)) return { cards };
+  if (!pack) throw new Error("Bidding engine: the extra rules are not loaded");
+  return { cards, pack: { ...pack, files: { ...pack.files, ...EXTRA_RULES } } };
+}
+
+function engineFor(system: AnySystem) {
+  const key = JSON.stringify(system);
+  let engine = engines.get(key);
   if (engine === undefined) {
-    ({ engine } = ask<{ engine: number }>(rbb.createEngine, {
-      cards: { ns: CARD_FOR_SYSTEM[system] },
-    }));
-    engines.set(system, engine);
+    ({ engine } = ask<{ engine: number }>(rbb.createEngine, engineRequest(system, rulePack)));
+    const [oldest] = engines;
+    if (engines.size >= MAX_ENGINES) {
+      ask(rbb.freeEngine, { engine: oldest[1] });
+      engines.delete(oldest[0]);
+    }
+    engines.set(key, engine);
   }
   return engine;
 }

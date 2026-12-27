@@ -5,6 +5,7 @@
 import * as React from "react";
 import { callName } from "./Bidding";
 import { SuitPip } from "./Cards";
+import { systemName } from "./custom-system";
 import { playNews, rangeText, suitWord, type HandNote, type TableNotes } from "./hand-notes";
 import type { GameView } from "./game-state";
 import { SUIT_IDS, type Suit } from "./player-view";
@@ -89,7 +90,7 @@ export function CallNote({
     body = (
       <>
         <strong>If you {preview.kind === "bid" ? `bid ${callName(preview)}` : callName(preview).toLowerCase()}:</strong>{" "}
-        {previewed && meaningText(previewed, system)}{" "}
+        {previewed && meaningText(previewed, systemName(system, "S"))}{" "}
         {previewed?.forcing && mustAnswer("S", previewed.asks)}
       </>
     );
@@ -102,7 +103,7 @@ export function CallNote({
           {did(labels, call.seat, entry.bid)}
           {before && `, answering ${whose} ${callName(before.bid).toLowerCase()}`}.
         </strong>{" "}
-        {meaningText(call, system)} {call.forcing && mustAnswer(call.seat, call.asks)}
+        {meaningText(call, systemName(system, call.seat))} {call.forcing && mustAnswer(call.seat, call.asks)}
         {replies && replies.length > 0 && (
           <ul className={css.replies}>
             {replies.slice(0, 5).map(({ bid, meaning }) => (
@@ -289,7 +290,7 @@ export function HandNotes({
         <ul>
           {calls.map(({ call, bid, i }) => (
             <li key={i}>
-              <strong>{callName(bid)}.</strong> {meaningText(call, system)}
+              <strong>{callName(bid)}.</strong> {meaningText(call, systemName(system, note.seat))}
             </li>
           ))}
         </ul>

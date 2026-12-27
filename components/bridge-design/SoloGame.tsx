@@ -7,6 +7,7 @@ import { AppTabs, SiteLinks, SiteNav, usePeople } from "@/components/site/SiteNa
 import { ThemePicker } from "@/components/site/ThemePicker";
 import { isApp } from "@/lib/platform";
 import { AuctionResult, BridgeTable, SystemSwitch, TableAlert } from "./BridgeTable";
+import { isStandard, type AnySystem } from "./custom-system";
 import { engines, resetBridgeEngines } from "./engines";
 import { dealRandomHands, deriveContract, isAuctionComplete, sideOf } from "./game-engine";
 import {
@@ -23,20 +24,18 @@ import {
 } from "./game-state";
 import { buildPlayerView } from "./player-view";
 import type { CostlyPlay } from "./play-review";
-import type { BridgeSystem } from "./rbb-core";
+import { savedCustomSystem, savedSystem, saveSystem } from "./saved-system";
 import { addUp } from "./score-pad";
 import { loadHand, loadLines, saveHand, saveLines, soloReducer } from "./solo-session";
 import { load, save } from "./storage";
 import type { Seat } from "./tokens";
 import { positionBefore } from "./undo";
+import { SystemCard } from "./SystemCard";
 import { useHandReview } from "./use-hand-review";
 import { useLearning } from "./use-learning";
 import css from "./Table.module.css";
 
-const SYSTEM_KEY = "bridge.system";
 const AUTO_BID_KEY = "bridge.autoBid";
-
-const storedSystem = (): BridgeSystem => (load(SYSTEM_KEY) === "2/1" ? "2/1" : "SAYC");
 
 // How long a bot's move takes at least, so it can be followed.
 const BOT_PAUSE_MS = 600;
@@ -52,19 +51,31 @@ export function SoloGame() {
     const lines = loadLines();
     const hand = loadHand();
     if (hand) return { ...hand, lines };
-    const deal = { hands: dealRandomHands(), system: storedSystem() };
+    const deal = { hands: dealRandomHands(), system: savedSystem() };
     return { now: initGame(deal, (lines.at(-1)?.dealId ?? 0) + 1), past: [], lines };
   });
   React.useEffect(() => saveLines(lines), [lines]);
   React.useEffect(() => saveHand({ now: state, past }), [state, past]);
   const choose = (action: Action) => dispatch({ type: "CHOOSE", action });
   const people = usePeople();
-  const [system, setSystem] = React.useState(storedSystem);
+  const [system, setSystem] = React.useState(savedSystem);
   const [review, retryReview] = useHandReview(state.phase === "complete" ? state : null);
 
-  const chooseSystem = (next: BridgeSystem) => {
+  const chooseSystem = (next: AnySystem) => {
     setSystem(next);
-    save(SYSTEM_KEY, next);
+    saveSystem(next);
+  };
+  const [editingSystem, setEditingSystem] = React.useState(false);
+  const editSystem = () => {
+    // The options lie above everything else on the page.
+    document.getElementById("solo-options")?.hidePopover();
+    setEditingSystem(true);
+  };
+  const chooseCustom = () => {
+    if (!isStandard(system)) return;
+    const own = savedCustomSystem();
+    chooseSystem(own ?? { base: system, changes: {} });
+    if (!own) editSystem();
   };
   const [autoBid, setAutoBid] = React.useState(() => load(AUTO_BID_KEY) === "on");
   const chooseAutoBid = (on: boolean) => {
@@ -257,9 +268,27 @@ export function SoloGame() {
             </button>
             {learningSwitch}
             {isApp && <HapticsSwitch />}
-            <SystemSwitch labelled value={system} current={state.system} onChange={chooseSystem} />
+            <SystemSwitch
+              labelled
+              value={system}
+              current={state.system}
+              onChange={chooseSystem}
+              onCustom={chooseCustom}
+            />
+            {!isStandard(system) && (
+              <button type="button" className={css.quiet} onClick={editSystem}>
+                Edit your system
+              </button>
+            )}
             <ThemePicker />
           </div>
+          {editingSystem && !isStandard(system) && (
+            <SystemCard
+              system={system}
+              onChange={chooseSystem}
+              onClose={() => setEditingSystem(false)}
+            />
+          )}
           {state.phase !== "complete" && (
             <button type="button" className={css.quiet} onClick={newDeal}>
               New deal

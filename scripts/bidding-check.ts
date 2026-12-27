@@ -1,18 +1,22 @@
 // Measures a bidding engine build against double-dummy par, over several
 // processes (about a minute for 400 deals).
 //   npx tsx scripts/bidding-check.ts [deals=400] [samples=0] [engine directory]
+// With a fourth argument it measures only a player's own system, which North and South play:
+//   npx tsx scripts/bidding-check.ts 400 0 vendor/rbb-wasm '{"base":"SAYC","changes":{"twos":"strong"}}'
 import { execFile } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import { resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { engineRequest } from "../components/bridge-design/rbb-core";
 
 const SELF = fileURLToPath(import.meta.url);
 const DEALS = Number(process.argv[2] ?? 400);
 const SAMPLES = Number(process.argv[3] ?? 0);
 const DIR = resolve(process.argv[4] ?? resolve(SELF, "../../vendor/rbb-wasm"));
 // Set only in the child processes: the card to bid, and which deals to take.
-const [CARD, SHARD, SHARDS] = process.argv.slice(5);
+const [SYSTEM, SHARD, SHARDS] = process.argv.slice(5);
+const CARD = SHARD === undefined ? undefined : SYSTEM;
 const { bidDeal, createEngine, ddTable, info, initSync }: typeof import("../vendor/rbb-wasm/rbb_wasm.js") =
   await import(pathToFileURL(resolve(DIR, "rbb_wasm.js")).href);
 const SEATS = ["N", "E", "S", "W"] as const;
@@ -90,9 +94,14 @@ initSync({ module: readFileSync(resolve(DIR, "rbb_wasm_bg.wasm")) });
 
 type Tally = Record<"lost" | "calls" | "noRule" | "noRuleDeals" | "shortFit" | "disaster" | "passedOut" | "incomplete" | "big" | "ms" | "maxMs", number>;
 
+const engineSetup = (card: string) =>
+  card.startsWith("{")
+    ? engineRequest(JSON.parse(card), JSON.parse(readFileSync(resolve(DIR, "pack.json"), "utf8")))
+    : { cards: { ns: card } };
+
 function runShard(card: string) {
   const engine =
-    card === "stub" ? null : call<{ engine: number }>(createEngine, { cards: { ns: card } }).engine;
+    card === "stub" ? null : call<{ engine: number }>(createEngine, engineSetup(card)).engine;
   const random = rng(20261218);
   const t: Tally = { lost: 0, calls: 0, noRule: 0, noRuleDeals: 0, shortFit: 0, disaster: 0, passedOut: 0, incomplete: 0, big: 0, ms: 0, maxMs: 0 };
   const shown: string[] = [];
@@ -171,7 +180,7 @@ if (CARD) {
       ),
     );
   await Promise.all(
-    ["stub", "SAYC", "21GF-DEFAULT"].map(async (card) =>
+    (SYSTEM ? [SYSTEM] : ["stub", "SAYC", "21GF-DEFAULT"]).map(async (card) =>
       report(card, await Promise.all(Array.from({ length: shards }, (_, n) => run(card, n)))),
     ),
   );

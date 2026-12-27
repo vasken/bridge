@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import * as React from "react";
 import { SEAT_ORDER } from "@/components/bridge-design/game-engine";
 import type { BridgeSystem } from "@/components/bridge-design/rbb-core";
-import { load } from "@/components/bridge-design/storage";
+import { savedStandardSystem } from "@/components/bridge-design/saved-system";
 import { SEAT_NAMES, type Seat } from "@/components/bridge-design/tokens";
 import site from "@/components/site/Site.module.css";
 import { SitePage } from "@/components/site/SitePage";
@@ -30,8 +30,6 @@ const FILTERS: { value: Filter; label: string }[] = [
   { value: "SAYC", label: "SAYC" },
   { value: "2/1", label: "2/1" },
 ];
-/** The system last chosen for a solo game, for when any will do. */
-const soloSystem = (): BridgeSystem => (load("bridge.system") === "2/1" ? "2/1" : "SAYC");
 
 const STARTS: { access: Access; label: string; meaning: string }[] = [
   { access: "open", label: "Open to anyone", meaning: "Anyone can join your table." },
@@ -82,7 +80,7 @@ export function PublicTables() {
   const [filter, setFilter] = React.useState<Filter>("any");
   const [status, setStatus] = React.useState<"idle" | "busy" | "failed" | "suspended">("idle");
   const busy = status === "busy";
-  const system = filter === "any" ? soloSystem() : filter;
+  const system = filter === "any" ? savedStandardSystem() : filter;
   const closed = floor !== null && !floor.enabled;
 
   /** Goes to the table that `find` returns; `query` says what to do on arrival. */

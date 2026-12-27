@@ -1893,7 +1893,7 @@ button.costlyRow:hover .better {
     color: var(--fg);
     font-weight: 700;
   }
-  .systemNote {
+  .system:not(.labelled) > .systemNote {
     position: absolute;
     z-index: 4;
     top: calc(var(--safe-top) + 44px);

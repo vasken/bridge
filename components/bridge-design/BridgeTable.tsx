@@ -7,6 +7,7 @@ import { ChevronDown, Undo2 } from "lucide-react";
 import { Auction, BiddingBox, callKey, callName } from "./Bidding";
 import { ClaimPicker, OpenClaim } from "./Claim";
 import { cardName, HandRow, HiddenHand, type CardPicker } from "./Cards";
+import { isStandard, STANDARD_SYSTEMS, type AnySystem, type BridgeSystem } from "./custom-system";
 import { cardKey, dummySeatForContract } from "./engine-serializers";
 import {
   countHCP,
@@ -30,7 +31,6 @@ import { useNextAd } from "@/components/app/SlipAd";
 import { tap } from "@/lib/haptics";
 import { SITE } from "@/lib/site";
 import type { CostlyPlay } from "./play-review";
-import type { BridgeSystem } from "./rbb-core";
 import { useSeatLabels, type SeatLabels } from "./seat-labels";
 import { SUIT_BY_ID, type Bid, type CardModel, type Seat, type SuitId } from "./tokens";
 import { useAuctionNotes, type AuctionNotes } from "./use-auction-notes";
@@ -39,7 +39,6 @@ import css from "./Table.module.css";
 
 export const UNDO_HINT = "Take back your last bid or play";
 
-const SYSTEMS: BridgeSystem[] = ["SAYC", "2/1"];
 
 const upperFirst = (text: string) => text[0].toUpperCase() + text.slice(1);
 
@@ -620,16 +619,19 @@ export function SystemSwitch({
   current,
   labelled = false,
   onChange,
+  onCustom,
 }: {
-  value: BridgeSystem;
-  current: BridgeSystem;
+  value: AnySystem;
+  current: AnySystem;
   /** Keep the label on a phone, where the solo header has no room for it. */
   labelled?: boolean;
   onChange: (system: BridgeSystem) => void;
+  /** Offers the player's own system too. */
+  onCustom?: () => void;
 }) {
   return (
     <div className={`${css.system} ${labelled ? css.labelled : ""}`}>
-      {value !== current ? (
+      {JSON.stringify(value) !== JSON.stringify(current) ? (
         <span role="status" className={css.systemNote}>
           Next deal
         </span>
@@ -637,7 +639,7 @@ export function SystemSwitch({
         <span className={css.systemLabel}>Bidding system</span>
       )}
       <div role="group" aria-label="Bidding system" className={css.segmented}>
-        {SYSTEMS.map((system) => (
+        {STANDARD_SYSTEMS.map((system) => (
           <button
             key={system}
             type="button"
@@ -648,6 +650,11 @@ export function SystemSwitch({
             {system}
           </button>
         ))}
+        {onCustom && (
+          <button type="button" aria-pressed={!isStandard(value)} onClick={onCustom}>
+            Custom
+          </button>
+        )}
       </div>
     </div>
   );

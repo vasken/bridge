@@ -1,0 +1,269 @@
+/* The convention card: a folded card of card stock lying on the cloth. One column on a
+   phone, both inside pages on a wide screen. What the player changed is inked in. */
+
+.dialog {
+  position: fixed;
+  z-index: 50;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  width: min(100%, 940px);
+  height: fit-content;
+  max-height: min(100dvh, 860px);
+  margin: auto;
+  overflow: hidden;
+  border-radius: 10px;
+  background: var(--cloth);
+  color: var(--fg);
+  font-size: 15px;
+  line-height: 1.4;
+}
+.dialog button {
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.dialog :focus-visible {
+  outline: 3px solid var(--amber-line);
+  outline-offset: 2px;
+}
+
+.head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 20px;
+  background: var(--tray);
+}
+.title {
+  font-size: 20px;
+  font-weight: 700;
+  font-stretch: 112%;
+}
+.done,
+.reset {
+  min-height: 40px;
+  padding: 0 16px;
+  border-radius: 8px;
+  background: var(--lift);
+  font-weight: 600;
+}
+.done:hover,
+.reset:hover:not(:disabled) {
+  background: var(--lift-more);
+}
+.reset:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+.scroll {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 16px 20px calc(16px + var(--safe-bottom, 0px));
+}
+.base,
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.base p,
+.foot p {
+  color: var(--on-cloth);
+}
+.foot {
+  justify-content: space-between;
+}
+
+.card {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  margin: 14px 0;
+  border-radius: 6px;
+  background: var(--stock);
+  color: var(--ink);
+  box-shadow: 0 2px 6px rgb(var(--shade) / 0.3);
+}
+.panel {
+  min-width: 0;
+  padding: 18px 20px;
+}
+/* The fold. */
+.panel + .panel {
+  border-left: 1px solid rgb(var(--shade) / 0.25);
+  background: linear-gradient(to right, rgb(var(--shade) / 0.1), transparent 14px);
+}
+.section + .section {
+  margin-top: 22px;
+}
+.section h3 {
+  margin-bottom: 4px;
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 12px;
+  padding: 6px 0;
+}
+.name {
+  font-weight: 500;
+}
+.name > * {
+  box-shadow: 0 0 0 1px rgb(var(--shade) / 0.3);
+}
+.name > .red {
+  box-shadow: none;
+}
+.changed .name,
+.inked {
+  font-weight: 800;
+}
+/* On a line of its own when large text leaves no room beside the name. */
+.control {
+  display: flex;
+  margin-left: auto;
+}
+.says {
+  flex-basis: 100%;
+  color: var(--ink-soft);
+  font-size: 14px;
+}
+.instead {
+  display: block;
+  color: var(--ink);
+  font-weight: 600;
+}
+.red {
+  color: var(--pip-red);
+}
+
+.range,
+.stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.value {
+  min-width: 1.6em;
+  font-size: 18px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.value.inked {
+  font-weight: 800;
+}
+.stepper button {
+  width: 38px;
+  height: 38px;
+  border-radius: 8px;
+  background: var(--lift);
+  font-size: 20px;
+  font-weight: 600;
+}
+.stepper button:hover {
+  background: var(--lift-more);
+}
+.stepper button[aria-disabled="true"] {
+  background: none;
+  opacity: 0.4;
+  cursor: default;
+}
+
+.choice {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 8px;
+  background: var(--well);
+}
+.choice button {
+  min-height: 34px;
+  padding: 0 14px;
+  border-radius: 5px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.base .choice button[aria-pressed="true"] {
+  background: var(--stock);
+  color: var(--ink);
+}
+.card .choice button[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--stock);
+}
+
+.switch {
+  position: relative;
+  width: 44px;
+  height: 38px;
+}
+.switch::before,
+.switch::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  translate: 0 -50%;
+}
+.switch::before {
+  inset-inline: 0;
+  height: 24px;
+  border-radius: 12px;
+  background: var(--well);
+  box-shadow: inset 0 0 0 1px var(--ink-soft);
+}
+.switch::after {
+  left: 4px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--ink);
+  transition: transform 0.14s ease-out;
+}
+.switch[aria-checked="true"]::before {
+  background: var(--ink);
+}
+.switch[aria-checked="true"]::after {
+  background: var(--stock);
+  transform: translateX(20px);
+}
+@media (prefers-reduced-motion: reduce) {
+  .switch::after {
+    transition: none;
+  }
+}
+
+@media (max-width: 760px) {
+  .dialog {
+    width: 100%;
+    height: 100dvh;
+    max-height: none;
+    border-radius: 0;
+  }
+  .head {
+    padding: calc(8px + var(--safe-top, 0px)) calc(16px + var(--safe-right, 0px)) 8px
+      calc(16px + var(--safe-left, 0px));
+  }
+  .scroll {
+    flex: 1;
+    padding: 12px calc(12px + var(--safe-right, 0px)) calc(16px + var(--safe-bottom, 0px))
+      calc(12px + var(--safe-left, 0px));
+  }
+  .card {
+    grid-template-columns: 1fr;
+  }
+  .panel {
+    padding: 16px;
+  }
+  .panel + .panel {
+    border-left: 0;
+    border-top: 1px solid rgb(var(--shade) / 0.25);
+    background: linear-gradient(to bottom, rgb(var(--shade) / 0.1), transparent 14px);
+  }
+}
