@@ -54,8 +54,21 @@ function nsScoreOf(
 }
 
 /** Other tables where the same side played in the same suit. */
-function comparable(r: ScoredResult, others: ScoredResult[]): ScoredResult[] {
+export function comparable(r: ScoredResult, others: ScoredResult[]): ScoredResult[] {
   return others.filter((o) => !o.passout && o.strain === r.strain && o.declSide === r.declSide);
+}
+
+/** What `side` would have scored on the board if declarer had taken `tricks`. */
+export function pctWithTricks(
+  board: Board,
+  r: ScoredResult,
+  others: ScoredResult[],
+  tricks: number,
+  side: Side,
+): number {
+  if (!r.declSide || r.level === null || r.strain === null) return 50;
+  const ns = pctOfScore(nsScoreOf(board, r.declSide, r.level, r.strain, r.doubled, tricks), others);
+  return side === "NS" ? ns : 100 - ns;
 }
 
 /**
@@ -348,10 +361,10 @@ const ADVICE: Record<Exclude<NoteKind, "normal" | "play">, { found: string; next
 
 function adviceFor(area: Area, notes: BoardNote[]): string {
   if (area === "declarer") {
-    return "Open each deal and count your winners before the first trick. Then find the line that gains the missing trick.";
+    return "Play these boards again. Count your winners before the first trick, then look for the one you missed.";
   }
   if (area === "defense") {
-    return "Go through each deal together: the opening lead first, then the signals and the first switch.";
+    return "Play these boards again. Then go through them together: the opening lead first, then the signals and the first switch.";
   }
   const counts = new Map<keyof typeof ADVICE, number>();
   for (const { kind } of notes) {

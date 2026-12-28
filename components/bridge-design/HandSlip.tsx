@@ -49,14 +49,19 @@ export function HandSlip({
   game,
   review,
   hasPad,
+  summary,
   onNext,
+  nextLabel = "Next hand",
   onReview,
 }: {
   game: GameView;
   review: ReviewState;
   /** There is a score pad to open, which a player may have cleared. */
   hasPad: boolean;
+  /** More about the result, such as how it compares with an earlier one. */
+  summary?: React.ReactNode;
   onNext: () => void;
+  nextLabel?: string;
   onReview: () => void;
 }) {
   const labels = useSeatLabels();
@@ -80,7 +85,7 @@ export function HandSlip({
     </div>
   );
   return (
-    <section className={`${css.claim} ${css.slip}`} aria-label="Result">
+    <section className={`${css.claim} ${css.slip} ${summary ? css.slipLong : ""}`} aria-label="Result">
       <div id="hand-result" className={css.slipResult}>
         {contract ? (
           <>
@@ -109,6 +114,7 @@ export function HandSlip({
                 yourScore
               )}
             </p>
+            {summary}
           </>
         ) : (
           <>
@@ -125,7 +131,7 @@ export function HandSlip({
           aria-describedby="hand-result"
           onClick={settled(onNext)}
         >
-          Next hand
+          {nextLabel}
         </button>
         <button type="button" className={css.quiet} onClick={settled(onReview)}>
           Review hand

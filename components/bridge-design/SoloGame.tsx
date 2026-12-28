@@ -8,21 +8,17 @@ import { ThemePicker } from "@/components/site/ThemePicker";
 import { isApp } from "@/lib/platform";
 import { AuctionResult, BridgeTable, SystemSwitch, TableAlert } from "./BridgeTable";
 import { isStandard, type AnySystem } from "./custom-system";
-import { engines, resetBridgeEngines } from "./engines";
+import { engines } from "./engines";
 import { dealRandomHands, deriveContract, isAuctionComplete, sideOf } from "./game-engine";
 import {
   auctionContext,
-  botMayClaim,
   claimAnswersDue,
-  claimRest,
   initGame,
   reducer,
-  trickIsFull,
   viewGame,
   type Action,
   type GameState,
 } from "./game-state";
-import { buildPlayerView } from "./player-view";
 import type { CostlyPlay } from "./play-review";
 import { savedCustomSystem, savedSystem, saveSystem } from "./saved-system";
 import { addUp } from "./score-pad";
@@ -31,17 +27,15 @@ import { load, save } from "./storage";
 import type { Seat } from "./tokens";
 import { positionBefore } from "./undo";
 import { SystemCard } from "./SystemCard";
+import { BOT_PAUSE_MS, useBots } from "./use-bots";
 import { useHandReview } from "./use-hand-review";
 import { useLearning } from "./use-learning";
 import css from "./Table.module.css";
 
 const AUTO_BID_KEY = "bridge.autoBid";
 
-// How long a bot's move takes at least, so it can be followed.
-const BOT_PAUSE_MS = 600;
 const AUTO_BID_PAUSE_MS = 250;
 
-const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const isYou = (seat: Seat) => seat === "S";
 
 /** One person and three bots, all in this browser. Browser only: see app/page.tsx. */
@@ -90,63 +84,19 @@ export function SoloGame() {
   const game = autoBid && state.phase === "bidding" ? { ...seen, controls: [] } : seen;
 
   // Bots act when it is their turn, and auto-bid makes the player's calls too.
-  // `attempt` re-runs a turn that failed.
-  const [botFailed, setBotFailed] = React.useState(false);
-  const [attempt, setAttempt] = React.useState(0);
-  // The turn that has already been tried again with fresh engines.
-  const retried = React.useRef<GameState | null>(null);
   const yourTurn = state.turnSeat !== null && game.controls.includes(state.turnSeat);
   const botSeat = yourTurn ? null : state.turnSeat;
   const claimDue = claimAnswersDue(state, isYou).people;
   // The bots judge only the player's claims. Their own are the player's to answer.
   const openClaim =
     state.claim?.status === "open" && claimDue.length === 0 ? state.claim : null;
-  const botPause = autoBid && state.phase === "bidding" ? AUTO_BID_PAUSE_MS : BOT_PAUSE_MS;
-  React.useEffect(() => {
-    if (!botSeat && !openClaim) return;
-    let cancelled = false;
-    const botAction = async (): Promise<Action> => {
-      if (openClaim) {
-        const view = buildPlayerView(state, openClaim.turnSeat);
-        if (!view) throw new Error("No claim to judge");
-        const agree = await engines.judgeClaim({ view, tricks: openClaim.tricks });
-        return agree ? { type: "SETTLE_CLAIM" } : { type: "REFUSE_CLAIM", seat: null };
-      }
-      if (!botSeat) throw new Error("Nobody is on turn");
-      const context = auctionContext(state);
-      if (state.phase === "bidding") {
-        const bid = await engines.bid({ context, hand: state.hands[botSeat] });
-        return { type: "SUBMIT_CALL", seat: botSeat, bid };
-      }
-      const view = buildPlayerView(state, botSeat);
-      if (!view) throw new Error("No card to play");
-      const claim = botMayClaim(state) ? claimRest(state) : null;
-      if (claim && (await engines.hasTheRest(view))) return claim;
-      return { type: "PLAY_CARD", seat: botSeat, card: await engines.playCard({ context, view }) };
-    };
-    Promise.all([botAction(), pause(botPause)]).then(
-      ([action]) => {
-        if (!cancelled) dispatch(action);
-      },
-      (error) => {
-        console.error(`A computer player failed: ${error}`);
-        if (cancelled) return;
-        if (retried.current === state) return setBotFailed(true);
-        retried.current = state;
-        resetBridgeEngines();
-        setAttempt((n) => n + 1);
-      },
-    );
-    return () => {
-      cancelled = true;
-    };
-  }, [state, botSeat, openClaim, botPause, attempt]);
-  const retryBot = () => {
-    resetBridgeEngines();
-    retried.current = null;
-    setBotFailed(false);
-    setAttempt((n) => n + 1);
-  };
+  const bots = useBots({
+    state,
+    botSeat,
+    openClaim,
+    minPause: autoBid && state.phase === "bidding" ? AUTO_BID_PAUSE_MS : BOT_PAUSE_MS,
+    dispatch,
+  });
 
   const answerClaim = (agree: boolean) => {
     choose({ type: agree ? "AGREE_TO_CLAIM" : "REFUSE_CLAIM", seat: "S" });
@@ -159,7 +109,7 @@ export function SoloGame() {
     if (!undoTo) return;
     // Otherwise auto-bid would make the same call again at once.
     if (autoBid && undoTo.phase === "bidding") chooseAutoBid(false);
-    setBotFailed(false);
+    bots.forgive();
     dispatch({ type: "UNDO" });
   };
   const onUndoKey = React.useEffectEvent((event: KeyboardEvent) => {
@@ -193,13 +143,6 @@ export function SoloGame() {
     if (state.phase === "bidding" && state.turnSeat === null)
       engines.prepare(auctionContext(state));
   }, [state]);
-
-  // Settle trick when 4 cards are down
-  React.useEffect(() => {
-    if (state.phase !== "play" || !trickIsFull(state.trick)) return;
-    const id = window.setTimeout(() => dispatch({ type: "SETTLE_TRICK" }), 1100);
-    return () => window.clearTimeout(id);
-  }, [state.phase, state.trick]);
 
   const auctionPanel = () => {
     if (state.phase === "bidding" && isAuctionComplete(state.auction)) {
@@ -307,8 +250,8 @@ export function SoloGame() {
       }
       auctionPanel={auctionPanel()}
       alert={
-        botFailed ? (
-          <TableAlert action="Try again" onAction={retryBot}>
+        bots.failed ? (
+          <TableAlert action="Try again" onAction={bots.retry}>
             The computer couldn’t choose a move.
           </TableAlert>
         ) : null

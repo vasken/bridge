@@ -1,0 +1,77 @@
+/* The tricks declarer took, on one line: now, in the session, and at the other tables. */
+.comparison {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  width: 100%;
+  font-size: 15px;
+  line-height: 1.4;
+  text-wrap: balance;
+}
+.line {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  width: 100%;
+}
+.column {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  flex: 0 1 34px;
+  min-width: 0;
+}
+.dots {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 2px;
+  max-width: 24px;
+}
+.dots i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--on-cloth);
+}
+.count {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 2px solid transparent;
+  border-radius: 50%;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.now {
+  background: var(--amber);
+  color: var(--ink);
+}
+.then {
+  border-color: var(--fg);
+}
+.key {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  color: var(--on-cloth);
+  font-size: 13px;
+}
+.key .count {
+  width: 12px;
+  height: 12px;
+}
+.key .count:not(:first-child),
+.key .dots {
+  margin-left: 8px;
+}
+/* Beside the hands on a phone there is only room for the words. */
+@media (max-width: 385px), (max-height: 500px) {
+  .line,
+  .key {
+    display: none;
+  }
+}

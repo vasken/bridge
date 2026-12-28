@@ -3,6 +3,7 @@
 import site from "@/components/site/Site.module.css";
 import { SiteNav, usePeople } from "@/components/site/SiteNav";
 import { ThemeButton } from "@/components/site/ThemePicker";
+import dynamic from "next/dynamic";
 import * as React from "react";
 import {
   ArrowLeft,
@@ -35,16 +36,18 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { parsePbn } from "@/lib/analysis/pbn";
-import { distinctPairs, readBws } from "@/lib/analysis/bws";
+import { distinctPairs, playerNames, readBws } from "@/lib/analysis/bws";
 import {
   analyzePair,
   buildLeaderboard,
   scoreResults,
   sessionNotices,
 } from "@/lib/analysis/analyze";
+import { comparable, pctWithTricks } from "@/lib/analysis/coach";
 import { decodeSession, encodeSession } from "@/lib/analysis/share";
 import type {
   Board,
+  BoardNote,
   BoardOutcome,
   LeaderboardRow,
   PairId,
@@ -54,11 +57,15 @@ import type {
   AreaScore,
   PlayerReport,
   ScoredResult,
+  Seat,
   SessionInfo,
   Side,
 } from "@/lib/analysis/types";
 import type { PairDirectory } from "@/lib/analysis/bws";
+import { replayBoard, type ReplayBoard } from "@/components/bridge-design/replay";
+import type { SessionResult } from "@/components/bridge-design/ReplayGame";
 import { BoardDialog } from "./BoardDialog";
+import { SeatPicker } from "./SeatPicker";
 import { TermHelp } from "./TermHelp";
 import {
   FELT,
@@ -80,6 +87,26 @@ import {
   resultText,
   thin,
 } from "./display";
+
+// The computer players are web workers. Keep `ssr: false`: see app/page.tsx.
+const ReplayGame = dynamic(
+  () => import("@/components/bridge-design/ReplayGame").then((m) => m.ReplayGame),
+  {
+    ssr: false,
+    loading: () => (
+      <main className="cr-paper grid min-h-screen place-items-center">
+        <p role="status">Setting up the table…</p>
+      </main>
+    ),
+  },
+);
+
+/** A board about to be played again, and the seat once it has been chosen. */
+interface Replay {
+  board: ReplayBoard;
+  result: ScoredResult;
+  seat: Seat | null;
+}
 
 interface Analysis {
   boards: Map<number, Board>;
@@ -302,9 +329,43 @@ export function AnalysisApp() {
     [played, openIndex],
   );
 
+  // Playing a board again takes over the page. The browser's Back returns from it.
+  const [replay, setReplay] = React.useState<Replay | null>(null);
+  const playing = replay !== null && replay.seat !== null;
+  const scrolledTo = React.useRef(0);
+  const offerReplay = (number: number) => {
+    const board = analysis?.boards.get(number);
+    const result = analysis?.scored.find(
+      (r) =>
+        r.board === number &&
+        selected !== null &&
+        (selected.side === "NS" ? r.pairNS : r.pairEW) === selected.number,
+    );
+    const ready = board && result && replayBoard(board, result);
+    if (!ready) return setOpenBoard(number);
+    setOpenBoard(null);
+    setReplay({ board: ready, result, seat: null });
+  };
+  const sitDown = (seat: Seat) => {
+    scrolledTo.current = window.scrollY;
+    window.history.pushState(null, "", window.location.href);
+    setReplay((r) => r && { ...r, seat });
+  };
+  React.useEffect(() => {
+    if (!playing) return;
+    window.scrollTo(0, 0);
+    const leave = () => setReplay(null);
+    window.addEventListener("popstate", leave);
+    return () => {
+      window.removeEventListener("popstate", leave);
+      // Once the report is back on the page, return to the same place in it.
+      requestAnimationFrame(() => window.scrollTo(0, scrolledTo.current));
+    };
+  }, [playing]);
+
   // ←/→ step through pairs, or through boards while one is open.
   React.useEffect(() => {
-    if (!analysis) return;
+    if (!analysis || playing) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
       // With a modifier these belong to the browser, such as Back.
@@ -317,7 +378,7 @@ export function AnalysisApp() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [analysis, openIndex, stepBoard, stepPair]);
+  }, [analysis, playing, openIndex, stepBoard, stepPair]);
 
   const reset = () => {
     setPbnText(null);
@@ -346,6 +407,17 @@ export function AnalysisApp() {
       }
     }
   };
+
+  if (analysis && replay?.seat) {
+    return (
+      <ReplayGame
+        board={replay.board}
+        seat={replay.seat}
+        session={sessionResult(analysis, replay.result)}
+        onExit={() => window.history.back()}
+      />
+    );
+  }
 
   return (
     <main className="cr-paper min-h-screen" style={{ color: INK }}>
@@ -448,6 +520,7 @@ export function AnalysisApp() {
                     report={report}
                     place={placeText(selectedRow)}
                     onOpen={setOpenBoard}
+                    onReplay={offerReplay}
                   />
                 ) : (
                   <p className="text-sm text-muted-foreground">Select a pair.</p>
@@ -467,6 +540,20 @@ export function AnalysisApp() {
               results={analysis.scored.filter((r) => r.board === openBoard)}
               directory={analysis.directory}
               pair={selected}
+              onReplay={offerReplay}
+            />
+          )}
+
+          {analysis && replay && !replay.seat && (
+            <SeatPicker
+              replay={replay.board}
+              contract={replay.result.contract}
+              names={{
+                ...playerNames(analysis.directory, { side: "NS", number: replay.result.pairNS }),
+                ...playerNames(analysis.directory, { side: "EW", number: replay.result.pairEW }),
+              }}
+              onPick={sitDown}
+              onClose={() => setReplay(null)}
             />
           )}
 
@@ -484,6 +571,18 @@ export function AnalysisApp() {
       </TooltipProvider>
     </main>
   );
+}
+
+/** What a replay of `result` is compared with. */
+function sessionResult(analysis: Analysis, result: ScoredResult): SessionResult {
+  const board = analysis.boards.get(result.board)!;
+  const others = analysis.scored.filter((r) => r.board === result.board && r !== result);
+  return {
+    tricks: result.tricks ?? 0,
+    others: comparable(result, others).map((r) => r.tricks!),
+    pctFor: (seat, tricks) =>
+      pctWithTricks(board, result, others, tricks, seat === "N" || seat === "S" ? "NS" : "EW"),
+  };
 }
 
 /* ──────────────────────────────────────────────────────────────────── */
@@ -1117,11 +1216,13 @@ function ReportView({
   report,
   place,
   onOpen,
+  onReplay,
 }: {
   report: PairReport;
   /** Such as "1st of 12 N-S". */
   place: string;
   onOpen: (board: number) => void;
+  onReplay: (board: number) => void;
 }) {
   return (
     <div key={`${report.pair.side}${report.pair.number}`} className="space-y-7">
@@ -1166,13 +1267,13 @@ function ReportView({
 
       <ReadingGuide />
 
-      <WorkOn priorities={report.priorities} outcomes={report.allBoards} onOpen={onOpen} />
+      <WorkOn priorities={report.priorities} outcomes={report.allBoards} onOpen={onOpen} onReplay={onReplay} />
 
       <ScoreParts areas={report.areas} unsplit={report.unsplit} avgPct={report.avgPct} />
 
       <BoardStrip outcomes={report.allBoards} onOpen={onOpen} />
 
-      <Players players={report.players} onOpen={onOpen} />
+      <Players players={report.players} onOpen={onOpen} onReplay={onReplay} />
 
       <BoardTable report={report} onOpen={onOpen} />
 
@@ -1243,33 +1344,54 @@ function SectionHead({ title, children }: { title: string; children?: React.Reac
 /** One board and the reason it cost points. */
 function BoardReason({
   outcome,
-  text,
+  note,
   cost,
   onOpen,
+  onReplay,
 }: {
   outcome: BoardOutcome;
-  text: string;
+  note: BoardNote;
   /** Points lost on the board, as a negative number. */
   cost: number;
   onOpen: (board: number) => void;
+  onReplay: (board: number) => void;
 }) {
+  const action =
+    "inline-flex min-h-9 items-center rounded-full px-3 text-xs font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-accent";
   return (
-    <li>
-      <button
-        type="button"
-        onClick={() => onOpen(outcome.board)}
-        className="flex w-full items-start gap-3 rounded-lg px-2 py-2 text-left outline-none transition-colors hover:bg-accent/[0.06] focus-visible:ring-2 focus-visible:ring-accent"
-      >
-        <span className="w-20 shrink-0 font-mono text-xs leading-relaxed" style={{ color: FELT }}>
-          <span className="block font-semibold underline decoration-dotted underline-offset-4">
-            Board {outcome.board}
-          </span>
-          <span className="block text-muted-foreground">{points(cost, 0)} pts</span>
-        </span>
-        <span className="min-w-0 flex-1 text-sm leading-relaxed" style={{ color: INK }}>
-          {text}
-        </span>
-      </button>
+    <li className="flex items-start gap-3 py-2">
+      <span className="w-20 shrink-0 font-mono text-xs leading-relaxed" style={{ color: FELT }}>
+        <span className="block font-semibold">Board {outcome.board}</span>
+        <span className="block text-muted-foreground">{points(cost, 0)} pts</span>
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="text-sm leading-relaxed" style={{ color: INK }}>
+          {note.text}
+        </p>
+        <div className="cr-no-print mt-1.5 flex flex-wrap gap-2">
+          {/* Offered before the cards are shown, and only where the play was the trouble. */}
+          {note.kind === "play" && (
+            <button
+              type="button"
+              aria-label={`Play board ${outcome.board} again`}
+              onClick={() => onReplay(outcome.board)}
+              className={`${action} hover:opacity-90`}
+              style={{ background: FILL, color: ON_FILL }}
+            >
+              Play it again
+            </button>
+          )}
+          <button
+            type="button"
+            aria-label={`See all hands on board ${outcome.board}`}
+            onClick={() => onOpen(outcome.board)}
+            className={`${action} border hover:bg-accent/10`}
+            style={{ borderColor: thin(FELT, 30), color: FELT }}
+          >
+            See all hands
+          </button>
+        </div>
+      </div>
     </li>
   );
 }
@@ -1279,10 +1401,12 @@ function WorkOn({
   priorities,
   outcomes,
   onOpen,
+  onReplay,
 }: {
   priorities: Priority[];
   outcomes: BoardOutcome[];
   onOpen: (board: number) => void;
+  onReplay: (board: number) => void;
 }) {
   // With no pattern there can still be single boards worth a look.
   const single = outcomes
@@ -1310,9 +1434,10 @@ function WorkOn({
               <BoardReason
                 key={`${outcome.board}-${note!.text}`}
                 outcome={outcome}
-                text={note!.text}
+                note={note!}
                 cost={cost}
                 onOpen={onOpen}
+                onReplay={onReplay}
               />
             ))}
           </ul>
@@ -1353,9 +1478,10 @@ function WorkOn({
                   <BoardReason
                     key={b.outcome.board}
                     outcome={b.outcome}
-                    text={b.note.text}
+                    note={b.note}
                     cost={b.points}
                     onOpen={onOpen}
+                    onReplay={onReplay}
                   />
                 ))}
               </ul>
@@ -1436,9 +1562,11 @@ function ScoreParts({
 function Players({
   players,
   onOpen,
+  onReplay,
 }: {
   players: PlayerReport[];
   onOpen: (board: number) => void;
+  onReplay: (board: number) => void;
 }) {
   return (
     <section className="cr-rise" style={{ animationDelay: "110ms" }}>
@@ -1471,12 +1599,13 @@ function Players({
               ))}
             </dl>
             {p.costliest?.playNote && (
-              <ul className="-mx-2 mt-2">
+              <ul className="mt-2">
                 <BoardReason
                   outcome={p.costliest}
-                  text={p.costliest.playNote.text}
+                  note={p.costliest.playNote}
                   cost={p.costliest.playPts!}
                   onOpen={onOpen}
+                  onReplay={onReplay}
                 />
               </ul>
             )}

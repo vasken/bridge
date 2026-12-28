@@ -223,6 +223,7 @@ export function HandReview({
   onRetry,
   onGoBack,
   onNext,
+  nextLabel = "Next hand",
   onClose,
   actions,
   scores,
@@ -234,10 +235,11 @@ export function HandReview({
   /** Resumes the hand just before a card that cost a trick, where that is possible. */
   onGoBack?: (play: CostlyPlay) => void;
   onNext: () => void;
+  nextLabel?: string;
   /** Back to the cards on the table. */
   onClose: () => void;
   actions?: React.ReactNode;
-  scores: Scores;
+  scores: Scores | null;
 }) {
   const labels = useSeatLabels();
   useBackButton(onClose);
@@ -277,7 +279,7 @@ export function HandReview({
                 }`
               : "Passed out. No score."}
           </p>
-          {scores.lines.length > 1 && (
+          {scores && scores.lines.length > 1 && (
             <p className={css.totals}>
               Total: we <strong>{scores.totals.NS}</strong>, they{" "}
               <strong>{scores.totals.EW}</strong>
@@ -286,7 +288,7 @@ export function HandReview({
         </div>
         <div className={css.choices}>
           <button type="button" className={css.primary} onClick={onNext}>
-            Next hand
+            {nextLabel}
           </button>
           <button type="button" className={css.quiet} onClick={onClose}>
             Back to table
@@ -321,13 +323,17 @@ export function HandReview({
               ))}
             </section>
           )}
-          <section>
-            <h3>The bidding</h3>
-            <Auction auction={auction} dealer={dealer} vuln={vuln} />
-          </section>
-          <section>
-            <ScorePad {...scores} />
-          </section>
+          {auction.length > 0 && (
+            <section>
+              <h3>The bidding</h3>
+              <Auction auction={auction} dealer={dealer} vuln={vuln} />
+            </section>
+          )}
+          {scores && (
+            <section>
+              <ScorePad {...scores} />
+            </section>
+          )}
         </div>
       </div>
       <WebAd />

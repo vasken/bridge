@@ -44,6 +44,7 @@ const upperFirst = (text: string) => text[0].toUpperCase() + text.slice(1);
 
 export function BridgeTable({
   game,
+  board = boardNumber(game.dealId),
   scores,
   nav,
   footer,
@@ -65,8 +66,10 @@ export function BridgeTable({
   onAnswerClaim,
 }: {
   game: GameView;
-  /** The boards finished so far. */
-  scores: Scores;
+  /** The number on the board, where it isn't the next one of the session. */
+  board?: number;
+  /** The boards finished so far. Null where no score is kept. */
+  scores: Scores | null;
   /** Links to the rest of the site, outside the play and wherever the footer has none. */
   nav?: React.ReactNode;
   /** Under the review of a hand. */
@@ -93,6 +96,10 @@ export function BridgeTable({
     onGoBack?: (play: CostlyPlay) => void;
     /** Deals again, from the table or from the review. */
     onNext: () => void;
+    /** What that is called, if it isn't "Next hand". */
+    nextLabel?: string;
+    /** Shown with the result on the table. */
+    summary?: React.ReactNode;
     actions?: React.ReactNode;
   };
   /** The people who still have to answer an open claim. */
@@ -186,7 +193,6 @@ export function BridgeTable({
   const faceUp = playing || finished;
   const links = reviewing && footer ? null : nav;
   const trump: SuitId = contract?.denom ?? "N";
-  const board = boardNumber(game.dealId);
   const winner = contract ? trickWinner(game.trick, game.leadSeat, contract) : null;
   const prompt =
     better && tapped.moment !== moment
@@ -227,7 +233,7 @@ export function BridgeTable({
           <>
             <ContractDetails game={game} contract={contract} learning={auctionLearning} onLearn={offerLearning} />
             {/* The slip gives the result, so the score of the session takes its place. */}
-            {finished && scores.lines.length > 0 ? (
+            {finished && scores && scores.lines.length > 0 ? (
               <ScoreButton {...scores} />
             ) : (
               <Score contract={contract} tricks={game.trickCount} />
@@ -240,14 +246,14 @@ export function BridgeTable({
               <div className={css.menuTheme}>
                 <ThemePicker />
               </div>
-              <ScorePad {...scores} />
+              {scores && <ScorePad {...scores} />}
             </div>
           </>
         ) : (
           <>
             <span className={css.boardName}>Board {board}</span>
             {/* The review shows the score itself. */}
-            {!reviewing && scores.lines.length > 0 && <ScoreButton {...scores} />}
+            {!reviewing && scores && scores.lines.length > 0 && <ScoreButton {...scores} />}
             {controls}
           </>
         )}
@@ -266,6 +272,7 @@ export function BridgeTable({
           onRetry={review.onRetry}
           onGoBack={review.onGoBack}
           onNext={review.onNext}
+          nextLabel={review.nextLabel}
           onClose={() => setAsked(false)}
           actions={review.actions}
           scores={scores}
@@ -300,8 +307,10 @@ export function BridgeTable({
               <HandSlip
                 game={game}
                 review={review.state}
-                hasPad={scores.lines.length > 0}
+                hasPad={!!scores && scores.lines.length > 0}
+                summary={review.summary}
                 onNext={review.onNext}
+                nextLabel={review.nextLabel}
                 onReview={() => setAsked(true)}
               />
             ) : playing ? (
@@ -571,12 +580,15 @@ function ContractDetails({
   onLearn?: () => void;
 }) {
   const last = game.tricks.at(-1);
+  // A replay has no record of the bidding.
+  const bid = game.auction.length > 0;
+  if (!last && !bid) return <ContractLine contract={contract} />;
   return (
     <>
       <button
         type="button"
         className={css.contractButton}
-        title={last ? "Show the last trick and the bidding" : "Show the bidding"}
+        title={!last ? "Show the bidding" : bid ? "Show the last trick and the bidding" : "Show the last trick"}
         popoverTarget="contract-details"
       >
         <ContractLine contract={contract} />
@@ -589,14 +601,18 @@ function ContractDetails({
             <LastTrick trick={last} />
           </>
         )}
-        <h2>Bidding</h2>
-        <Auction
-          auction={game.auction}
-          dealer={game.dealer}
-          vuln={game.vuln}
-          learning={learning && { ...learning, hint: "Select a call to see its meaning." }}
-          onLearn={onLearn}
-        />
+        {bid && (
+          <>
+            <h2>Bidding</h2>
+            <Auction
+              auction={game.auction}
+              dealer={game.dealer}
+              vuln={game.vuln}
+              learning={learning && { ...learning, hint: "Select a call to see its meaning." }}
+              onLearn={onLearn}
+            />
+          </>
+        )}
       </div>
     </>
   );

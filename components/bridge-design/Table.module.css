@@ -1244,6 +1244,18 @@
 .slipScoreButton:hover {
   background: var(--lift);
 }
+/* A replay says more in the same space, and its buttons have longer names. */
+@media (orientation: portrait) {
+  .slipLong .choices {
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+}
+@media (max-height: 500px) {
+  .slipLong .slipScore {
+    display: none;
+  }
+}
 .slip:has(.slipAd) {
   width: 360px;
 }

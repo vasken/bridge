@@ -32,7 +32,8 @@ export type FinishedHand = Pick<
 
 /** What a bot is told: the auction, and either its hand or its view of the play. */
 export type BidRequest = { context: AuctionContext; hand: CardModel[] };
-export type PlayRequest = { context: AuctionContext; view: PlayerView };
+/** Without a context the bidding is unknown, and only the contract is taken into account. */
+export type PlayRequest = { context: AuctionContext | null; view: PlayerView };
 export type ClaimRequest = { view: PlayerView; tricks: number };
 
 export type BridgeEngine = {
@@ -43,7 +44,7 @@ export type BridgeEngine = {
   /** Whether a bot can see that every trick left is its side's. */
   hasTheRest(view: PlayerView): Promise<boolean>;
   /** Starts loading and reads the auction, so the first card is not delayed. */
-  prepare(context: AuctionContext): void;
+  prepare(context: AuctionContext | null): void;
   review(hand: FinishedHand): Promise<HandReviewData>;
 };
 
@@ -126,7 +127,7 @@ export const engines: BridgeEngine = {
   async playCard({ context, view }) {
     if (view.legal.length === 0) throw new Error("No card to play");
     if (view.legal.length === 1) return view.legal[0];
-    const knowledge = await readAuction(context);
+    const knowledge = context && (await readAuction(context));
     const pool = getSolvers();
     const tallies = await readyWithin(
       pool.map((solver) =>
@@ -155,7 +156,7 @@ export const engines: BridgeEngine = {
 
   prepare(context) {
     getSolvers();
-    readAuction(context).catch(() => undefined);
+    if (context) readAuction(context).catch(() => undefined);
   },
 
   async review({ initialHands: hands, dealer, vuln, auction, contract, tricks }) {

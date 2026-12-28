@@ -273,6 +273,7 @@ export function BoardDialog({
   results,
   directory,
   pair,
+  onReplay,
 }: {
   onClose: () => void;
   onStep: (dir: -1 | 1) => void;
@@ -284,6 +285,7 @@ export function BoardDialog({
   results: ScoredResult[];
   directory: PairDirectory;
   pair: PairId;
+  onReplay: (board: number) => void;
 }) {
   const hands = board ? parseDeal(board.deal) : null;
   const pairSeats: Seat[] = pair.side === "NS" ? ["N", "S"] : ["E", "W"];
@@ -407,6 +409,16 @@ export function BoardDialog({
                         {note.text}
                       </p>
                     ),
+                )}
+                {hands && outcome.role !== "passout" && (
+                  <button
+                    type="button"
+                    onClick={() => onReplay(outcome.board)}
+                    className="mt-3 inline-flex min-h-9 items-center rounded-full px-3 text-xs font-medium outline-none transition-opacity hover:opacity-90 focus-visible:ring-2 focus-visible:ring-accent"
+                    style={{ background: FILL, color: ON_FILL }}
+                  >
+                    Play it again
+                  </button>
                 )}
               </div>
             )}

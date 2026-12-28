@@ -54,6 +54,18 @@ Claiming shows the claimer's cards to the table. If the claim is refused they st
 up until the hand ends (`faceUp`). Bots still choose from `PlayerView`, which leaves
 those cards out, so a refused claim does not help them.
 
+## Playing a session's board again
+
+The pair analysis offers "Play it again" on boards from a session (`replay.ts`,
+`ReplayGame.tsx`). The player picks any seat but dummy, and the table is turned so that
+seat is South. The contract is the one from their table.
+
+The scoring file has no bidding, so the auction is empty and the bots are told nothing about
+the hidden hands beyond the contract and the cards played. Don't make up an auction to fill
+the gap: they would read promises into it that nobody made.
+
+A replay keeps no score and is not saved, so a solo hand in progress is left alone.
+
 ## Score pad
 
 Every finished board adds a line to the score pad: `score-pad.ts` works it out and
