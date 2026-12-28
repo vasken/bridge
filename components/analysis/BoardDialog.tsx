@@ -110,7 +110,7 @@ function HandBox({
         </span>
         {isDealer && <Tag>Dealer</Tag>}
         {isDeclarer && <Tag gold>Declarer</Tag>}
-        {led && <Tag>Led</Tag>}
+        {led && <Tag>On lead</Tag>}
       </div>
       {SUIT_META.map((s) => (
         <div key={s.key} className="flex items-baseline gap-2 font-mono text-sm leading-snug">
@@ -139,8 +139,8 @@ function DdGrid({ dd }: { dd: Board["dd"] }) {
     <div>
       <p className="mb-1.5 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
         <TermHelp
-          label="Makeable Tricks"
-          help="The number of tricks each seat could take in each suit or notrump if both sides played the cards as well as possible."
+          label="Double-dummy tricks"
+          help="Find declarer’s row and the trump suit or NT column. The number is how many tricks declarer can take if everyone sees all four hands and plays perfectly."
         />
       </p>
       <table className="w-full border-collapse font-mono text-xs">
@@ -203,7 +203,7 @@ function AllResults({
   return (
     <section>
       <h3 className="mb-1.5 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
-        All results
+        Results at every table
       </h3>
       <div className="overflow-x-auto rounded-lg border" style={{ borderColor: thin(FELT, 15) }}>
         <table className="w-full text-sm">
@@ -309,11 +309,14 @@ export function BoardDialog({
   const vulNS = board ? isVulnerable(board.vul, "NS") : false;
   const vulEW = board ? isVulnerable(board.vul, "EW") : false;
   const seatVul = (seat: Seat) => (seat === "N" || seat === "S" ? vulNS : vulEW);
-  const roleSentence: Record<BoardOutcome["role"], string> = {
-    declare: "declared",
-    defend: "defended",
-    passout: "passed it out",
-  };
+  const delta = outcome?.delta;
+  const declaring = outcome?.role === "declare";
+  const subject = declaring ? "You" : "Your opponents";
+  const comparison = delta == null
+    ? declaring ? "You declared." : "You defended."
+    : delta === 0
+      ? `${subject} matched the double-dummy result.`
+      : `${subject} took ${Math.abs(delta)} ${delta > 0 ? "more" : "fewer"} trick${Math.abs(delta) === 1 ? "" : "s"} than double dummy.`;
 
   const handBox = (seat: Seat) =>
     hands ? (
@@ -343,9 +346,9 @@ export function BoardDialog({
                 Board {board.number}
               </DialogTitle>
               <p className="mt-0.5 font-mono text-[11px] uppercase tracking-wider" style={{ color: FELT }}>
-                Dealer {board.dealer ? SEAT_NAME[board.dealer] : "—"} ·{" "}
+                {board.dealer && `${SEAT_NAME[board.dealer]} deals · `}
                 <span style={{ color: vulNS || vulEW ? RED : FELT }}>
-                  {board.vul === "None" ? "Love all" : board.vul === "All" || board.vul === "Both" ? "Game all" : `${board.vul} vul`}
+                  {!vulNS && !vulEW ? "Neither vulnerable" : vulNS && vulEW ? "Both vulnerable" : `${vulNS ? "N-S" : "E-W"} vulnerable`}
                 </span>
               </p>
               </div>
@@ -408,15 +411,16 @@ export function BoardDialog({
                     {outcome.pct.toFixed(0)}%
                   </span>
                 </div>
-                <p className="mt-1 font-mono text-[11px] text-muted-foreground">
-                  You {roleSentence[outcome.role]}
-                  {outcome.delta !== null ? ` · ${outcome.delta >= 0 ? "+" : ""}${outcome.delta} tricks vs. best-play estimate` : ""}
-                </p>
+                {outcome.role !== "passout" && (
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    {comparison}
+                  </p>
+                )}
                 {outcome.contractPts !== null && outcome.playPts !== null && (
                   <p className="mt-1 font-mono text-[11px] text-muted-foreground">
                     <TermHelp
                       label={`Contract ${points(outcome.contractPts, 0)} · Play ${points(outcome.playPts, 0)}`}
-                      help="How your score on this board moved from 50%. Contract is what this contract usually scores with the tricks this field takes; play is what was gained or lost beyond that."
+                      help={`With typical play, we’d expect your side to score ${(50 + outcome.contractPts).toFixed(1)}% in this contract. Contract shows how far that is from 50%. Play shows how far your actual score was from that estimate.`}
                     />
                   </p>
                 )}
@@ -457,8 +461,8 @@ export function BoardDialog({
                 <div>
                   <p className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
                     <TermHelp
-                      label="Best Theoretical Result"
-                      help="The contract and score if both sides bid and play with all four hands visible."
+                      label="Par contract"
+                      help="The result if both sides could see all four hands and bid and play perfectly. The score is shown for N-S."
                     />
                   </p>
                   <p className="mt-0.5 font-display text-base" style={{ color: INK }}>

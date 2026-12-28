@@ -129,7 +129,7 @@ function buildAnalysis(
   const scored = scoreResults(boards, results);
   if (scored.length === 0) {
     throw new Error(
-      "These files have no played boards in common. Check that they’re from the same session.",
+      "No results match the boards in this hand record. Check that both files are from the same session.",
     );
   }
   const leaderboard = buildLeaderboard(boards, scored, directory, distinctPairs(results));
@@ -182,10 +182,15 @@ export function AnalysisApp() {
     if (pbnText === null || bwsBytes === null) return;
     try {
       const boards = parsePbn(pbnText);
-      if (boards.size === 0) throw new Error("No boards found in the PBN file.");
-      const bws = readBws(bwsBytes);
+      if (boards.size === 0) throw new Error("This .pbn file has no boards. Choose the hand record for your session.");
+      let bws;
+      try {
+        bws = readBws(bwsBytes);
+      } catch {
+        throw new Error("Couldn’t read the .bws file. Choose the original Bridgemate results file.");
+      }
       if (bws.results.length === 0)
-        throw new Error("No results found in the BWS file.");
+        throw new Error("This .bws file has no results. Choose the Bridgemate file from the end of the session.");
       const built = buildAnalysis(boards, bws.results, bws.directory, bws.info);
       setAnalysis(built);
       setSelected(built.leaderboard[0]?.pair ?? null);
@@ -236,7 +241,7 @@ export function AnalysisApp() {
       .catch((err) =>
         setError(
           err instanceof Error && err.message === "missing"
-            ? "That short link has expired or doesn’t exist."
+            ? "This link has expired or is incomplete. Ask the sender for a new link."
             : "Couldn’t open this shared session. Check that you copied the full link.",
         ),
       )
@@ -396,7 +401,7 @@ export function AnalysisApp() {
   const addFiles = async (files: File[]) => {
     const isType = (file: File, ext: string) => file.name.toLowerCase().endsWith(ext);
     const wrong = files.find((f) => !isType(f, ".pbn") && !isType(f, ".bws"));
-    setError(wrong ? `“${wrong.name}” isn’t a .pbn or .bws file.` : null);
+    setError(wrong ? `Can’t open “${wrong.name}”. Choose a .pbn hand record or a .bws results file.` : null);
     for (const file of files) {
       if (isType(file, ".pbn")) {
         setPbnName(file.name);
@@ -430,11 +435,11 @@ export function AnalysisApp() {
                 ? [
                     dateText(analysis.info.date),
                     `${analysis.leaderboard.length} pairs`,
-                    `${analysis.boards.size} boards`,
+                    `${analysis.boards.size} board${analysis.boards.size === 1 ? "" : "s"}`,
                   ]
                     .filter(Boolean)
                     .join(" · ")
-                : "Post-session review"
+                : "Duplicate bridge"
             }
             actions={
               analysis && (
@@ -444,12 +449,12 @@ export function AnalysisApp() {
                     fallback={getLongUrl}
                     label="Copy link"
                     fallbackLabel="Copied full link"
-                    tooltip="Save the whole session, including player names, for 90 days. Anyone with the link can view it."
+                    tooltip="Copy a short link that expires in 90 days. Anyone with it can see all results and player names."
                   />
                   <CopyLinkButton
                     resolve={getLongUrl}
                     label="Full link"
-                    tooltip="Copy the whole session into the link. Anyone with it can view all results and player names. No automatic expiry."
+                    tooltip="Copy a longer link that contains the whole session, including player names. It has no expiry date."
                   />
                   <GhostButton onClick={() => window.print()}>
                     <Printer className="size-3.5" /> Print
@@ -464,9 +469,9 @@ export function AnalysisApp() {
 
           {analysis && (
             <p className="cr-no-print mt-3 text-sm text-muted-foreground">
-              Sharing includes all pairs’ results and player names. Anyone with a link can view
-              the whole session. Copy link saves it on our server for 90 days; Full link keeps
-              the data in the link and has no automatic expiry.
+              Anyone with either link can see every deal, result and player name.{" "}
+              <strong>Copy link</strong> saves the session on our server for 90 days.{" "}
+              <strong>Full link</strong> stores it in the link itself, with no expiry date.
             </p>
           )}
 
@@ -523,7 +528,7 @@ export function AnalysisApp() {
                     onReplay={offerReplay}
                   />
                 ) : (
-                  <p className="text-sm text-muted-foreground">Select a pair.</p>
+                  <p className="text-sm text-muted-foreground">Choose a pair to see their results.</p>
                 )}
               </div>
             </div>
@@ -755,14 +760,8 @@ function CopyLinkButton({
 function ImportingPanel() {
   return (
     <section className="cr-rise mx-auto mt-12 max-w-2xl rounded-2xl border p-12 text-center" style={{ borderColor: thin(FELT, 25), background: "var(--raise)" }}>
-      <p className="font-mono text-[11px] uppercase tracking-[0.3em]" style={{ color: SOFT }}>
-        Opening shared session
-      </p>
-      <h2 className="mt-3 font-display text-3xl font-medium" style={{ color: INK }}>
-        Loading the analysis…
-      </h2>
-      <p className="mx-auto mt-3 max-w-md text-sm leading-relaxed text-muted-foreground">
-        Your results will appear here in a moment.
+      <p role="status" className="font-display text-3xl font-medium" style={{ color: INK }}>
+        Opening shared session…
       </p>
     </section>
   );
@@ -809,23 +808,26 @@ function UploadPanel({
         boxShadow: dragOver ? "0 24px 60px rgb(var(--shade) / 0.18)" : undefined,
       }}
     >
-      <p
-        className="font-mono text-[11px] uppercase tracking-[0.3em]"
-        style={{ color: SOFT }}
-      >
-        Load a session
-      </p>
-      <h2 className="mt-3 font-display text-3xl font-medium" style={{ color: INK }}>
-        Review your session
+      <h2 className="font-display text-3xl font-medium" style={{ color: INK }}>
+        Review your boards
       </h2>
       <p className="mx-auto mt-3 max-w-md text-sm leading-relaxed text-muted-foreground">
-        Add your hand record (.pbn) and scoring file (.bws) below, or drag them here.
-        Files stay in your browser unless you share a link.
+        See how your scores compare with the other tables and replay hands with the computer.
       </p>
-      <div className="mt-7 grid gap-3 sm:grid-cols-2">
+      <p aria-live="polite" className="mt-5 text-sm leading-relaxed">
+        {pbnName && !bwsName
+          ? "Now add the Bridgemate results from the same session."
+          : bwsName && !pbnName
+            ? "Now add the hand record from the same session."
+            : "Choose both files from the same session or drop them here."}
+      </p>
+      <div className="mt-3 grid gap-3 sm:grid-cols-2">
         <FileDrop label="Hand record" hint=".pbn" accept=".pbn" fileName={pbnName} onFiles={onFiles} />
-        <FileDrop label="Scoring file" hint=".bws" accept=".bws,.BWS" fileName={bwsName} onFiles={onFiles} />
+        <FileDrop label="Bridgemate results" hint=".bws" accept=".bws,.BWS" fileName={bwsName} onFiles={onFiles} />
       </div>
+      <p className="mt-5 text-xs leading-relaxed text-muted-foreground">
+        Your browser reads both files. The session stays on this device unless you share it.
+      </p>
       {error && (
         <p
           role="alert"
@@ -891,7 +893,7 @@ function FileDrop({
         </span>
       </span>
       <span className="max-w-full truncate font-mono text-[11px] text-muted-foreground">
-        {fileName || "click or drop"}
+        {fileName || "Choose file"}
       </span>
       <input
         id={id}
@@ -945,7 +947,7 @@ function Roster({
       {!hideTitle && (
         <div className="mb-3 flex items-baseline justify-between">
           <h2 className="font-display text-xl font-medium" style={{ color: INK }}>
-            All Pairs
+            Choose a pair
           </h2>
           <span className="font-mono text-xs text-muted-foreground">
             {rows.length} pairs
@@ -959,7 +961,8 @@ function Roster({
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search players…"
+            aria-label="Find a player or pair number"
+            placeholder="Name or pair number"
             className="w-full rounded-full border bg-[var(--raise)] py-2 pl-9 pr-3 font-mono text-xs outline-none transition-colors focus:border-accent"
             style={{ borderColor: thin(FELT, 20) }}
           />
@@ -1054,12 +1057,12 @@ function Roster({
         })}
         {filtered.length === 0 && (
           <li className="px-2 py-4 text-center font-mono text-xs text-muted-foreground">
-            No pairs match.
+            No matching pairs. Try a name or pair number.
           </li>
         )}
       </ul>
       <p className="cr-no-print mt-3 hidden text-center font-mono text-[10px] uppercase tracking-wider text-muted-foreground lg:block">
-        ← / → to step through pairs
+        Use ← and → to switch pairs
       </p>
     </aside>
   );
@@ -1179,7 +1182,7 @@ function RosterSheet({
       <DrawerContent className="border-border bg-card lg:hidden" style={{ color: INK }}>
         <div className="flex items-baseline justify-between px-4 pb-1 pt-3">
           <DrawerTitle className="font-display text-2xl font-medium" style={{ color: INK }}>
-            All Pairs
+            Choose a pair
           </DrawerTitle>
           <DrawerClose
             className="font-mono text-[11px] uppercase tracking-wider"
@@ -1204,14 +1207,6 @@ function RosterSheet({
 
 /* ── Report ──────────────────────────────────────────────────────────── */
 
-/** Wide enough that a normal swing in one session isn't called a trend. */
-function verdict(pct: number, margin: number): string {
-  const gap = pct - 50;
-  if (Math.abs(gap) < margin) return "Close to the field average for one session.";
-  if (gap > 0) return gap >= 2 * margin ? "Well above the field average." : "Above the field average.";
-  return gap <= -2 * margin ? "Well below the field average." : "Below the field average.";
-}
-
 function ReportView({
   report,
   place,
@@ -1224,6 +1219,9 @@ function ReportView({
   onOpen: (board: number) => void;
   onReplay: (board: number) => void;
 }) {
+  const declared = report.allBoards.filter((o) => o.role === "declare").length;
+  const defended = report.allBoards.filter((o) => o.role === "defend").length;
+  const passedOut = report.nBoards - declared - defended;
   return (
     <div key={`${report.pair.side}${report.pair.number}`} className="space-y-7">
       {/* Hero */}
@@ -1242,7 +1240,8 @@ function ReportView({
               {report.names}
             </h2>
             <p className="mt-1 text-sm italic text-muted-foreground">
-              {verdict(report.avgPct, report.margin)}
+              {report.nBoards} board{report.nBoards === 1 ? "" : "s"} · {declared} declared · {defended} defended
+              {passedOut > 0 && ` · ${passedOut} passed out`}
             </p>
           </div>
           <div className="text-right">
@@ -1255,8 +1254,8 @@ function ReportView({
             </div>
             <div className="mt-1 font-mono text-[10px] uppercase tracking-[0.2em] text-muted-foreground">
               <TermHelp
-                label="Average board score"
-                help={`Your average percentage across the boards you played. Around 50% is average for the field; higher is better. One session can easily swing by ${report.margin.toFixed(0)} points either way.`}
+                label="Session score"
+                help={`Your average across the boards you played. The field averages 50%. Over ${report.nBoards} board${report.nBoards === 1 ? "" : "s"}, a swing of about ${report.margin.toFixed(0)} percentage points can come down to chance.`}
                 align="end"
               />
             </div>
@@ -1276,24 +1275,16 @@ function ReportView({
       <Players players={report.players} onOpen={onOpen} onReplay={onReplay} />
 
       <BoardTable report={report} onOpen={onOpen} />
-
-      <p className="flex items-start gap-2 border-t pt-4 text-xs leading-relaxed text-muted-foreground" style={{ borderColor: thin(FELT, 15) }}>
-        <Info className="mt-0.5 size-3.5 shrink-0" style={{ color: SOFT }} />
-        These estimates assume all four hands are visible. Use them to explore
-        other ways to bid and play; the best choice at the table can be different
-        when you can’t see the opponents’ cards.
-      </p>
     </div>
   );
 }
 
 function ReadingGuide() {
   const points = [
-    "50% is average for the field.",
-    "Green means a higher board score; red means a lower one.",
-    "Tricks +/- compares your result with the best-play estimate for that contract.",
-    "Points show how much something added to or took off a 50% score.",
-    "Select a board to see the deal and compare results.",
+    "Your board score compares you with pairs who held the same cards. Beat 3 of 4 pairs and you score 75%. A tie counts as half a win.",
+    "Your session score is the average of your board scores. The field averages 50%. N-S and E-W pairs rank separately.",
+    "Double dummy assumes everyone can see all four hands and plays perfectly. A winning play may be hard to spot at the table.",
+    "Result shows whether the contract made. Tricks +/− compares declarer with double dummy. On defense, +1 means your opponents took an extra trick.",
   ];
 
   return (
@@ -1307,7 +1298,7 @@ function ReadingGuide() {
           className="font-mono text-[11px] font-medium uppercase tracking-[0.18em]"
           style={{ color: FELT }}
         >
-          Reading your results
+          How to read your scores
         </h3>
         <ChevronDown className="ml-auto size-4 opacity-60" aria-hidden="true" />
       </summary>
@@ -1360,9 +1351,12 @@ function BoardReason({
     "inline-flex min-h-9 items-center rounded-full px-3 text-xs font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-accent";
   return (
     <li className="flex items-start gap-3 py-2">
-      <span className="w-20 shrink-0 font-mono text-xs leading-relaxed" style={{ color: FELT }}>
+      <span className="w-24 shrink-0 font-mono text-xs leading-relaxed" style={{ color: FELT }}>
         <span className="block font-semibold">Board {outcome.board}</span>
-        <span className="block text-muted-foreground">{points(cost, 0)} pts</span>
+        <span className="block">{outcome.pct.toFixed(0)}%</span>
+        <span className="block text-[11px] text-muted-foreground">
+          {note.kind === "play" ? "Play" : "Contract"} {points(cost, 0)}
+        </span>
       </span>
       <div className="min-w-0 flex-1">
         <p className="text-sm leading-relaxed" style={{ color: INK }}>
@@ -1422,14 +1416,22 @@ function WorkOn({
 
   return (
     <section className="cr-rise" style={{ animationDelay: "80ms" }}>
-      <SectionHead title="Work on this" />
+      <SectionHead title="Boards to review" />
+      {single.length > 0 && (
+        <p className="mb-3 text-sm leading-relaxed text-muted-foreground">
+          The percentage is your score at the table. <strong>Contract</strong> compares
+          the estimated value of the contract with 50%. <strong>Play</strong> shows how
+          much you gained or lost from there.
+        </p>
+      )}
       {priorities.length === 0 ? (
         <div className={card} style={line}>
-          <p className="text-sm leading-relaxed" style={{ color: INK }}>
-            No clear pattern to work on this session.
-            {single.length > 0 && " These boards cost the most:"}
-          </p>
-          <ul className="mt-2">
+          {single.length === 0 && (
+            <p className="text-sm leading-relaxed" style={{ color: INK }}>
+              No boards stood out. Choose a board below to compare results at the other tables.
+            </p>
+          )}
+          <ul>
             {single.map(({ outcome, note, cost }) => (
               <BoardReason
                 key={`${outcome.board}-${note!.text}`}
@@ -1469,7 +1471,7 @@ function WorkOn({
                     {points(p.net)}
                   </div>
                   <div className="mt-1 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
-                    on your average
+                    session pts
                   </div>
                 </div>
               </div>
@@ -1506,13 +1508,18 @@ function ScoreParts({
   const scale = Math.max(10, ...areas.map((a) => Math.abs(a.net)));
   return (
     <section className="cr-rise" style={{ animationDelay: "100ms" }}>
-      <SectionHead title="Where your score came from">
+      <SectionHead title="How bidding and play affected your score">
         <TermHelp
           label={`From 50% to ${avgPct.toFixed(1)}%`}
-          help="These parts add up to the gap between 50% and your average. Contract parts are what a contract usually scores with the tricks this field takes; play parts are what you gained or lost beyond that."
+          help="We use results from similar contracts and double dummy when available. For example, if we expect 60% and you score 75%, the contract gets +10 and the play gets +15 on that board."
           align="end"
         />
       </SectionHead>
+      <p className="mb-3 text-sm leading-relaxed text-muted-foreground">
+        The results show the final contract, so we can assess where you ended up but
+        can’t tell which bids got you there. Each number shows the gain or loss in
+        percentage points across the whole session.
+      </p>
       <ul className="grid gap-3 sm:grid-cols-2">
         {areas.map(({ area, boards, net }) => (
           <li
@@ -1551,7 +1558,7 @@ function ScoreParts({
       </ul>
       {Math.abs(unsplit) >= 0.05 && (
         <p className="mt-2 text-xs text-muted-foreground">
-          {points(unsplit)} came from boards without enough information to split.
+          Other boards account for {points(unsplit)} points. There weren’t enough results to separate bidding from play.
         </p>
       )}
     </section>
@@ -1570,7 +1577,7 @@ function Players({
 }) {
   return (
     <section className="cr-rise" style={{ animationDelay: "110ms" }}>
-      <SectionHead title="Each partner as declarer" />
+      <SectionHead title="How each partner played as declarer" />
       <ul className="grid gap-3 sm:grid-cols-2">
         {players.map((p) => (
           <li
@@ -1579,14 +1586,14 @@ function Players({
             style={{ borderColor: thin(FELT, 18) }}
           >
             <h4 className="font-display text-base font-medium" style={{ color: INK }}>
-              {p.name ?? "Unnamed"}{" "}
-              <span className="font-sans text-xs text-muted-foreground">{SEAT_NAME[p.seat]}</span>
+              {p.name ?? SEAT_NAME[p.seat]}{" "}
+              {p.name && <span className="font-sans text-xs text-muted-foreground">{SEAT_NAME[p.seat]}</span>}
             </h4>
             <dl className="mt-3 grid grid-cols-3 gap-2">
               {[
-                { term: "Declared", value: String(p.declared) },
-                { term: "Tricks +/-", value: p.deltaAvg === null ? "—" : points(p.deltaAvg) },
-                { term: "Board %", value: p.pct === null ? "—" : `${p.pct.toFixed(0)}%` },
+                { term: "Boards", value: String(p.declared) },
+                { term: "Tricks +/−", value: p.deltaAvg === null ? "—" : points(p.deltaAvg) },
+                { term: "Average", value: p.pct === null ? "—" : `${p.pct.toFixed(0)}%` },
               ].map(({ term, value }) => (
                 <div key={term}>
                   <dt className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
@@ -1613,9 +1620,9 @@ function Players({
         ))}
       </ul>
       <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
-        Tricks +/- is the average per board against the best-play estimate. With this few boards
-        each, treat a difference between partners as a hint. Defense isn’t split by player because
-        the scoring file doesn’t give enough detail. Names follow the starting seats.
+        Names follow the starting seats. Tricks +/− shows how many tricks each declarer
+        took above or below double dummy on average. We count defense for the pair
+        because the results don’t show who played each card.
       </p>
     </section>
   );
@@ -1631,7 +1638,7 @@ function BoardStrip({
   const roleMark: Record<BoardOutcome["role"], string> = {
     declare: "▲",
     defend: "▽",
-    passout: "·",
+    passout: "–",
   };
   const roleText: Record<BoardOutcome["role"], string> = {
     declare: "declared",
@@ -1642,12 +1649,17 @@ function BoardStrip({
     <section className="cr-rise" style={{ animationDelay: "100ms" }}>
       <div className="mb-2 flex items-baseline justify-between">
         <h3 className="font-display text-lg font-medium" style={{ color: INK }}>
-          The session, board by board
+          Board scores
         </h3>
-        <span className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
-          ▲ declared · ▽ defended · click a board for details
+        <span className="flex flex-wrap justify-end gap-x-3 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+          <span>▲ Declared</span>
+          <span>▽ Defended</span>
+          {outcomes.some((o) => o.role === "passout") && <span>– Passed out</span>}
         </span>
       </div>
+      <p className="mb-3 text-sm text-muted-foreground">
+        Choose a board to compare results and see all four hands. Higher scores are green and lower scores are red.
+      </p>
       <div className="flex flex-wrap gap-1.5">
         {outcomes.map((o) => (
           <button
@@ -1661,7 +1673,7 @@ function BoardStrip({
           >
             <span className="font-mono text-[10px]">{o.board}</span>
             <span className="font-mono text-xs font-semibold tabular-nums">
-              {o.pct.toFixed(0)}
+              {o.pct.toFixed(0)}%
             </span>
             <span className="text-[9px] leading-none">{roleMark[o.role]}</span>
           </button>
@@ -1691,17 +1703,17 @@ function BoardTable({
     { id: "all", label: "All", boards: all },
     { id: "declared", label: "Declared", boards: all.filter((o) => o.role === "declare") },
     { id: "defended", label: "Defended", boards: all.filter((o) => o.role === "defend") },
-    { id: "down", label: "Went down", boards: report.setContracts },
+    { id: "down", label: "Down as declarer", boards: report.setContracts },
     {
       id: "below",
-      label: "Below estimate",
-      help: "Boards where your side took fewer tricks than the best-play estimate.",
+      label: "Lost tricks",
+      help: "Your side took fewer tricks than double dummy, either as declarer or on defense.",
       boards: [...report.misplays, ...report.defenseSlips].sort((a, b) => a.board - b.board),
     },
     {
       id: "game",
       label: "Game makeable",
-      help: "Partscores where the best-play estimate suggests game was makeable.",
+      help: "You made a partscore. Double dummy shows a game was possible, sometimes in a different suit or in notrump.",
       boards: report.missedGames,
     },
   ];
@@ -1735,25 +1747,33 @@ function BoardTable({
           </button>
         ))}
       </div>
+      {shown.help && (
+        <p className="px-4 pt-3 text-sm text-muted-foreground">{shown.help}</p>
+      )}
       <div className="mt-2 overflow-x-auto">
-        <table className="w-full font-mono text-sm">
+        <table className="w-full font-mono text-sm max-sm:[&_tr>*]:px-1 max-[360px]:[&_tr>*]:px-px max-[360px]:[&_th]:tracking-normal">
           <thead>
             <tr className="text-left text-[10px] uppercase tracking-wider text-muted-foreground">
               <th className="px-2 py-2 font-medium sm:px-4">Board</th>
               <th className="px-2 py-2 font-medium sm:px-4">Contract</th>
-              <th className="px-2 py-2 font-medium sm:px-4">Result</th>
+              <th className="px-2 py-2 font-medium sm:px-4">
+                <TermHelp
+                  label="Result"
+                  help="An equals sign means declarer made the contract exactly. +1 is one overtrick and −1 is down one."
+                />
+              </th>
               <th className="hidden px-4 py-2 font-medium sm:table-cell">Role</th>
               <th className="px-2 py-2 text-right font-medium sm:px-4">
                 <TermHelp
-                  label="Tricks +/-"
-                  help="Declarer’s tricks above or below the best-play estimate for the contract."
+                  label="Tricks +/−"
+                  help="How many more or fewer tricks declarer took than double dummy. When you defended, a minus means you held declarer to fewer tricks."
                   align="end"
                 />
               </th>
               <th className="px-2 py-2 text-right font-medium sm:px-4">
                 <TermHelp
                   label="Board %"
-                  help="Your percentage score on this board compared with the rest of the field."
+                  help="The percentage of other pairs in your direction you beat on this board. Ties count half."
                   align="end"
                 />
               </th>

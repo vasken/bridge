@@ -311,12 +311,12 @@ export function sessionNotices(
   const notices: string[] = [];
   if (warnings.includes("sections")) {
     notices.push(
-      "This file has more than one section. Pairs with the same number are combined, so names and scores may be wrong.",
+      "This session has several sections. The report combines pairs with the same number and direction across sections, so check the names and scores.",
     );
   }
   if (warnings.includes("howell")) {
     notices.push(
-      "Pairs seem to change direction in this event. Each pair’s N-S and E-W boards are reported separately, and names may be wrong.",
+      "Some pairs appear to have changed direction. Look for their results under both N-S and E-W. The names may be wrong.",
     );
   }
   const missing = [...new Set(results.map((r) => r.board))]
@@ -324,20 +324,20 @@ export function sessionNotices(
     .sort((a, b) => a - b);
   if (missing.length > 0) {
     notices.push(
-      `Left out because the hand record doesn’t have them: board${plural(missing.length)} ${missing.join(", ")}.`,
+      `The hand record is missing board${plural(missing.length)} ${missing.join(", ")}. The report skips ${missing.length === 1 ? "that board" : "those boards"}.`,
     );
   }
   const unscored = results.filter((r) => boards.has(r.board) && resultKind(r) === "unscored");
   if (unscored.length > 0) {
     const where = [...new Set(unscored.map((r) => r.board))].sort((a, b) => a - b);
     notices.push(
-      `${unscored.length} result${plural(unscored.length)} left out because no contract and result could be read (board${plural(where.length)} ${where.join(", ")}). Percentages may differ from the official ones.`,
+      `${unscored.length} result${plural(unscored.length)} on board${plural(where.length)} ${where.join(", ")} couldn’t be scored. Your percentages may differ from the official results.`,
     );
   }
   const played = [...boards.values()].filter((b) => results.some((r) => r.board === b.number));
   if (played.some((b) => !hasDoubleDummy(b.dd))) {
     notices.push(
-      "The hand record has no best-play estimates for some or all boards, so tricks can’t be compared there.",
+      "Where the hand record has no double-dummy analysis, you’ll see a dash in the Tricks +/− column.",
     );
   }
   return notices;

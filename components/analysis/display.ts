@@ -80,10 +80,10 @@ export const SIDE_NAME: Record<Side, string> = { NS: "N-S", EW: "E-W" };
 
 /** What each part of the score is called, and what it covers. */
 export const AREA_META: Record<Area, { label: string; what: string }> = {
-  bidding: { label: "Your contracts", what: "The bidding when your side declared." },
-  competing: { label: "Opponents’ contracts", what: "The bidding when they declared." },
-  declarer: { label: "Declarer play", what: "Your tricks compared with the field’s." },
-  defense: { label: "Defense", what: "Declarers’ tricks compared with the field’s." },
+  bidding: { label: "Your contracts", what: "Expected score above or below 50% when you declared or everyone passed." },
+  competing: { label: "Opponents’ contracts", what: "Expected score above or below 50% when you defended." },
+  declarer: { label: "Declarer play", what: "How much you gained or lost in the play as declarer." },
+  defense: { label: "Defense", what: "How much you gained or lost defending the hand." },
 };
 
 /** "+3.2", or "−3.2" with a real minus sign. */

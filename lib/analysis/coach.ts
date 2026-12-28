@@ -139,8 +139,15 @@ const SUIT_NAME: Record<Strain, string> = {
 const contractText = (r: ScoredResult): string =>
   r.passout || r.strain === null ? "a passout" : `${r.level}${SYMBOL[r.strain]}${"×".repeat(r.doubled)}`;
 const tricksText = (n: number) => `${n} trick${n === 1 ? "" : "s"}`;
-/** "5 of 7 other tables" */
-const ofTables = (n: number, total: number) => `${n} of ${total} other table${total === 1 ? "" : "s"}`;
+const direction = (side: Side) => (side === "NS" ? "N-S" : "E-W");
+
+function ofOthers(n: number, total: number, noun: string): string {
+  if (n === 0) return `no other ${noun}`;
+  if (total === 1) return `the other ${noun}`;
+  if (n === total) return `${total === 2 ? "both" : `all ${total}`} other ${noun}s`;
+  return `${n} of the ${total} other ${noun}s`;
+}
+const ofTables = (n: number, total: number) => ofOthers(n, total, "table");
 
 const isGame = (r: ScoredResult) =>
   r.level !== null && r.strain !== null && isGameContract(r.level, r.strain);
@@ -160,44 +167,50 @@ function biddingNote(r: ScoredResult, side: Side, others: ScoredResult[]): Board
   const ours = others.filter((o) => o.declSide === side);
   const half = (n: number) => n > 0 && n * 2 >= others.length;
 
+  const us = direction(side);
+  const contract = contractText(r);
   if (r.passout) {
-    return half(ours.length)
-      ? { kind: "low", text: `You passed it out. Your side declared at ${ofTables(ours.length, others.length)}.` }
-      : { kind: "normal", text: "You passed it out, and most tables your way didn’t declare either." };
+    return {
+      kind: half(ours.length) ? "low" : "normal",
+      text: `Everyone passed at your table. ${us} declared at ${ofTables(ours.length, others.length)}.`,
+    };
   }
   const slams = ours.filter((o) => o.level! >= 6).length;
   if (r.level! < 6 && half(slams)) {
-    return { kind: "low", text: `Your side bid slam at ${ofTables(slams, others.length)}. You stopped in ${contractText(r)}.` };
+    return { kind: "low", text: `You stopped in ${contract}. ${us} bid slam at ${ofTables(slams, others.length)}.` };
   }
   const games = ours.filter(isGame).length;
   if (!isGame(r) && half(games)) {
-    return { kind: "low", text: `Your side bid game at ${ofTables(games, others.length)}. You stopped in ${contractText(r)}.` };
+    return { kind: "low", text: `You stopped in ${contract}. ${us} bid game at ${ofTables(games, others.length)}.` };
   }
   const need = 6 + r.level!;
   if (r.ddTricks !== null ? r.ddTricks < need : r.tricks! < need) {
     const lower = ours.filter((o) => o.level! < r.level!).length;
-    const takes = r.ddTricks !== null ? `best play takes ${r.ddTricks}` : `you took ${r.tricks}`;
+    const result = r.ddTricks === null
+      ? `You needed ${tricksText(need)} for ${contract} and took ${r.tricks}.`
+      : r.tricks! > r.ddTricks
+        ? `You took ${tricksText(r.tricks!)} in ${contract}. With all four hands visible, the defense could have held you to ${r.ddTricks}.`
+        : `You needed ${tricksText(need)} for ${contract}. With all four hands visible, the defense can hold you to ${r.ddTricks}.`;
     return {
       kind: "high",
-      text:
-        `${contractText(r)} needs ${tricksText(need)}; ${takes}.` +
-        (lower > 0 ? ` Your side stopped lower at ${ofTables(lower, others.length)}.` : ""),
+      text: result +
+        (lower > 0 ? ` ${us} stopped lower at ${ofTables(lower, others.length)}.` : ""),
     };
   }
   const common = mostCommon(others);
   if (common && common.row.level === r.level && common.row.strain === r.strain && common.row.declSide === side) {
-    return { kind: "normal", text: `${contractText(r)} was also the most common contract at the other tables.` };
+    return { kind: "normal", text: `${us} also played ${contractText({ ...r, doubled: 0 })} at ${ofTables(common.count, others.length)}.` };
   }
   if (common && common.count > 1) {
-    const where = common.row.passout
-      ? "a passout"
-      : `${contractText({ ...common.row, doubled: 0 })} by ${common.row.declSide === side ? "your side" : "the opponents"}`;
+    const elsewhere = common.row.passout
+      ? "Everyone passed"
+      : `${direction(common.row.declSide!)} played ${contractText({ ...common.row, doubled: 0 })}`;
     return {
       kind: "strain",
-      text: `You played ${contractText(r)}. The most common contract elsewhere was ${where} (${ofTables(common.count, others.length)}).`,
+      text: `You played ${contract}. ${elsewhere} at ${ofTables(common.count, others.length)}.`,
     };
   }
-  return { kind: "strain", text: `You played ${contractText(r)}. The other tables were spread across different contracts.` };
+  return { kind: "strain", text: `You played ${contract}. No two other tables settled on the same contract.` };
 }
 
 /** The best score from bidding once more over their contract, with best play. */
@@ -218,7 +231,7 @@ function bestBidOver(
     const ns = pctOfScore(nsScoreOf(board, side, level, strain, doubled, tricks), others);
     const pct = side === "NS" ? ns : 100 - ns;
     if (!best || pct > best.pct) {
-      best = { text: `${level}${SYMBOL[strain]}${doubled ? ", even doubled," : ""}`, pct };
+      best = { text: `${level}${SYMBOL[strain]}${doubled ? " doubled" : ""}`, pct };
     }
   }
   return best;
@@ -228,12 +241,14 @@ function competingNote(board: Board, r: ScoredResult, side: Side, others: Scored
   const ours = others.filter((o) => o.declSide === side);
   if (ours.length > 0 && ours.length * 2 >= others.length) {
     const common = mostCommon(ours)!;
+    const contract = contractText({ ...common.row, doubled: 0 });
+    const comparison = common.count === ours.length
+      ? `played ${contract} at ${ofTables(ours.length, others.length)}`
+      : `declared at ${ofTables(ours.length, others.length)}` +
+        (common.count > 1 ? `, including ${common.count} in ${contract}` : "");
     return {
       kind: "compete",
-      text:
-        `Your side declared at ${ofTables(ours.length, others.length)}` +
-        (common.count > 1 ? `, most often in ${contractText({ ...common.row, doubled: 0 })}` : "") +
-        `. You defended ${contractText(r)}.`,
+      text: `You defended ${contractText(r)}. ${direction(side)} ${comparison}.`,
     };
   }
 
@@ -246,7 +261,7 @@ function competingNote(board: Board, r: ScoredResult, side: Side, others: Scored
     if (doubled - actual >= 20) {
       return {
         kind: "double",
-        text: `${contractText(r)} went down ${6 + r.level! - r.tricks!} undoubled. Doubled, it would have scored ${doubled.toFixed(0)}% instead of ${actual.toFixed(0)}%.`,
+        text: `You beat ${contractText(r)} by ${tricksText(6 + r.level! - r.tricks!)}. With the same play, a double would have raised your score from ${actual.toFixed(0)}% to ${doubled.toFixed(0)}%.`,
       };
     }
   }
@@ -256,7 +271,7 @@ function competingNote(board: Board, r: ScoredResult, side: Side, others: Scored
   if (over && over.pct >= 50 && over.pct - actual >= 20) {
     return {
       kind: "compete",
-      text: `Your side declared at ${ofTables(ours.length, others.length)}. Over ${contractText(r)}, ${over.text} would have scored about ${over.pct.toFixed(0)}% with best play.`,
+      text: `You defended ${contractText(r)}. ${direction(side)} declared at ${ofTables(ours.length, others.length)}. If you’d played ${over.text}, you could have scored ${over.pct.toFixed(0)}% with double-dummy play.`,
     };
   }
 
@@ -265,33 +280,41 @@ function competingNote(board: Board, r: ScoredResult, side: Side, others: Scored
   if (isGame(r) && games * 2 < others.length) {
     return {
       kind: "normal",
-      text: `They bid game; only ${ofTables(games, others.length)} did. There may have been little you could do.`,
+      text: `Your opponents bid ${contractText(r)}. ${direction(otherSide(side))} reached game at ${ofTables(games, others.length)}.`,
     };
   }
   return {
     kind: "normal",
-    text: `Few pairs in your direction bid over them, so ${contractText(r)} may just have been a good contract for them.`,
+    text: ours.length === 0
+      ? `You defended ${contractText(r)}. No ${direction(side)} pair declared on this board.`
+      : `You defended ${contractText(r)}. ${direction(side)} declared at ${ofTables(ours.length, others.length)}.`,
   };
 }
 
 function playNote(r: ScoredResult, side: Side, others: ScoredResult[]): BoardNote {
   const declaring = r.declSide === side;
   const peers = comparable(r, others);
-  const better = peers.filter((p) => (declaring ? p.tricks! > r.tricks! : p.tricks! < r.tricks!)).length;
-  const took = `took ${tricksText(r.tricks!)} in ${contractText(r)}.`;
-  // Who led is a fact to start from, not a verdict: the points cover the whole defense.
+  const tricksForUs = (result: ScoredResult) => (declaring ? result.tricks! : 13 - result.tricks!);
+  const tricks = tricksForUs(r);
+  const better = peers.map(tricksForUs).filter((n) => n > tricks);
   const parts = [
-    declaring ? `You ${took}` : `${SEAT_NAME[openingLeader(r.declarer!)]} led, and declarer ${took}`,
+    declaring
+      ? `You took ${tricksText(tricks)} in ${contractText(r)}.`
+      : `${SEAT_NAME[openingLeader(r.declarer!)]} led against ${contractText(r)}. Your side took ${tricksText(tricks)}.`,
   ];
-  if (r.ddTricks !== null) {
-    const short = declaring ? r.tricks! < r.ddTricks : r.tricks! > r.ddTricks;
-    if (short) parts.push(declaring ? `Best play takes ${r.ddTricks}.` : `Best defense allows ${r.ddTricks}.`);
-  }
-  if (better > 0) {
+  const available = r.ddTricks === null ? null : declaring ? r.ddTricks : 13 - r.ddTricks;
+  const sameTotal = better.length > 0 && better.every((n) => n === better[0]);
+  const matchesDoubleDummy = sameTotal && better[0] === available;
+  if (better.length > 0) {
+    const pairs = ofOthers(better.length, peers.length, `${direction(side)} pair`);
+    const role = declaring ? "playing in" : "defending";
+    const match = matchesDoubleDummy ? ", matching double dummy" : "";
     parts.push(
-      `${better} of ${peers.length} other table${peers.length === 1 ? "" : "s"} in ${SUIT_NAME[r.strain!]} ` +
-        (declaring ? "took more." : "held declarer to fewer."),
+      `${pairs[0].toUpperCase()}${pairs.slice(1)} ${role} ${SUIT_NAME[r.strain!]} took ${sameTotal ? better[0] : "more"}${match}.`,
     );
+  }
+  if (available !== null && available > tricks && !matchesDoubleDummy) {
+    parts.push(`Double dummy gives your side ${tricksText(available)}.`);
   }
   return { kind: "play", text: parts.join(" ") };
 }
@@ -357,28 +380,27 @@ export function areaScores(outcomes: BoardOutcome[]): { areas: AreaScore[]; unsp
   return { areas, unsplit };
 }
 
-const ADVICE: Record<Exclude<NoteKind, "normal" | "play">, { found: string; next: string }> = {
-  low: { found: "you stopped lower than most", next: "Agree which hands invite and which accept." },
-  high: { found: "you were too high", next: "Agree which hands are worth another bid." },
-  strain: { found: "most tables chose another contract", next: "Agree how you choose the final suit or notrump." },
-  compete: { found: "bidding on was an option", next: "Agree when to overcall, and when to bid on over their contract." },
-  double: { found: "a double would have paid", next: "Agree which doubles are for penalty." },
+const ADVICE: Record<Exclude<NoteKind, "normal" | "play">, string> = {
+  low: "Compare the two hands with partner. Which hand could have made another bid?",
+  high: "Looking at both hands, would you and your partner bid that high again?",
+  strain: "Try bidding the hands again with partner. Where would you want to play, and how would you get there?",
+  compete: "What would you need in partner’s hand to bid again instead of defending?",
+  double: "If you doubled, would your partner know to pass?",
 };
 
 function adviceFor(area: Area, notes: BoardNote[]): string {
   if (area === "declarer") {
-    return "Play these boards again. Count your winners before the first trick, then look for the one you missed.";
+    return "Before you play from dummy, count your sure tricks. Where could the next one come from?";
   }
   if (area === "defense") {
-    return "Play these boards again. Then go through them together: the opening lead first, then the signals and the first switch.";
+    return "What would you lead? Try the hand again, then compare your lead with the other options.";
   }
   const counts = new Map<keyof typeof ADVICE, number>();
   for (const { kind } of notes) {
     if (kind !== "normal" && kind !== "play") counts.set(kind, (counts.get(kind) ?? 0) + 1);
   }
-  const [kind, count] = [...counts].sort((a, b) => b[1] - a[1])[0];
-  if (count < 2) return ADVICE[kind].next;
-  return `On ${count} of ${notes.length} costly boards, ${ADVICE[kind].found}. ${ADVICE[kind].next}`;
+  const [kind] = [...counts].sort((a, b) => b[1] - a[1])[0];
+  return ADVICE[kind];
 }
 
 /**

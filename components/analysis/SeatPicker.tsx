@@ -4,9 +4,9 @@ import type { Seat } from "@/lib/analysis/types";
 import { FELT, INK, SEAT_NAME, prettyContract, thin } from "./display";
 
 const ROLE: Record<SeatRole, string> = {
-  declarer: "Declarer, plays both hands",
-  dummy: "Dummy, no cards to choose",
-  leader: "Defender, leads first",
+  declarer: "Declarer",
+  dummy: "Dummy",
+  leader: "On lead",
   defender: "Defender",
 };
 
@@ -44,8 +44,8 @@ export function SeatPicker({
             Play board {replay.number} again
           </DialogTitle>
           <DialogDescription className="mt-1 text-sm leading-relaxed text-muted-foreground">
-            The contract is {prettyContract(contract)} by {SEAT_NAME[replay.contract.declarer]}. Choose
-            your seat, and the computer plays the others.
+            {SEAT_NAME[replay.contract.declarer]} plays {prettyContract(contract)}. Choose a seat.
+            If you declare, you’ll play dummy’s cards too.
           </DialogDescription>
         </div>
         <div className="grid grid-cols-3 gap-2">
@@ -72,8 +72,8 @@ export function SeatPicker({
           })}
         </div>
         <p className="text-xs leading-relaxed text-muted-foreground">
-          The scoring file has no bidding, so the computer knows only the contract. It won’t play
-          exactly as your opponents did.
+          The computer takes the other seats. It knows the final contract but hasn’t seen
+          the auction, so the play may go differently this time.
         </p>
       </DialogContent>
     </Dialog>

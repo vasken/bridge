@@ -100,13 +100,45 @@ test("a board is split between the contract and the play", () => {
   assert.equal(first.area, "declarer");
   assert.equal(
     first.boards[0].note.text,
-    "You took 9 tricks in 4♥. Best play takes 10. 2 of 2 other tables in hearts took more.",
+    "You took 9 tricks in 4♥. Both other N-S pairs playing in hearts took 10, matching double dummy.",
   );
 
   const outbid = analyzePair(one, scored, EMPTY_DIR, { side: "NS", number: 4 })!;
   assert.equal(area(outbid, "defense").net, 0);
   assert.equal(outbid.priorities[0].area, "competing");
-  assert.match(outbid.priorities[0].boards[0].note.text, /^Your side declared at 3 of 3 other tables, most often in 4♥/);
+  assert.equal(outbid.priorities[0].boards[0].note.text, "You defended 3♠. N-S played 4♥ at all 3 other tables.");
+});
+
+test("defense notes count the defenders’ tricks while the table tracks declarer", () => {
+  const rows = [
+    row(2, 1, 5, "E", "3 NT", "+1"),
+    row(2, 2, 6, "E", "3 NT", "="),
+    row(2, 3, 7, "N", "2 S", "="),
+  ];
+  const report = analyzePair(boards, scoreResults(boards, rows), EMPTY_DIR, { side: "NS", number: 1 })!;
+  const [outcome] = report.allBoards;
+  assert.equal(outcome.delta, 1);
+  assert.equal(
+    outcome.playNote?.text,
+    "South led against 3NT. Your side took 3 tricks. The other N-S pair defending notrump took 4, matching double dummy.",
+  );
+});
+
+test("a risky contract can still earn a top score", () => {
+  const one = new Map([[1, board(1, "None", dd({ N: { NT: 4 } }))]]);
+  const rows = [
+    row(1, 1, 5, "N", "1 NT", "+1"),
+    row(1, 2, 6, null, "PASS", ""),
+  ];
+  const report = analyzePair(one, scoreResults(one, rows), EMPTY_DIR, { side: "NS", number: 1 })!;
+  const [outcome] = report.allBoards;
+  assert.equal(outcome.pct, 100);
+  assert.equal(outcome.contractPts, -50);
+  assert.equal(outcome.playPts, 100);
+  assert.equal(
+    outcome.contractNote?.text,
+    "You took 8 tricks in 1NT. With all four hands visible, the defense could have held you to 4.",
+  );
 });
 
 test("the areas add up to the pair's score", () => {
@@ -153,7 +185,7 @@ test("stopping short of the field's game is explained", () => {
   const report = analyzePair(one, scoreResults(one, rows), EMPTY_DIR, { side: "NS", number: 1 })!;
   assert.deepEqual(report.priorities[0].boards[0].note, {
     kind: "low",
-    text: "Your side bid game at 2 of 2 other tables. You stopped in 2♥.",
+    text: "You stopped in 2♥. N-S bid game at both other tables.",
   });
 });
 
