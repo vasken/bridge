@@ -20,6 +20,11 @@ export function hasDoubleDummy(dd: DoubleDummy): boolean {
   return DECLARERS.some((seat) => STRAINS.some((strain) => dd[seat]?.[strain] !== undefined));
 }
 
+/** The player on declarer's left, who makes the opening lead. */
+export function openingLeader(declarer: Seat): Seat {
+  return ({ N: "E", E: "S", S: "W", W: "N" } as const)[declarer];
+}
+
 /** A single hand's holdings, by suit (PBN rank strings, e.g. "KJT9"). */
 export type SuitHoldings = { S: string; H: string; D: string; C: string };
 /** All four hands of a deal, keyed by seat. */

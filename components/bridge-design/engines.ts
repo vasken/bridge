@@ -5,8 +5,10 @@ import type { BridgeEngineState } from "./engine-serializers";
 import { findMatchingCard } from "./engine-serializers";
 import { nextSeat } from "./game-engine";
 import { callIsLegal } from "./game-state";
+import type { LeadGroup } from "./leads";
 import { chooseCard, mergeTallies } from "./monte-carlo";
 import type { CostlyPlay } from "./play-review";
+import type { ReplayBoard } from "./replay";
 import type { PlayerView } from "./player-view";
 import type {
   AuctionContext,
@@ -46,6 +48,8 @@ export type BridgeEngine = {
   /** Starts loading and reads the auction, so the first card is not delayed. */
   prepare(context: AuctionContext | null): void;
   review(hand: FinishedHand): Promise<HandReviewData>;
+  /** What each opening lead allows declarer, with best play after it. */
+  leads(board: ReplayBoard): Promise<LeadGroup[]>;
 };
 
 const PLAY_BUDGET_MS = 1200;
@@ -153,6 +157,8 @@ export const engines: BridgeEngine = {
       tricks: 13 - view.tricksPlayed,
       maxPositions: OWN_CLAIM_POSITIONS,
     }),
+
+  leads: (board) => getSolvers()[0].call("rankLeads", board),
 
   prepare(context) {
     getSolvers();

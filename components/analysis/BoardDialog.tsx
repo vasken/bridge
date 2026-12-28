@@ -1,7 +1,9 @@
+import dynamic from "next/dynamic";
 import * as React from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
-import { type PairDirectory, pairKey } from "@/lib/analysis/bws";
+import { replayBoard } from "@/components/bridge-design/replay";
+import { type PairDirectory, pairKey, playerNames } from "@/lib/analysis/bws";
 import { parseDeal } from "@/lib/analysis/pbn";
 import { isVulnerable } from "@/lib/analysis/scoring";
 import {
@@ -13,6 +15,7 @@ import {
   type Seat,
   type Strain,
   hasDoubleDummy,
+  openingLeader,
 } from "@/lib/analysis/types";
 import { cn } from "@/lib/utils";
 import { TermHelp } from "./TermHelp";
@@ -34,6 +37,11 @@ import {
   prettyContract,
   thin,
 } from "./display";
+
+// The solver is a web worker. Keep `ssr: false`: see app/page.tsx.
+const OpeningLeads = dynamic(() => import("./OpeningLeads").then((m) => m.OpeningLeads), {
+  ssr: false,
+});
 
 function prettyHolding(cards: string): string {
   if (!cards) return "—";
@@ -73,6 +81,7 @@ function HandBox({
   isPair,
   isDealer,
   isDeclarer,
+  led,
   vul,
 }: {
   seat: Seat;
@@ -80,6 +89,8 @@ function HandBox({
   isPair: boolean;
   isDealer: boolean;
   isDeclarer: boolean;
+  /** Made the opening lead. */
+  led: boolean;
   vul: boolean;
 }) {
   return (
@@ -99,6 +110,7 @@ function HandBox({
         </span>
         {isDealer && <Tag>Dealer</Tag>}
         {isDeclarer && <Tag gold>Declarer</Tag>}
+        {led && <Tag>Led</Tag>}
       </div>
       {SUIT_META.map((s) => (
         <div key={s.key} className="flex items-baseline gap-2 font-mono text-sm leading-snug">
@@ -288,6 +300,11 @@ export function BoardDialog({
   onReplay: (board: number) => void;
 }) {
   const hands = board ? parseDeal(board.deal) : null;
+  const leader = outcome?.declarer ? openingLeader(outcome.declarer) : null;
+  const defended = React.useMemo(
+    () => (board && outcome?.role === "defend" ? replayBoard(board, outcome) : null),
+    [board, outcome],
+  );
   const pairSeats: Seat[] = pair.side === "NS" ? ["N", "S"] : ["E", "W"];
   const vulNS = board ? isVulnerable(board.vul, "NS") : false;
   const vulEW = board ? isVulnerable(board.vul, "EW") : false;
@@ -306,6 +323,7 @@ export function BoardDialog({
         isPair={pairSeats.includes(seat)}
         isDealer={board?.dealer === seat}
         isDeclarer={outcome?.declarer === seat}
+        led={leader === seat}
         vul={seatVul(seat)}
       />
     ) : null;
@@ -421,6 +439,15 @@ export function BoardDialog({
                   </button>
                 )}
               </div>
+            )}
+
+            {defended && leader && (
+              <OpeningLeads
+                key={board.number}
+                board={defended}
+                leader={leader}
+                name={playerNames(directory, pair)[leader] ?? null}
+              />
             )}
 
             <AllResults results={results} directory={directory} pair={pair} />

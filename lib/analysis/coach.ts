@@ -16,6 +16,7 @@ import {
   type Strain,
   STRAINS,
   hasDoubleDummy,
+  openingLeader,
 } from "./types";
 import { isGameContract, isVulnerable, scoreContract } from "./scoring";
 
@@ -127,6 +128,7 @@ export function fillExpected(boards: Map<number, Board>, scored: ScoredResult[])
 /* ── Explaining one board ────────────────────────────────────────────── */
 
 const SYMBOL: Record<Strain, string> = { C: "♣", D: "♦", H: "♥", S: "♠", NT: "NT" };
+const SEAT_NAME: Record<Seat, string> = { N: "North", E: "East", S: "South", W: "West" };
 const SUIT_NAME: Record<Strain, string> = {
   C: "clubs",
   D: "diamonds",
@@ -276,7 +278,11 @@ function playNote(r: ScoredResult, side: Side, others: ScoredResult[]): BoardNot
   const declaring = r.declSide === side;
   const peers = comparable(r, others);
   const better = peers.filter((p) => (declaring ? p.tricks! > r.tricks! : p.tricks! < r.tricks!)).length;
-  const parts = [`${declaring ? "You" : "Declarer"} took ${tricksText(r.tricks!)} in ${contractText(r)}.`];
+  const took = `took ${tricksText(r.tricks!)} in ${contractText(r)}.`;
+  // Who led is a fact to start from, not a verdict: the points cover the whole defense.
+  const parts = [
+    declaring ? `You ${took}` : `${SEAT_NAME[openingLeader(r.declarer!)]} led, and declarer ${took}`,
+  ];
   if (r.ddTricks !== null) {
     const short = declaring ? r.tricks! < r.ddTricks : r.tricks! > r.ddTricks;
     if (short) parts.push(declaring ? `Best play takes ${r.ddTricks}.` : `Best defense allows ${r.ddTricks}.`);
