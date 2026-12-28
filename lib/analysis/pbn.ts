@@ -54,7 +54,8 @@ function parseDoubleDummy(raw: string): DoubleDummy {
   let i = 0;
   for (const decl of DECLARERS) {
     for (const strain of STRAINS) {
-      dd[decl][strain] = parseInt(raw[i], 16);
+      const tricks = parseInt(raw[i], 16);
+      if (!Number.isNaN(tricks)) dd[decl][strain] = tricks;
       i += 1;
     }
   }

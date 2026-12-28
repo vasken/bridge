@@ -10,11 +10,13 @@ import {
   type RawResult,
   type ScoredResult,
   type Seat,
+  type SessionWarning,
   type Side,
   type Strain,
   type PairReport,
-  type Recommendation,
+  type PlayerReport,
   STRAINS,
+  hasDoubleDummy,
 } from "./types";
 import {
   gameTrickTarget,
@@ -24,7 +26,8 @@ import {
   scoreContract,
   tricksFromResult,
 } from "./scoring";
-import { type PairDirectory, pairName } from "./bws";
+import { type PairDirectory, pairName, playerNames } from "./bws";
+import { areaScores, buildPriorities, explainBoard, fillExpected } from "./coach";
 
 function seatSideOf(seat: Seat): Side {
   return seat === "N" || seat === "S" ? "NS" : "EW";
@@ -49,7 +52,19 @@ function gameMakeableFor(board: Board, side: Side): boolean {
   return STRAINS.some((s) => dd[s] >= gameTrickTarget(s));
 }
 
-/** Score every raw result. Boards without a hand record are skipped. */
+/** Is this a contract that was played out, a passout, or neither? */
+export function resultKind(r: RawResult): "played" | "passout" | "unscored" {
+  if (r.contract.trim().toUpperCase() === "PASS") return "passout";
+  const parsed = parseContract(r.contract);
+  if (!parsed || !r.declarer || !/^(=|[+-]\d+)$/.test(r.result.trim())) return "unscored";
+  const tricks = tricksFromResult(parsed.level, r.result);
+  return tricks >= 0 && tricks <= 13 ? "played" : "unscored";
+}
+
+/**
+ * Score every raw result. Boards without a hand record are skipped, and so are
+ * rows with no usable result (unplayed or adjusted boards).
+ */
 export function scoreResults(
   boards: Map<number, Board>,
   results: RawResult[],
@@ -58,9 +73,11 @@ export function scoreResults(
   for (const r of results) {
     const board = boards.get(r.board);
     if (!board) continue;
+    const kind = resultKind(r);
+    if (kind === "unscored") continue;
     const parsed = parseContract(r.contract);
 
-    if (!parsed || !r.declarer) {
+    if (kind === "passout" || !parsed || !r.declarer) {
       scored.push({
         ...r,
         passout: true,
@@ -75,6 +92,7 @@ export function scoreResults(
         mpNS: 0,
         mpTop: 0,
         pctNS: 50,
+        expectedPctNS: null,
       });
       continue;
     }
@@ -103,9 +121,11 @@ export function scoreResults(
       mpNS: 0,
       mpTop: 0,
       pctNS: 50,
+      expectedPctNS: null,
     });
   }
   matchpoint(scored);
+  fillExpected(boards, scored);
   return scored;
 }
 
@@ -118,7 +138,7 @@ function matchpoint(scored: ScoredResult[]): void {
     byBoard.set(r.board, list);
   }
   for (const list of byBoard.values()) {
-    const top = list.length > 1 ? 2 * (list.length - 1) : 1;
+    const top = 2 * (list.length - 1);
     for (const a of list) {
       let mp = 0;
       for (const b of list) {
@@ -137,6 +157,7 @@ function outcomeFor(
   board: Board,
   r: ScoredResult,
   seatSide: Side,
+  others: ScoredResult[],
 ): BoardOutcome {
   const pct = seatSide === "NS" ? r.pctNS : 100 - r.pctNS;
   const role: BoardOutcome["role"] = r.passout
@@ -147,12 +168,14 @@ function outcomeFor(
   return {
     board: r.board,
     seatSide,
+    declarer: r.passout ? null : r.declarer,
     contract: r.contract,
     result: r.result,
     pct,
     role,
     delta: r.delta,
     gameMakeable: gameMakeableFor(board, seatSide),
+    ...explainBoard(board, r, seatSide, others),
   };
 }
 
@@ -174,19 +197,13 @@ export function analyzePair(
   for (const r of rows) {
     const board = boards.get(r.board);
     if (!board) continue;
-    outcomes.push(outcomeFor(board, r, pair.side));
+    const others = scored.filter((o) => o.board === r.board && o !== r);
+    outcomes.push(outcomeFor(board, r, pair.side, others));
   }
   outcomes.sort((a, b) => a.board - b.board);
 
   const declared = outcomes.filter((o) => o.role === "declare");
   const defended = outcomes.filter((o) => o.role === "defend");
-
-  const declareDeltas = declared
-    .map((o) => o.delta)
-    .filter((d): d is number => d !== null);
-  const declarerDeltaAvg = declareDeltas.length
-    ? declareDeltas.reduce((a, b) => a + b, 0) / declareDeltas.length
-    : null;
 
   const misplays = declared.filter((o) => o.delta !== null && o.delta <= -1);
   const defenseSlips = defended.filter((o) => o.delta !== null && o.delta >= 1);
@@ -196,227 +213,132 @@ export function analyzePair(
     const parsed = parseContract(o.contract);
     return parsed ? !isGameContract(parsed.level, parsed.strain) : false;
   });
-  const slams = declared.filter((o) => {
-    const parsed = parseContract(o.contract);
-    return parsed ? parsed.level >= 6 : false;
-  });
+  const { areas, unsplit } = areaScores(outcomes);
+  const avgPct = mean(outcomes.map((o) => o.pct)) ?? 50;
+  const spread = outcomes.reduce((sum, o) => sum + (o.pct - avgPct) ** 2, 0);
+  const n = outcomes.length;
 
-  const recommendations = buildRecommendations(outcomes.length, {
-    misplays,
-    defenseSlips,
-    setContracts,
-    missedGames,
-  });
-
-  const byPct = [...outcomes].sort((a, b) => b.pct - a.pct);
-  const avgPct =
-    outcomes.reduce((a, o) => a + o.pct, 0) / Math.max(outcomes.length, 1);
-  const avgOf = (list: BoardOutcome[]) =>
-    list.length ? round1(list.reduce((a, o) => a + o.pct, 0) / list.length) : null;
-
-  const report: PairReport = {
+  return {
     pair,
     names: pairName(directory, pair),
-    nBoards: outcomes.length,
+    nBoards: n,
     avgPct: round1(avgPct),
-    declarerDeltaAvg:
-      declarerDeltaAvg === null ? null : Math.round(declarerDeltaAvg * 100) / 100,
-    boardsDeclared: declared.length,
-    boardsDefended: defended.length,
-    declaringPct: avgOf(declared),
-    defendingPct: avgOf(defended),
+    // With very few boards the spread says little, so assume a typical one.
+    margin: n >= 8 ? Math.sqrt(spread / (n - 1) / n) : 30 / Math.sqrt(Math.max(n, 1)),
     misplays,
     defenseSlips,
     setContracts,
     missedGames,
-    slams,
-    topBoards: byPct.slice(0, 3),
-    bottomBoards: byPct.slice(-3).reverse(),
     allBoards: outcomes,
-    strengths: [],
-    improvements: [],
-    recommendations,
+    areas,
+    unsplit,
+    priorities: buildPriorities(outcomes, areas),
+    players: playerReports(declared, directory, pair),
   };
-  attachNarrative(report);
-  return report;
 }
 
-/**
- * Rank the pair's leaks by the matchpoints they cost. Each board is attributed
- * to a single cause (so the costs don't double-count), and only boards that
- * actually scored below average count toward the bill — a misplay that still
- * landed a top didn't cost any points.
- */
-function buildRecommendations(
-  nBoards: number,
-  lists: {
-    misplays: BoardOutcome[];
-    defenseSlips: BoardOutcome[];
-    setContracts: BoardOutcome[];
-    missedGames: BoardOutcome[];
-  },
-): Recommendation[] {
-  const missedSet = new Set(lists.missedGames.map((o) => o.board));
-  // Disjoint declarer-side causes (missed game wins ties — it's the bigger story).
-  const declarer = lists.misplays.filter((o) => !missedSet.has(o.board));
-  const declarerSet = new Set(declarer.map((o) => o.board));
-  const overbidding = lists.setContracts.filter(
-    (o) => !missedSet.has(o.board) && !declarerSet.has(o.board),
-  );
+function mean(values: number[]): number | null {
+  return values.length ? values.reduce((a, b) => a + b, 0) / values.length : null;
+}
 
-  const make = (
-    category: Recommendation["category"],
-    title: string,
-    advice: string,
-    boards: BoardOutcome[],
-  ): Recommendation | null => {
-    const hurt = boards
-      .filter((o) => o.pct < 50)
-      .sort((a, b) => a.pct - b.pct);
-    if (hurt.length === 0) return null;
-    const mpCost = hurt.reduce((sum, o) => sum + (50 - o.pct), 0);
+/** Each partner's declaring. Defense can't be told apart without the leads. */
+function playerReports(
+  declared: BoardOutcome[],
+  directory: PairDirectory,
+  pair: PairId,
+): PlayerReport[] {
+  const names = playerNames(directory, pair);
+  return seatsOf(pair.side).map((seat) => {
+    const own = declared.filter((o) => o.declarer === seat);
+    const costly = own
+      .filter((o) => o.playNote !== null)
+      .sort((a, b) => a.playPts! - b.playPts!);
     return {
-      category,
-      title,
-      advice,
-      boards: hurt,
-      mpCost: round1(mpCost),
-      sessionImpact: round1(mpCost / Math.max(nBoards, 1)),
+      seat,
+      name: names[seat] ?? null,
+      declared: own.length,
+      deltaAvg: mean(own.map((o) => o.delta).filter((d): d is number => d !== null)),
+      pct: mean(own.map((o) => o.pct)),
+      costliest: costly[0] ?? null,
     };
-  };
-
-  const recs = [
-    make(
-      "declarer",
-      "Declarer play",
-      "You took fewer tricks than the best-play estimate on these boards. Review the deal for other lines of play.",
-      declarer,
-    ),
-    make(
-      "defense",
-      "Defense",
-      "Declarer took more tricks than the best-play estimate on these boards. Review the opening lead and defensive options.",
-      lists.defenseSlips,
-    ),
-    make(
-      "overbidding",
-      "Contracts that went down",
-      "These contracts went down. Review whether the bidding justified the contract.",
-      overbidding,
-    ),
-    make(
-      "underbidding",
-      "Possible missed games",
-      "You stopped in partscore where the best-play estimate suggests game was makeable. Review whether you had enough information to bid it.",
-      lists.missedGames,
-    ),
-  ].filter((r): r is Recommendation => r !== null);
-
-  recs.sort((a, b) => b.mpCost - a.mpCost);
-  return recs;
+  });
 }
 
-/** Derive plain-language strengths and improvement areas from the metrics. */
-function attachNarrative(r: PairReport): void {
-  const strengths: string[] = [];
-  const improvements: string[] = [];
-
-  // Overall.
-  if (r.avgPct >= 55) strengths.push(`You averaged ${r.avgPct}% across ${r.nBoards} boards, above the field average.`);
-  else if (r.avgPct <= 45) improvements.push(`You averaged ${r.avgPct}%. Start with the lowest-scoring boards below.`);
-
-  // Declarer play.
-  if (r.declarerDeltaAvg !== null && r.boardsDeclared >= 4) {
-    if (r.declarerDeltaAvg >= 0.1 && r.misplays.length <= 1) {
-      strengths.push(`As declarer, you averaged ${fmtDelta(r.declarerDeltaAvg)} tricks compared with the best-play estimate.`);
-    } else if (r.declarerDeltaAvg <= -0.2 || r.misplays.length >= 3) {
-      improvements.push(
-        `As declarer, you took fewer tricks than the best-play estimate on ${r.misplays.length} board${plural(r.misplays.length)} (${fmtDelta(r.declarerDeltaAvg)} tricks on average). Review: ${boardList(r.misplays)}.`,
-      );
-    }
-  }
-
-  // Defense.
-  if (r.boardsDefended >= 4) {
-    if (r.defenseSlips.length === 0) {
-      strengths.push(`On defense, you kept every declarer to the best-play estimate or fewer tricks.`);
-    } else if (r.defenseSlips.length >= 3) {
-      improvements.push(
-        `Declarers took more tricks than the best-play estimate on ${r.defenseSlips.length} boards. Review the defense on ${boardList(r.defenseSlips)}.`,
-      );
-    } else {
-      strengths.push(`You held declarer to the best-play estimate or fewer tricks on all but ${r.defenseSlips.length} board${plural(r.defenseSlips.length)}.`);
-    }
-  }
-
-  // Bidding — overbidding.
-  if (r.setContracts.length >= 3) {
-    improvements.push(
-      `${r.setContracts.length} of your contracts went down. Review the bidding and play on ${boardList(r.setContracts)}.`,
-    );
-  } else if (r.boardsDeclared >= 6 && r.setContracts.length === 0) {
-    strengths.push(`You made every contract you declared.`);
-  }
-
-  // Bidding — missed games.
-  if (r.missedGames.length >= 2) {
-    improvements.push(
-      `The best-play estimate suggests game was makeable on ${r.missedGames.length} boards where you stopped in partscore (${boardList(r.missedGames)}). Check whether your hands justified bidding game.`,
-    );
-  }
-
-  // Slams.
-  const slamMade = r.slams.filter((o) => !o.result.startsWith("-"));
-  if (slamMade.length >= 1) {
-    strengths.push(`Bid and made ${slamMade.length} slam${plural(slamMade.length)} (${boardList(slamMade)}).`);
-  }
-  const slamDown = r.slams.filter((o) => o.result.startsWith("-"));
-  if (slamDown.length >= 1) {
-    improvements.push(`You went down in ${slamDown.length} slam${plural(slamDown.length)} (${boardList(slamDown)}). Review how you reached the contract and played it.`);
-  }
-
-  if (strengths.length === 0) {
-    const best = r.topBoards[0];
-    strengths.push(
-      best
-        ? `Best result was ${best.pct.toFixed(0)}% on board #${best.board} (${best.contract || "passed out"}).`
-        : "No board results to review yet.",
-    );
-  }
-  if (improvements.length === 0) improvements.push("No further boards flagged for review.");
-
-  r.strengths = strengths;
-  r.improvements = improvements;
-}
-
-function fmtDelta(n: number): string {
-  return (n >= 0 ? "+" : "") + n.toFixed(2);
-}
 function plural(n: number): string {
   return n === 1 ? "" : "s";
 }
-function boardList(outcomes: BoardOutcome[]): string {
-  return outcomes.map((o) => `#${o.board}`).join(", ");
-}
 
-/** Rank every pair in the field by matchpoint average. */
+/**
+ * Rank the pairs, N-S first and then E-W. The two directions hold different
+ * cards, so each is ranked on its own.
+ */
 export function buildLeaderboard(
   boards: Map<number, Board>,
   scored: ScoredResult[],
   directory: PairDirectory,
   pairs: PairId[],
 ): LeaderboardRow[] {
-  const rows: LeaderboardRow[] = [];
-  for (const pair of pairs) {
-    const report = analyzePair(boards, scored, directory, pair);
-    if (!report) continue;
-    rows.push({
-      pair,
+  return (["NS", "EW"] as const).flatMap((side) => {
+    const entries = pairs
+      .filter((pair) => pair.side === side)
+      .map((pair) => analyzePair(boards, scored, directory, pair))
+      .filter((report): report is PairReport => report !== null)
+      // Unrounded, so that only truly equal scores tie.
+      .map((report) => ({
+        report,
+        exact: report.allBoards.reduce((a, o) => a + o.pct, 0) / report.nBoards,
+      }))
+      .sort((a, b) => b.exact - a.exact);
+    const same = (a: number, b: number) => Math.abs(a - b) < 1e-9;
+    return entries.map(({ report, exact }) => ({
+      pair: report.pair,
       names: report.names,
       avgPct: report.avgPct,
       nBoards: report.nBoards,
-    });
+      rank: entries.findIndex((e) => same(e.exact, exact)) + 1,
+      tied: entries.filter((e) => same(e.exact, exact)).length > 1,
+      sideTotal: entries.length,
+    }));
+  });
+}
+
+/** Plain-language notes on anything left out or not fully supported. */
+export function sessionNotices(
+  boards: Map<number, Board>,
+  results: RawResult[],
+  warnings: SessionWarning[],
+): string[] {
+  const notices: string[] = [];
+  if (warnings.includes("sections")) {
+    notices.push(
+      "This file has more than one section. Pairs with the same number are combined, so names and scores may be wrong.",
+    );
   }
-  rows.sort((a, b) => b.avgPct - a.avgPct);
-  return rows;
+  if (warnings.includes("howell")) {
+    notices.push(
+      "Pairs seem to change direction in this event. Each pair’s N-S and E-W boards are reported separately, and names may be wrong.",
+    );
+  }
+  const missing = [...new Set(results.map((r) => r.board))]
+    .filter((n) => !boards.has(n))
+    .sort((a, b) => a - b);
+  if (missing.length > 0) {
+    notices.push(
+      `Left out because the hand record doesn’t have them: board${plural(missing.length)} ${missing.join(", ")}.`,
+    );
+  }
+  const unscored = results.filter((r) => boards.has(r.board) && resultKind(r) === "unscored");
+  if (unscored.length > 0) {
+    const where = [...new Set(unscored.map((r) => r.board))].sort((a, b) => a - b);
+    notices.push(
+      `${unscored.length} result${plural(unscored.length)} left out because no contract and result could be read (board${plural(where.length)} ${where.join(", ")}). Percentages may differ from the official ones.`,
+    );
+  }
+  const played = [...boards.values()].filter((b) => results.some((r) => r.board === b.number));
+  if (played.some((b) => !hasDoubleDummy(b.dd))) {
+    notices.push(
+      "The hand record has no best-play estimates for some or all boards, so tricks can’t be compared there.",
+    );
+  }
+  return notices;
 }

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { decodeSession, encodeSession, type ShareableSession } from "./share";
 import type { Board, DoubleDummy, RawResult, Seat, Strain } from "./types";
-import { DECLARERS, STRAINS } from "./types";
+import { DECLARERS, STRAINS, hasDoubleDummy } from "./types";
 import type { PairDirectory } from "./bws";
 
 function dd(overrides: Partial<Record<Seat, Partial<Record<Strain, number>>>>): DoubleDummy {
@@ -38,10 +38,16 @@ const directory: PairDirectory = {
     ["NS:1", "Alice & Bob"],
     ["EW:5", "Carol & Dan"],
   ]),
+  players: new Map([["NS:1", { N: "Alice", S: "Bob" }]]),
 };
 
 test("encode/decode round-trips a session losslessly", async () => {
-  const session: ShareableSession = { boards, results, directory };
+  const session: ShareableSession = {
+    boards,
+    results,
+    directory,
+    info: { date: "2026-01-02", warnings: ["howell"] },
+  };
   const blob = await encodeSession(session);
   assert.match(blob, /^[A-Za-z0-9_-]+$/); // URL-safe, no padding
   const back = await decodeSession(blob);
@@ -56,8 +62,26 @@ test("encode/decode round-trips a session losslessly", async () => {
   assert.equal(b.dd.E.C, 13);
   assert.deepEqual(back.results, results);
   assert.equal(back.directory.names.get("NS:1"), "Alice & Bob");
+  assert.deepEqual(back.info, { date: "2026-01-02", warnings: ["howell"] });
 });
 
 test("decodeSession rejects a corrupted blob", async () => {
   await assert.rejects(decodeSession("not-a-real-blob"));
+});
+
+test("a missing double-dummy table stays missing", async () => {
+  const bare = new Map([[1, { ...boards.get(1)!, dd: { N: {}, S: {}, E: {}, W: {} } as DoubleDummy }]]);
+  const info = { date: null, warnings: [] };
+  const back = await decodeSession(await encodeSession({ boards: bare, results, directory, info }));
+  assert.equal(hasDoubleDummy(back.boards.get(1)!.dd), false);
+});
+
+test("a link made before dates were added still opens", async () => {
+  // Its double-dummy table is all zeros, which is how a missing one was written.
+  const link =
+    "H4sIAAAAAAAA_6tWKlOyUjDUUVBKAtLR0SCWnxKIyM9LBdNWgRZmet7meo7eXnqBXpYW5gp6enogGQMsACQOxHmlOTmxsUB2EcxQIDKFGW2s4BcCom2VwGryQGpiawHCGkr4igAAAA";
+  const back = await decodeSession(link);
+  assert.deepEqual(back.info, { date: null, warnings: [] });
+  assert.equal(back.results[0].contract, "3 NT");
+  assert.equal(hasDoubleDummy(back.boards.get(1)!.dd), false);
 });

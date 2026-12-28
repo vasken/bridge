@@ -22,7 +22,6 @@ import {
   TriangleAlert,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import {
   Drawer,
   DrawerClose,
@@ -35,37 +34,62 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { parseDeal, parsePbn } from "@/lib/analysis/pbn";
-import { isVulnerable } from "@/lib/analysis/scoring";
+import { parsePbn } from "@/lib/analysis/pbn";
 import { distinctPairs, readBws } from "@/lib/analysis/bws";
 import {
   analyzePair,
   buildLeaderboard,
   scoreResults,
+  sessionNotices,
 } from "@/lib/analysis/analyze";
 import { decodeSession, encodeSession } from "@/lib/analysis/share";
 import type {
   Board,
   BoardOutcome,
-  Hands,
   LeaderboardRow,
   PairId,
   PairReport,
   RawResult,
-  Recommendation,
+  Priority,
+  AreaScore,
+  PlayerReport,
   ScoredResult,
-  Seat,
+  SessionInfo,
   Side,
-  Strain,
 } from "@/lib/analysis/types";
 import type { PairDirectory } from "@/lib/analysis/bws";
+import { BoardDialog } from "./BoardDialog";
+import { TermHelp } from "./TermHelp";
+import {
+  FELT,
+  FILL,
+  GOLD,
+  GOOD,
+  INK,
+  ON_FILL,
+  RED,
+  AREA_META,
+  SEAT_NAME,
+  SIDE_NAME,
+  SOFT,
+  heat,
+  heatText,
+  placeText,
+  points,
+  prettyContract,
+  resultText,
+  thin,
+} from "./display";
 
 interface Analysis {
   boards: Map<number, Board>;
+  /** As read from the file, including rows that could not be scored. */
+  results: RawResult[];
   scored: ScoredResult[];
   directory: PairDirectory;
-  pairs: PairId[];
   leaderboard: LeaderboardRow[];
+  info: SessionInfo;
+  notices: string[];
 }
 
 /** Score + matchpoint a session and build everything the UI reads. */
@@ -73,11 +97,34 @@ function buildAnalysis(
   boards: Map<number, Board>,
   results: RawResult[],
   directory: PairDirectory,
+  info: SessionInfo,
 ): Analysis {
   const scored = scoreResults(boards, results);
-  const pairs = distinctPairs(results);
-  const leaderboard = buildLeaderboard(boards, scored, directory, pairs);
-  return { boards, scored, directory, pairs, leaderboard };
+  if (scored.length === 0) {
+    throw new Error(
+      "These files have no played boards in common. Check that they’re from the same session.",
+    );
+  }
+  const leaderboard = buildLeaderboard(boards, scored, directory, distinctPairs(results));
+  const notices = sessionNotices(boards, results, info.warnings);
+  return { boards, results, scored, directory, leaderboard, info, notices };
+}
+
+const samePair = (a: PairId | null, b: PairId | null) =>
+  a !== null && b !== null && a.side === b.side && a.number === b.number;
+
+/** "Dec 18, 2026", in the reader's own style. */
+function dateText(date: string | null): string | null {
+  const parsed = date ? new Date(`${date}T00:00:00Z`) : null;
+  if (!parsed || Number.isNaN(parsed.getTime())) return null;
+  return parsed.toLocaleDateString(undefined, { dateStyle: "medium", timeZone: "UTC" });
+}
+
+/** Forget a shared session in the address, so a reload doesn't reopen it. */
+function clearSharedUrl() {
+  if (window.location.hash || window.location.search) {
+    window.history.replaceState(null, "", window.location.pathname);
+  }
 }
 
 function pairParam(pair: PairId | null): string {
@@ -89,46 +136,6 @@ function parsePairParam(value: string | null): PairId | null {
   return m ? { side: m[1] as Side, number: Number(m[2]) } : null;
 }
 
-// The colours of the chosen theme (app/theme.css).
-const FELT = "var(--strong)";
-/** Behind something chosen or numbered, with ON_FILL on it. */
-const FILL = "var(--fill)";
-const ON_FILL = "var(--on-colour)";
-const GOLD = "var(--amber)";
-const ON_GOLD = "var(--ink)";
-const INK = "var(--text)";
-const GOOD = "var(--pass)";
-const RED = "var(--sheet-red)";
-/** A colour thinned to `percent`, for lines and washes. */
-const thin = (colour: string, percent: number) =>
-  `color-mix(in srgb, ${colour} ${percent}%, transparent)`;
-/** Quiet text. Amber is too pale to read on white. */
-const SOFT = "var(--text-soft)";
-
-/** Matchpoint heat: oxblood (low) → warm sand (~50%) → felt green (high). */
-function heat(pct: number): string {
-  const t = Math.max(0, Math.min(100, pct)) / 100;
-  const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
-  const oxblood = [8, 54, 42];
-  const sand = [42, 22, 74];
-  const felt = [158, 52, 30];
-  const [h, s, l] =
-    t < 0.5
-      ? oxblood.map((c, i) => lerp(c, sand[i], t / 0.5))
-      : sand.map((c, i) => lerp(c, felt[i], (t - 0.5) / 0.5));
-  return `hsl(${h} ${s}% ${l}%)`;
-}
-
-function heatText(pct: number): string {
-  return pct >= 62 || pct <= 38 ? "rgba(255,255,255,0.94)" : "rgba(28,30,28,0.72)";
-}
-
-function ordinal(n: number): string {
-  const s = ["th", "st", "nd", "rd"];
-  const v = n % 100;
-  return n + (s[(v - 20) % 10] || s[v] || s[0]);
-}
-
 export function AnalysisApp() {
   const [pbnText, setPbnText] = React.useState<string | null>(null);
   const [bwsBytes, setBwsBytes] = React.useState<ArrayBuffer | null>(null);
@@ -136,6 +143,7 @@ export function AnalysisApp() {
   const [bwsName, setBwsName] = React.useState("");
   const [analysis, setAnalysis] = React.useState<Analysis | null>(null);
   const [selected, setSelected] = React.useState<PairId | null>(null);
+  const [openBoard, setOpenBoard] = React.useState<number | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   // True while we hydrate a shared session from the URL hash, so the upload
   // panel doesn't flash before the analysis renders.
@@ -151,14 +159,12 @@ export function AnalysisApp() {
       const bws = readBws(bwsBytes);
       if (bws.results.length === 0)
         throw new Error("No results found in the BWS file.");
-      const built = buildAnalysis(boards, bws.results, bws.directory);
+      const built = buildAnalysis(boards, bws.results, bws.directory, bws.info);
       setAnalysis(built);
       setSelected(built.leaderboard[0]?.pair ?? null);
       setError(null);
       // Drop any stale shared-session hash from a previously opened link.
-      if (window.location.hash) {
-        window.history.replaceState(null, "", window.location.pathname);
-      }
+      clearSharedUrl();
     } catch (err) {
       setAnalysis(null);
       setError(err instanceof Error ? err.message : "Couldn’t read these files. Try selecting them again.");
@@ -188,11 +194,16 @@ export function AnalysisApp() {
         const data = params.get("d");
         if (!data) throw new Error("invalid");
         const session = await decodeSession(data);
-        const built = buildAnalysis(session.boards, session.results, session.directory);
-        setAnalysis(built);
-        setSelected(
-          parsePairParam(params.get("p")) ?? built.leaderboard[0]?.pair ?? null,
+        const built = buildAnalysis(
+          session.boards,
+          session.results,
+          session.directory,
+          session.info,
         );
+        setAnalysis(built);
+        const wanted = parsePairParam(params.get("p"));
+        const row = built.leaderboard.find((r) => samePair(r.pair, wanted));
+        setSelected((row ?? built.leaderboard[0])?.pair ?? null);
         setError(null);
       })
       .catch((err) =>
@@ -224,8 +235,9 @@ export function AnalysisApp() {
     if (!blob) {
       blob = await encodeSession({
         boards: analysis.boards,
-        results: analysis.scored,
+        results: analysis.results,
         directory: analysis.directory,
+        info: analysis.info,
       });
       shareCache.current = { analysis, blob };
     }
@@ -239,10 +251,14 @@ export function AnalysisApp() {
     return `${window.location.origin}${window.location.pathname}#${fragment}`;
   }, [getFragment]);
 
+  // Short links already made for this session, so copying again reuses them.
+  const shortUrls = React.useRef(new Map<string, string>());
   // Short link — stores the session in KV and returns play…/s/<id>.
   const getShortUrl = React.useCallback(async (): Promise<string | null> => {
     const fragment = await getFragment();
     if (!fragment) return null;
+    const made = shortUrls.current.get(fragment);
+    if (made) return made;
     const res = await fetch("/api/share", {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -250,7 +266,9 @@ export function AnalysisApp() {
     });
     if (!res.ok) throw new Error("Short link service unavailable.");
     const { id } = (await res.json()) as { id: string };
-    return `${window.location.origin}/s/${id}`;
+    const url = `${window.location.origin}/s/${id}`;
+    shortUrls.current.set(fragment, url);
+    return url;
   }, [getFragment]);
 
   const report: PairReport | null = React.useMemo(() => {
@@ -260,12 +278,8 @@ export function AnalysisApp() {
 
   // Index of the selected pair in leaderboard order (-1 if none).
   const order = React.useMemo(() => analysis?.leaderboard ?? [], [analysis]);
-  const selectedIndex = selected
-    ? order.findIndex(
-        (r) => r.pair.side === selected.side && r.pair.number === selected.number,
-      )
-    : -1;
-  const rank = selectedIndex < 0 ? null : selectedIndex + 1;
+  const selectedIndex = order.findIndex((r) => samePair(r.pair, selected));
+  const selectedRow = order[selectedIndex] ?? null;
 
   const stepPair = React.useCallback(
     (dir: -1 | 1) => {
@@ -277,19 +291,33 @@ export function AnalysisApp() {
     [order, selectedIndex],
   );
 
-  // Keyboard navigation between pairs (←/→), ignoring text fields.
+  // Boards the selected pair played, for stepping through the open one.
+  const played = React.useMemo(() => report?.allBoards.map((o) => o.board) ?? [], [report]);
+  const openIndex = openBoard === null ? -1 : played.indexOf(openBoard);
+  const stepBoard = React.useCallback(
+    (dir: -1 | 1) => {
+      const next = played[openIndex + dir];
+      if (openIndex >= 0 && next !== undefined) setOpenBoard(next);
+    },
+    [played, openIndex],
+  );
+
+  // ←/→ step through pairs, or through boards while one is open.
   React.useEffect(() => {
     if (!analysis) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
-      const tag = (document.activeElement?.tagName ?? "").toLowerCase();
-      if (tag === "input" || tag === "textarea") return;
+      // With a modifier these belong to the browser, such as Back.
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+      const active = document.activeElement;
+      if (active?.closest("input, textarea, select")) return;
+      if (openIndex < 0 && active?.closest("[role=dialog], [role=menu]")) return;
       e.preventDefault();
-      stepPair(e.key === "ArrowLeft" ? -1 : 1);
+      (openIndex >= 0 ? stepBoard : stepPair)(e.key === "ArrowLeft" ? -1 : 1);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [analysis, stepPair]);
+  }, [analysis, openIndex, stepBoard, stepPair]);
 
   const reset = () => {
     setPbnText(null);
@@ -298,7 +326,25 @@ export function AnalysisApp() {
     setBwsName("");
     setAnalysis(null);
     setSelected(null);
+    setOpenBoard(null);
     setError(null);
+    clearSharedUrl();
+  };
+
+  /** Take the files by extension, whichever box they were given to. */
+  const addFiles = async (files: File[]) => {
+    const isType = (file: File, ext: string) => file.name.toLowerCase().endsWith(ext);
+    const wrong = files.find((f) => !isType(f, ".pbn") && !isType(f, ".bws"));
+    setError(wrong ? `“${wrong.name}” isn’t a .pbn or .bws file.` : null);
+    for (const file of files) {
+      if (isType(file, ".pbn")) {
+        setPbnName(file.name);
+        setPbnText(await file.text());
+      } else if (isType(file, ".bws")) {
+        setBwsName(file.name);
+        setBwsBytes(await file.arrayBuffer());
+      }
+    }
   };
 
   return (
@@ -309,7 +355,13 @@ export function AnalysisApp() {
           <Masthead
             subtitle={
               analysis
-                ? `${analysis.leaderboard.length} pairs · ${analysis.boards.size} boards`
+                ? [
+                    dateText(analysis.info.date),
+                    `${analysis.leaderboard.length} pairs`,
+                    `${analysis.boards.size} boards`,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")
                 : "Post-session review"
             }
             actions={
@@ -346,6 +398,20 @@ export function AnalysisApp() {
             </p>
           )}
 
+          {analysis && analysis.notices.length > 0 && (
+            <ul
+              className="mt-4 space-y-1.5 rounded-xl border p-4 text-sm leading-relaxed"
+              style={{ borderColor: thin(GOLD, 60), background: thin(GOLD, 12) }}
+            >
+              {analysis.notices.map((notice) => (
+                <li key={notice} className="flex gap-2">
+                  <TriangleAlert className="mt-1 size-3.5 shrink-0" aria-hidden="true" />
+                  {notice}
+                </li>
+              ))}
+            </ul>
+          )}
+
           {!analysis ? (
             importing ? (
               <ImportingPanel />
@@ -354,16 +420,7 @@ export function AnalysisApp() {
                 pbnName={pbnName}
                 bwsName={bwsName}
                 error={error}
-                onPbn={async (file) => {
-                  setError(null);
-                  setPbnName(file.name);
-                  setPbnText(await file.text());
-                }}
-                onBws={async (file) => {
-                  setError(null);
-                  setBwsName(file.name);
-                  setBwsBytes(await file.arrayBuffer());
-                }}
+                onFiles={addFiles}
               />
             )
           ) : (
@@ -377,32 +434,40 @@ export function AnalysisApp() {
               />
               <div className="min-w-0">
                 {/* Mobile: sticky pair bar + bottom-sheet roster */}
-                {report && (
+                {selectedRow && (
                   <MobilePairBar
-                    pair={report.pair}
-                    names={report.names}
-                    avgPct={report.avgPct}
-                    rank={rank}
-                    total={analysis.leaderboard.length}
+                    row={selectedRow}
                     canPrev={selectedIndex > 0}
                     canNext={selectedIndex >= 0 && selectedIndex < order.length - 1}
                     onStep={stepPair}
                     onOpenRoster={() => setRosterOpen(true)}
                   />
                 )}
-                {report ? (
+                {report && selectedRow ? (
                   <ReportView
                     report={report}
-                    rank={rank}
-                    total={analysis.leaderboard.length}
-                    boards={analysis.boards}
-                    scored={analysis.scored}
+                    place={placeText(selectedRow)}
+                    onOpen={setOpenBoard}
                   />
                 ) : (
                   <p className="text-sm text-muted-foreground">Select a pair.</p>
                 )}
               </div>
             </div>
+          )}
+
+          {analysis && selected && (
+            <BoardDialog
+              onClose={() => setOpenBoard(null)}
+              onStep={stepBoard}
+              canPrev={openIndex > 0}
+              canNext={openIndex >= 0 && openIndex < played.length - 1}
+              board={openIndex < 0 ? null : analysis.boards.get(played[openIndex]) ?? null}
+              outcome={report?.allBoards[openIndex] ?? null}
+              results={analysis.scored.filter((r) => r.board === openBoard)}
+              directory={analysis.directory}
+              pair={selected}
+            />
           )}
 
           <RosterSheet
@@ -489,6 +554,23 @@ function GhostButton({
   );
 }
 
+/**
+ * Copy text that is still being fetched. Safari only allows this if the
+ * clipboard is asked straight from the click, so call it before any await.
+ */
+async function copyWhenReady(text: Promise<string>): Promise<void> {
+  if (typeof ClipboardItem !== "undefined" && navigator.clipboard?.write) {
+    try {
+      const blob = text.then((t) => new Blob([t], { type: "text/plain" }));
+      await navigator.clipboard.write([new ClipboardItem({ "text/plain": blob })]);
+      return;
+    } catch {
+      // Some browsers don't accept a promise here; try the plain way.
+    }
+  }
+  await navigator.clipboard.writeText(await text);
+}
+
 function CopyLinkButton({
   resolve,
   fallback,
@@ -515,19 +597,21 @@ function CopyLinkButton({
   const onClick = async () => {
     if (state === "busy") return;
     setState("busy");
-    let outcome: "done" | "fell-back" | "error" = "error";
-    try {
-      let url: string | null = null;
+    let outcome: "done" | "fell-back" | "error" = "done";
+    const link = (async () => {
+      let url: string | null;
       try {
         url = await resolve();
-        outcome = "done";
       } catch (err) {
         if (!fallback) throw err;
         url = await fallback();
         outcome = "fell-back";
       }
       if (!url) throw new Error("no url");
-      await navigator.clipboard.writeText(url);
+      return url;
+    })();
+    try {
+      await copyWhenReady(link);
     } catch {
       outcome = "error";
     }
@@ -585,62 +669,20 @@ function ImportingPanel() {
   );
 }
 
-function TermHelp({
-  label,
-  help,
-  align = "start",
-}: {
-  label: React.ReactNode;
-  help: string;
-  align?: "start" | "center" | "end";
-}) {
-  return (
-    <span className="inline-flex min-w-0 items-center gap-1.5">
-      <span>{label}</span>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <button
-            type="button"
-            aria-label={`What ${typeof label === "string" ? label : "this term"} means`}
-            className="cr-no-print inline-grid size-4 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-1"
-          >
-            <Info className="size-3" aria-hidden="true" />
-          </button>
-        </TooltipTrigger>
-        <TooltipContent
-          align={align}
-          className="max-w-64 border-border bg-card font-sans text-[11px] leading-relaxed text-foreground"
-        >
-          {help}
-        </TooltipContent>
-      </Tooltip>
-    </span>
-  );
-}
-
 /* ── Upload ──────────────────────────────────────────────────────────── */
 
 function UploadPanel({
   pbnName,
   bwsName,
   error,
-  onPbn,
-  onBws,
+  onFiles,
 }: {
   pbnName: string;
   bwsName: string;
   error: string | null;
-  onPbn: (file: File) => void;
-  onBws: (file: File) => void;
+  onFiles: (files: File[]) => void;
 }) {
   const [dragOver, setDragOver] = React.useState(false);
-  const route = (files: FileList | File[]) => {
-    for (const file of Array.from(files)) {
-      const name = file.name.toLowerCase();
-      if (name.endsWith(".pbn")) onPbn(file);
-      else if (name.endsWith(".bws")) onBws(file);
-    }
-  };
   return (
     <section
       onDragOver={(e) => {
@@ -654,7 +696,7 @@ function UploadPanel({
       onDrop={(e) => {
         e.preventDefault();
         setDragOver(false);
-        if (e.dataTransfer.files.length) route(e.dataTransfer.files);
+        if (e.dataTransfer.files.length) onFiles(Array.from(e.dataTransfer.files));
       }}
       className={cn(
         "cr-rise mx-auto mt-12 max-w-2xl rounded-2xl border p-8 text-center transition-all sm:p-12",
@@ -682,11 +724,12 @@ function UploadPanel({
         Files stay in your browser unless you share a link.
       </p>
       <div className="mt-7 grid gap-3 sm:grid-cols-2">
-        <FileDrop label="Hand record" hint=".pbn" accept=".pbn" fileName={pbnName} onFile={onPbn} />
-        <FileDrop label="Scoring file" hint=".bws" accept=".bws,.BWS" fileName={bwsName} onFile={onBws} />
+        <FileDrop label="Hand record" hint=".pbn" accept=".pbn" fileName={pbnName} onFiles={onFiles} />
+        <FileDrop label="Scoring file" hint=".bws" accept=".bws,.BWS" fileName={bwsName} onFiles={onFiles} />
       </div>
       {error && (
         <p
+          role="alert"
           className="mt-5 rounded-lg px-4 py-3 text-sm"
           style={{ background: thin(RED, 8), color: RED }}
         >
@@ -702,13 +745,13 @@ function FileDrop({
   hint,
   accept,
   fileName,
-  onFile,
+  onFiles,
 }: {
   label: string;
   hint: string;
   accept: string;
   fileName: string;
-  onFile: (file: File) => void;
+  onFiles: (files: File[]) => void;
 }) {
   const id = React.useId();
   const [dragOver, setDragOver] = React.useState(false);
@@ -725,8 +768,7 @@ function FileDrop({
         e.preventDefault();
         e.stopPropagation();
         setDragOver(false);
-        const file = e.dataTransfer.files?.[0];
-        if (file) onFile(file);
+        if (e.dataTransfer.files.length) onFiles(Array.from(e.dataTransfer.files));
       }}
       className={cn(
         "group flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border border-dashed bg-[var(--raise)] px-4 py-7 text-center transition-colors",
@@ -758,8 +800,8 @@ function FileDrop({
         accept={accept}
         className="sr-only"
         onChange={(e) => {
-          const file = e.target.files?.[0];
-          if (file) onFile(file);
+          if (e.target.files?.length) onFiles(Array.from(e.target.files));
+          e.target.value = ""; // So the same file can be chosen again.
         }}
       />
     </label>
@@ -786,21 +828,19 @@ function Roster({
   const [query, setQuery] = React.useState("");
   const [side, setSide] = React.useState<"ALL" | Side>("ALL");
 
-  const filtered = rows
-    .map((row, i) => ({ row, rank: i + 1 }))
-    .filter(({ row }) => {
-      if (side !== "ALL" && row.pair.side !== side) return false;
-      const q = query.trim().toLowerCase();
-      if (!q) return true;
-      return (
-        row.names.toLowerCase().includes(q) ||
-        `${row.pair.side}${row.pair.number}`.toLowerCase().includes(q)
-      );
-    });
+  const filtered = rows.filter((row) => {
+    if (side !== "ALL" && row.pair.side !== side) return false;
+    const q = query.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      row.names.toLowerCase().includes(q) ||
+      `${row.pair.side}${row.pair.number}`.toLowerCase().includes(q)
+    );
+  });
 
   return (
     <aside
-      className={cn("cr-rise lg:sticky lg:top-6 lg:self-start", className)}
+      className={cn("cr-rise lg:sticky lg:top-[72px] lg:self-start", className)}
       style={{ animationDelay: "60ms" }}
     >
       {!hideTitle && (
@@ -845,11 +885,21 @@ function Roster({
       </div>
 
       <ul className={cn("space-y-px overflow-y-auto pr-1", listMax)}>
-        {filtered.map(({ row, rank }) => {
-          const isSel =
-            selected?.side === row.pair.side && selected?.number === row.pair.number;
+        {filtered.map((row, i) => {
+          const isSel = samePair(row.pair, selected);
+          const { rank } = row;
           return (
             <li key={`${row.pair.side}${row.pair.number}`}>
+              {row.pair.side !== filtered[i - 1]?.pair.side && (
+                <h3
+                  className={cn(
+                    "px-2 pb-1 font-mono text-[11px] uppercase tracking-wider text-muted-foreground",
+                    i > 0 && "pt-4",
+                  )}
+                >
+                  {SIDE_NAME[row.pair.side]}
+                </h3>
+              )}
               <button
                 type="button"
                 onClick={() => onSelect(row.pair)}
@@ -919,26 +969,19 @@ function Roster({
 /* ── Mobile: sticky pair bar + bottom-sheet roster ───────────────────── */
 
 function MobilePairBar({
-  pair,
-  names,
-  avgPct,
-  rank,
-  total,
+  row,
   canPrev,
   canNext,
   onStep,
   onOpenRoster,
 }: {
-  pair: PairId;
-  names: string;
-  avgPct: number;
-  rank: number | null;
-  total: number;
+  row: LeaderboardRow;
   canPrev: boolean;
   canNext: boolean;
   onStep: (dir: -1 | 1) => void;
   onOpenRoster: () => void;
 }) {
+  const { pair, names, avgPct, rank } = row;
   return (
     <div
       className="cr-no-print sticky top-[52px] z-[9] -mx-4 mb-6 flex items-center gap-2 border-b px-4 py-2.5 sm:-mx-8 sm:px-8 lg:hidden"
@@ -959,7 +1002,7 @@ function MobilePairBar({
           className="grid size-8 shrink-0 place-items-center rounded-full font-mono text-xs font-semibold tabular-nums"
           style={{ background: FILL, color: ON_FILL }}
         >
-          {rank ?? "–"}
+          {rank}
         </span>
         <span className="min-w-0 flex-1">
           <span className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
@@ -967,7 +1010,7 @@ function MobilePairBar({
               {pair.side}
               {pair.number}
             </span>
-            {rank && <span>· {ordinal(rank)} of {total}</span>}
+            <span>· {placeText(row)}</span>
             <ChevronDown className="size-3 opacity-60" />
           </span>
           <span className="block truncate font-display text-base leading-tight" style={{ color: INK }}>
@@ -982,11 +1025,11 @@ function MobilePairBar({
         </span>
       </button>
       <div className="flex shrink-0 items-center overflow-hidden rounded-full border" style={{ borderColor: thin(FELT, 25) }}>
-        <Stepper label="Higher-ranked pair" disabled={!canPrev} onClick={() => onStep(-1)}>
+        <Stepper label="Previous pair" disabled={!canPrev} onClick={() => onStep(-1)}>
           <ChevronLeft className="size-4" />
         </Stepper>
         <span className="h-5 w-px" style={{ background: thin(FELT, 20) }} />
-        <Stepper label="Lower-ranked pair" disabled={!canNext} onClick={() => onStep(1)}>
+        <Stepper label="Next pair" disabled={!canNext} onClick={() => onStep(1)}>
           <ChevronRight className="size-4" />
         </Stepper>
       </div>
@@ -1062,45 +1105,24 @@ function RosterSheet({
 
 /* ── Report ──────────────────────────────────────────────────────────── */
 
-function verdict(pct: number): string {
-  if (pct >= 58) return "Well above the field average.";
-  if (pct >= 52) return "Above the field average.";
-  if (pct >= 48) return "Close to the field average.";
-  return "Below the field average.";
+/** Wide enough that a normal swing in one session isn't called a trend. */
+function verdict(pct: number, margin: number): string {
+  const gap = pct - 50;
+  if (Math.abs(gap) < margin) return "Close to the field average for one session.";
+  if (gap > 0) return gap >= 2 * margin ? "Well above the field average." : "Above the field average.";
+  return gap <= -2 * margin ? "Well below the field average." : "Below the field average.";
 }
 
 function ReportView({
   report,
-  rank,
-  total,
-  boards,
-  scored,
+  place,
+  onOpen,
 }: {
   report: PairReport;
-  rank: number | null;
-  total: number;
-  boards: Map<number, Board>;
-  scored: ScoredResult[];
+  /** Such as "1st of 12 N-S". */
+  place: string;
+  onOpen: (board: number) => void;
 }) {
-  const delta = report.declarerDeltaAvg;
-  const [openBoard, setOpenBoard] = React.useState<number | null>(null);
-
-  const openData = openBoard === null ? null : boards.get(openBoard) ?? null;
-  const openOutcome =
-    openBoard === null
-      ? null
-      : report.allBoards.find((o) => o.board === openBoard) ?? null;
-  const openRow =
-    openBoard === null
-      ? undefined
-      : scored.find(
-          (r) =>
-            r.board === openBoard &&
-            (report.pair.side === "NS"
-              ? r.pairNS === report.pair.number
-              : r.pairEW === report.pair.number),
-        );
-
   return (
     <div key={`${report.pair.side}${report.pair.number}`} className="space-y-7">
       {/* Hero */}
@@ -1112,20 +1134,14 @@ function ReportView({
                 Pair {report.pair.side}
                 {report.pair.number}
               </span>
-              {rank && (
-                <>
-                  <span style={{ color: thin(INK, 30) }}>·</span>
-                  <span style={{ color: FELT }}>
-                    {ordinal(rank)} of {total}
-                  </span>
-                </>
-              )}
+              <span style={{ color: thin(INK, 30) }}>·</span>
+              <span style={{ color: FELT }}>{place}</span>
             </div>
             <h2 className="mt-1.5 font-display text-4xl font-medium leading-tight" style={{ color: INK }}>
               {report.names}
             </h2>
             <p className="mt-1 text-sm italic text-muted-foreground">
-              {verdict(report.avgPct)}
+              {verdict(report.avgPct, report.margin)}
             </p>
           </div>
           <div className="text-right">
@@ -1139,7 +1155,7 @@ function ReportView({
             <div className="mt-1 font-mono text-[10px] uppercase tracking-[0.2em] text-muted-foreground">
               <TermHelp
                 label="Average board score"
-                help="Your average percentage across the boards you played. Around 50% is average for the field; higher is better."
+                help={`Your average percentage across the boards you played. Around 50% is average for the field; higher is better. One session can easily swing by ${report.margin.toFixed(0)} points either way.`}
                 align="end"
               />
             </div>
@@ -1150,70 +1166,15 @@ function ReportView({
 
       <ReadingGuide />
 
-      {/* Skill pillars */}
-      <section className="cr-rise grid gap-4 sm:grid-cols-3" style={{ animationDelay: "80ms" }}>
-        <Pillar
-          label="When declaring"
-          value={report.declaringPct}
-          sub={`${report.boardsDeclared} boards declared`}
-          help="Average board score on hands where your side was declarer."
-        />
-        <Pillar
-          label="When defending"
-          value={report.defendingPct}
-          sub={`${report.boardsDefended} boards defended`}
-          help="Average board score on hands where the opponents declared."
-        />
-        <Pillar
-          label="Tricks gained/lost"
-          value={delta === null ? null : 50 + delta * 22}
-          display={delta === null ? "—" : `${delta >= 0 ? "+" : ""}${delta.toFixed(2)}`}
-          sub="vs. best-play estimate"
-          help="Average tricks above or below the best-play estimate on boards you declared. Positive means extra tricks; negative means missed tricks."
-        />
-      </section>
+      <WorkOn priorities={report.priorities} outcomes={report.allBoards} onOpen={onOpen} />
 
-      {/* Prioritized recommendations — what cost the most matchpoints */}
-      <Recommendations recs={report.recommendations} onOpen={setOpenBoard} />
+      <ScoreParts areas={report.areas} unsplit={report.unsplit} avgPct={report.avgPct} />
 
-      {/* Board-by-board heatmap */}
-      <BoardStrip outcomes={report.allBoards} onOpen={setOpenBoard} />
+      <BoardStrip outcomes={report.allBoards} onOpen={onOpen} />
 
-      {/* Strengths & improvements */}
-      <section className="cr-rise grid gap-4 md:grid-cols-2" style={{ animationDelay: "120ms" }}>
-        <Callout title="What went well" tone="good" items={report.strengths} />
-        <Callout title="What to review" tone="warn" items={report.improvements} />
-      </section>
+      <Players players={report.players} onOpen={onOpen} />
 
-      {/* Scorecards */}
-      {report.misplays.length > 0 && (
-        <Scorecard title="Declarer play: tricks below the estimate" outcomes={report.misplays} delta onOpen={setOpenBoard} />
-      )}
-      {report.defenseSlips.length > 0 && (
-        <Scorecard title="Defense: extra tricks for declarer" outcomes={report.defenseSlips} delta onOpen={setOpenBoard} />
-      )}
-      {report.setContracts.length > 0 && (
-        <Scorecard title="Contracts that went down" outcomes={report.setContracts} onOpen={setOpenBoard} />
-      )}
-      {report.missedGames.length > 0 && (
-        <Scorecard title="Partscores where a game was makeable" outcomes={report.missedGames} onOpen={setOpenBoard} />
-      )}
-
-      <details className="cr-rise overflow-hidden rounded-xl border" style={{ borderColor: thin(FELT, 18) }}>
-        <summary className="cursor-pointer bg-[var(--raise)] px-4 py-3 font-display text-base" style={{ color: INK }}>
-          All {report.nBoards} boards
-        </summary>
-        <Scorecard outcomes={report.allBoards} flat showRole onOpen={setOpenBoard} />
-      </details>
-
-      <BoardDealDialog
-        open={openBoard !== null}
-        onClose={() => setOpenBoard(null)}
-        board={openData}
-        outcome={openOutcome}
-        row={openRow}
-        pairSide={report.pair.side}
-      />
+      <BoardTable report={report} onOpen={onOpen} />
 
       <p className="flex items-start gap-2 border-t pt-4 text-xs leading-relaxed text-muted-foreground" style={{ borderColor: thin(FELT, 15) }}>
         <Info className="mt-0.5 size-3.5 shrink-0" style={{ color: SOFT }} />
@@ -1230,15 +1191,16 @@ function ReadingGuide() {
     "50% is average for the field.",
     "Green means a higher board score; red means a lower one.",
     "Tricks +/- compares your result with the best-play estimate for that contract.",
+    "Points show how much something added to or took off a 50% score.",
     "Select a board to see the deal and compare results.",
   ];
 
   return (
-    <section
+    <details
       className="cr-rise rounded-xl border bg-[var(--raise)] p-4"
       style={{ animationDelay: "70ms", borderColor: thin(FELT, 18) }}
     >
-      <div className="flex items-center gap-2">
+      <summary className="flex cursor-pointer items-center gap-2">
         <Info className="size-4 shrink-0" style={{ color: SOFT }} aria-hidden="true" />
         <h3
           className="font-mono text-[11px] font-medium uppercase tracking-[0.18em]"
@@ -1246,7 +1208,8 @@ function ReadingGuide() {
         >
           Reading your results
         </h3>
-      </div>
+        <ChevronDown className="ml-auto size-4 opacity-60" aria-hidden="true" />
+      </summary>
       <ul className="mt-3 grid gap-2 text-sm leading-relaxed text-muted-foreground sm:grid-cols-2">
         {points.map((point) => (
           <li key={point} className="flex gap-2">
@@ -1258,139 +1221,273 @@ function ReadingGuide() {
           </li>
         ))}
       </ul>
-    </section>
+    </details>
   );
 }
 
-function Pillar({
-  label,
-  value,
-  display,
-  sub,
-  help,
-}: {
-  label: string;
-  value: number | null;
-  display?: string;
-  sub: string;
-  help?: string;
-}) {
-  const clamped = value === null ? 0 : Math.max(0, Math.min(100, value));
+function SectionHead({ title, children }: { title: string; children?: React.ReactNode }) {
   return (
-    <div className="rounded-xl border bg-[var(--raise)] p-4" style={{ borderColor: thin(FELT, 18) }}>
-      <div className="flex items-baseline justify-between">
-        <span className="font-mono text-[11px] uppercase tracking-[0.18em]" style={{ color: FELT }}>
-          {help ? <TermHelp label={label} help={help} /> : label}
+    <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+      <h3 className="font-display text-lg font-medium" style={{ color: INK }}>
+        {title}
+      </h3>
+      {children && (
+        <span className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+          {children}
         </span>
-        <span className="font-display text-2xl font-medium tabular-nums" style={{ color: value === null ? thin(INK, 30) : INK }}>
-          {display ?? (value === null ? "—" : value.toFixed(1))}
-        </span>
-      </div>
-      <div className="cr-bar mt-3 h-1.5 overflow-hidden rounded-full" style={{ background: thin(FELT, 10) }}>
-        <span
-          className="block h-full rounded-full"
-          style={{ width: `${clamped}%`, background: heat(clamped) }}
-        />
-      </div>
-      <p className="mt-2 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
-        {sub}
-      </p>
+      )}
     </div>
   );
 }
 
-function Recommendations({
-  recs,
+/** One board and the reason it cost points. */
+function BoardReason({
+  outcome,
+  text,
+  cost,
   onOpen,
 }: {
-  recs: Recommendation[];
+  outcome: BoardOutcome;
+  text: string;
+  /** Points lost on the board, as a negative number. */
+  cost: number;
   onOpen: (board: number) => void;
 }) {
-  if (recs.length === 0) {
-    return (
-      <section
-        className="cr-rise rounded-xl border bg-[var(--raise)] p-5"
-        style={{ animationDelay: "110ms", borderColor: thin(FELT, 18) }}
-      >
-        <h3 className="font-display text-lg font-medium" style={{ color: INK }}>
-          Where the points went
-        </h3>
-        <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">
-          No below-average boards matched the categories checked here. You can
-          still select any board below to review the deal.
-        </p>
-      </section>
-    );
-  }
   return (
-    <section className="cr-rise" style={{ animationDelay: "110ms" }}>
-      <div className="mb-2 flex items-baseline justify-between">
-        <h3 className="font-display text-lg font-medium" style={{ color: INK }}>
-          Where the points went
-        </h3>
-        <span className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
-          <TermHelp
-            label="Largest score gaps first"
-            help="Each below-average board is grouped once. The percentage shows how much those boards lowered your session average compared with a 50% score."
-            align="end"
-          />
+    <li>
+      <button
+        type="button"
+        onClick={() => onOpen(outcome.board)}
+        className="flex w-full items-start gap-3 rounded-lg px-2 py-2 text-left outline-none transition-colors hover:bg-accent/[0.06] focus-visible:ring-2 focus-visible:ring-accent"
+      >
+        <span className="w-20 shrink-0 font-mono text-xs leading-relaxed" style={{ color: FELT }}>
+          <span className="block font-semibold underline decoration-dotted underline-offset-4">
+            Board {outcome.board}
+          </span>
+          <span className="block text-muted-foreground">{points(cost, 0)} pts</span>
         </span>
-      </div>
-      <ol className="space-y-3">
-        {recs.map((rec, i) => (
+        <span className="min-w-0 flex-1 text-sm leading-relaxed" style={{ color: INK }}>
+          {text}
+        </span>
+      </button>
+    </li>
+  );
+}
+
+/** The one or two areas to practice, with the boards that show why. */
+function WorkOn({
+  priorities,
+  outcomes,
+  onOpen,
+}: {
+  priorities: Priority[];
+  outcomes: BoardOutcome[];
+  onOpen: (board: number) => void;
+}) {
+  // With no pattern there can still be single boards worth a look.
+  const single = outcomes
+    .flatMap((outcome) => [
+      { outcome, note: outcome.contractNote, cost: outcome.contractPts ?? 0 },
+      { outcome, note: outcome.playNote, cost: outcome.playPts ?? 0 },
+    ])
+    .filter((c) => c.note !== null && c.note.kind !== "normal")
+    .sort((a, b) => a.cost - b.cost)
+    .slice(0, 3);
+  const card = "rounded-xl border bg-[var(--raise)] p-4";
+  const line = { borderColor: thin(FELT, 18), borderLeft: `3px solid ${GOLD}` };
+
+  return (
+    <section className="cr-rise" style={{ animationDelay: "80ms" }}>
+      <SectionHead title="Work on this" />
+      {priorities.length === 0 ? (
+        <div className={card} style={line}>
+          <p className="text-sm leading-relaxed" style={{ color: INK }}>
+            No clear pattern to work on this session.
+            {single.length > 0 && " These boards cost the most:"}
+          </p>
+          <ul className="mt-2">
+            {single.map(({ outcome, note, cost }) => (
+              <BoardReason
+                key={`${outcome.board}-${note!.text}`}
+                outcome={outcome}
+                text={note!.text}
+                cost={cost}
+                onOpen={onOpen}
+              />
+            ))}
+          </ul>
+        </div>
+      ) : (
+        <ol className="space-y-3">
+          {priorities.map((p, i) => (
+            <li key={p.area} className={card} style={line}>
+              <div className="flex items-start justify-between gap-4">
+                <div className="flex items-start gap-3">
+                  <span
+                    className="grid size-7 shrink-0 place-items-center rounded-full font-mono text-sm font-semibold tabular-nums"
+                    style={{ background: FILL, color: ON_FILL }}
+                  >
+                    {i + 1}
+                  </span>
+                  <div>
+                    <h4 className="font-display text-base font-medium" style={{ color: INK }}>
+                      {AREA_META[p.area].label}
+                    </h4>
+                    <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{p.advice}</p>
+                  </div>
+                </div>
+                <div className="shrink-0 text-right">
+                  <div
+                    className="font-display text-2xl font-medium leading-none tabular-nums"
+                    style={{ color: RED }}
+                  >
+                    {points(p.net)}
+                  </div>
+                  <div className="mt-1 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+                    on your average
+                  </div>
+                </div>
+              </div>
+              <ul className="mt-2 sm:pl-8">
+                {p.boards.map((b) => (
+                  <BoardReason
+                    key={b.outcome.board}
+                    outcome={b.outcome}
+                    text={b.note.text}
+                    cost={b.points}
+                    onOpen={onOpen}
+                  />
+                ))}
+              </ul>
+            </li>
+          ))}
+        </ol>
+      )}
+    </section>
+  );
+}
+
+/** The four areas, as points above or below an average session. */
+function ScoreParts({
+  areas,
+  unsplit,
+  avgPct,
+}: {
+  areas: AreaScore[];
+  unsplit: number;
+  avgPct: number;
+}) {
+  const scale = Math.max(10, ...areas.map((a) => Math.abs(a.net)));
+  return (
+    <section className="cr-rise" style={{ animationDelay: "100ms" }}>
+      <SectionHead title="Where your score came from">
+        <TermHelp
+          label={`From 50% to ${avgPct.toFixed(1)}%`}
+          help="These parts add up to the gap between 50% and your average. Contract parts are what a contract usually scores with the tricks this field takes; play parts are what you gained or lost beyond that."
+          align="end"
+        />
+      </SectionHead>
+      <ul className="grid gap-3 sm:grid-cols-2">
+        {areas.map(({ area, boards, net }) => (
           <li
-            key={rec.category}
+            key={area}
             className="rounded-xl border bg-[var(--raise)] p-4"
-            style={{ borderColor: thin(FELT, 18), borderLeft: `3px solid ${GOLD}` }}
+            style={{ borderColor: thin(FELT, 18) }}
           >
-            <div className="flex items-start justify-between gap-4">
-              <div className="flex items-start gap-3">
-                <span
-                  className="grid size-7 shrink-0 place-items-center rounded-full font-mono text-sm font-semibold tabular-nums"
-                  style={{ background: FILL, color: ON_FILL }}
-                >
-                  {i + 1}
-                </span>
-                <div>
-                  <h4 className="font-display text-base font-medium" style={{ color: INK }}>
-                    {rec.title}
-                  </h4>
-                  <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
-                    {rec.advice}
-                  </p>
-                </div>
-              </div>
-              <div className="shrink-0 text-right">
-                <div
-                  className="font-display text-2xl font-medium leading-none tabular-nums"
-                  style={{ color: RED }}
-                >
-                  −{rec.sessionImpact.toFixed(1)}%
-                </div>
-                <div className="mt-1 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
-                  off your average · {rec.boards.length} board
-                  {rec.boards.length === 1 ? "" : "s"}
-                </div>
-              </div>
+            <div className="flex items-baseline justify-between gap-3">
+              <span className="text-sm font-medium" style={{ color: INK }}>
+                {AREA_META[area].label}
+              </span>
+              <span className="font-display text-2xl font-medium tabular-nums" style={{ color: INK }}>
+                {boards === 0 ? "—" : points(net)}
+              </span>
             </div>
-            <div className="mt-3 flex flex-wrap gap-1.5">
-              {rec.boards.map((o) => (
-                <button
-                  type="button"
-                  key={o.board}
-                  onClick={() => onOpen(o.board)}
-                  title={`Board ${o.board} · ${o.contract || "passed out"} ${o.result} · ${o.pct.toFixed(0)}%`}
-                  className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 font-mono text-[11px] tabular-nums outline-none transition-transform hover:scale-105 focus-visible:ring-2 focus-visible:ring-offset-1"
-                  style={{ background: heat(o.pct), color: heatText(o.pct) }}
-                >
-                  <span className="opacity-80">#{o.board}</span>
-                  <span className="font-semibold">{o.pct.toFixed(0)}%</span>
-                </button>
-              ))}
+            <div
+              className="cr-bar relative mt-2 h-1.5 overflow-hidden rounded-full"
+              style={{ background: thin(FELT, 10) }}
+              aria-hidden="true"
+            >
+              <span
+                className="absolute inset-y-0"
+                style={{
+                  width: `${(Math.abs(net) / scale) * 50}%`,
+                  ...(net < 0 ? { right: "50%" } : { left: "50%" }),
+                  background: net < 0 ? RED : GOOD,
+                }}
+              />
+              <span className="absolute inset-y-0 left-1/2 w-px" style={{ background: thin(INK, 40) }} />
             </div>
+            <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
+              {AREA_META[area].what} {boards} board{boards === 1 ? "" : "s"}.
+            </p>
           </li>
         ))}
-      </ol>
+      </ul>
+      {Math.abs(unsplit) >= 0.05 && (
+        <p className="mt-2 text-xs text-muted-foreground">
+          {points(unsplit)} came from boards without enough information to split.
+        </p>
+      )}
+    </section>
+  );
+}
+
+/** How each partner did as declarer. */
+function Players({
+  players,
+  onOpen,
+}: {
+  players: PlayerReport[];
+  onOpen: (board: number) => void;
+}) {
+  return (
+    <section className="cr-rise" style={{ animationDelay: "110ms" }}>
+      <SectionHead title="Each partner as declarer" />
+      <ul className="grid gap-3 sm:grid-cols-2">
+        {players.map((p) => (
+          <li
+            key={p.seat}
+            className="rounded-xl border bg-[var(--raise)] p-4"
+            style={{ borderColor: thin(FELT, 18) }}
+          >
+            <h4 className="font-display text-base font-medium" style={{ color: INK }}>
+              {p.name ?? "Unnamed"}{" "}
+              <span className="font-sans text-xs text-muted-foreground">{SEAT_NAME[p.seat]}</span>
+            </h4>
+            <dl className="mt-3 grid grid-cols-3 gap-2">
+              {[
+                { term: "Declared", value: String(p.declared) },
+                { term: "Tricks +/-", value: p.deltaAvg === null ? "—" : points(p.deltaAvg) },
+                { term: "Board %", value: p.pct === null ? "—" : `${p.pct.toFixed(0)}%` },
+              ].map(({ term, value }) => (
+                <div key={term}>
+                  <dt className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+                    {term}
+                  </dt>
+                  <dd className="font-display text-xl font-medium tabular-nums" style={{ color: INK }}>
+                    {value}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+            {p.costliest?.playNote && (
+              <ul className="-mx-2 mt-2">
+                <BoardReason
+                  outcome={p.costliest}
+                  text={p.costliest.playNote.text}
+                  cost={p.costliest.playPts!}
+                  onOpen={onOpen}
+                />
+              </ul>
+            )}
+          </li>
+        ))}
+      </ul>
+      <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
+        Tricks +/- is the average per board against the best-play estimate. With this few boards
+        each, treat a difference between partners as a hint. Defense isn’t split by player because
+        the scoring file doesn’t give enough detail. Names follow the starting seats.
+      </p>
     </section>
   );
 }
@@ -1429,15 +1526,15 @@ function BoardStrip({
             key={o.board}
             aria-label={`Board ${o.board}: ${o.pct.toFixed(0)}%, ${roleText[o.role]}`}
             onClick={() => onOpen(o.board)}
-            title={`Board ${o.board} · ${o.contract || "passed out"} ${o.result} · ${roleText[o.role]} · ${o.pct.toFixed(0)}%`}
+            title={`Board ${o.board} · ${resultText(o)} · ${roleText[o.role]} · ${o.pct.toFixed(0)}%`}
             className="flex h-11 w-11 flex-col items-center justify-center rounded-md outline-none transition-transform hover:scale-110 focus-visible:ring-2 focus-visible:ring-offset-1"
             style={{ background: heat(o.pct), color: heatText(o.pct) }}
           >
-            <span className="font-mono text-[9px] opacity-80">{o.board}</span>
+            <span className="font-mono text-[10px]">{o.board}</span>
             <span className="font-mono text-xs font-semibold tabular-nums">
               {o.pct.toFixed(0)}
             </span>
-            <span className="text-[8px] leading-none opacity-70">{roleMark[o.role]}</span>
+            <span className="text-[9px] leading-none">{roleMark[o.role]}</span>
           </button>
         ))}
       </div>
@@ -1445,436 +1542,135 @@ function BoardStrip({
   );
 }
 
-function Callout({
-  title,
-  tone,
-  items,
-}: {
-  title: string;
-  tone: "good" | "warn";
-  items: string[];
-}) {
-  const accent = tone === "good" ? GOOD : GOLD;
-  const Icon = tone === "good" ? Check : TriangleAlert;
-  return (
-    <div
-      className="rounded-xl border bg-[var(--raise)] p-5"
-      style={{ borderColor: thin(FELT, 18), borderLeft: `3px solid ${accent}` }}
-    >
-      <div className="mb-3 flex items-center gap-2">
-        <span className="grid size-6 place-items-center rounded-full" style={{ background: accent, color: tone === "good" ? ON_FILL : ON_GOLD }}>
-          <Icon className="size-3.5" />
-        </span>
-        <h3 className="font-display text-lg font-medium" style={{ color: INK }}>
-          {title}
-        </h3>
-      </div>
-      <ul className="space-y-2.5">
-        {items.map((item, i) => (
-          <li key={i} className="flex gap-2.5 text-sm leading-relaxed" style={{ color: INK }}>
-            <span className="mt-2 size-1.5 shrink-0 rounded-full" style={{ background: accent }} />
-            {item}
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
-}
-
-function Scorecard({
-  title,
-  outcomes,
-  delta = false,
-  flat = false,
-  showRole = false,
-  onOpen,
-}: {
-  title?: string;
-  outcomes: BoardOutcome[];
-  delta?: boolean;
-  flat?: boolean;
-  showRole?: boolean;
-  onOpen?: (board: number) => void;
-}) {
-  const roleLabel: Record<BoardOutcome["role"], string> = {
-    declare: "Declared",
-    defend: "Defended",
-    passout: "Passed Out",
-  };
-  const body = (
-    <table className="w-full font-mono text-sm">
-      <thead>
-        <tr className="text-left text-[10px] uppercase tracking-wider text-muted-foreground">
-          <th className="px-4 py-2 font-medium">Board</th>
-          <th className="px-4 py-2 font-medium">Contract</th>
-          <th className="px-4 py-2 font-medium">Result</th>
-          {showRole && <th className="px-4 py-2 font-medium">Role</th>}
-          {delta && (
-            <th className="px-4 py-2 text-right font-medium">
-              <TermHelp
-                label="Tricks +/-"
-                help="Tricks above or below the best-play estimate for the contract."
-                align="end"
-              />
-            </th>
-          )}
-          <th className="px-4 py-2 text-right font-medium">
-            <TermHelp
-              label="Board %"
-              help="Your percentage score on this board compared with the rest of the field."
-              align="end"
-            />
-          </th>
-        </tr>
-      </thead>
-      <tbody>
-        {outcomes.map((o) => (
-          <tr
-            key={o.board}
-            onClick={onOpen ? () => onOpen(o.board) : undefined}
-            className={cn(
-              "border-t",
-              onOpen && "cursor-pointer transition-colors hover:bg-accent/[0.05]",
-            )}
-            style={{ borderColor: thin(FELT, 10) }}
-          >
-            <td className="px-4 py-1.5 tabular-nums" style={{ color: thin(INK, 55) }}>
-              {o.board}
-            </td>
-            <td className="px-4 py-1.5" style={{ color: INK }}>{o.contract || "Pass"}</td>
-            <td className="px-4 py-1.5 tabular-nums" style={{ color: INK }}>{o.result || "—"}</td>
-            {showRole && (
-              <td className="px-4 py-1.5 text-muted-foreground">{roleLabel[o.role]}</td>
-            )}
-            {delta && (
-              <td className="px-4 py-1.5 text-right tabular-nums" style={{ color: INK }}>
-                {o.delta !== null ? `${o.delta >= 0 ? "+" : ""}${o.delta}` : ""}
-              </td>
-            )}
-            <td className="px-4 py-1.5 text-right">
-              <span
-                className="inline-block min-w-[2.75rem] rounded px-1.5 py-0.5 text-center text-xs font-semibold tabular-nums"
-                style={{ background: heat(o.pct), color: heatText(o.pct) }}
-              >
-                {o.pct.toFixed(0)}%
-              </span>
-            </td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  );
-
-  if (flat) return <div className="overflow-x-auto bg-[var(--raise)]">{body}</div>;
-  return (
-    <section className="cr-rise overflow-hidden rounded-xl border bg-[var(--raise)]" style={{ borderColor: thin(FELT, 18) }}>
-      <h3 className="px-4 pt-4 font-display text-base font-medium" style={{ color: INK }}>
-        {title}
-      </h3>
-      <div className="mt-2 overflow-x-auto">{body}</div>
-    </section>
-  );
-}
-
-/* ── Board detail (the deal) ─────────────────────────────────────────── */
-
-const SUIT_META: { key: keyof Hands["N"]; sym: string; red: boolean }[] = [
-  { key: "S", sym: "♠", red: false },
-  { key: "H", sym: "♥", red: true },
-  { key: "D", sym: "♦", red: true },
-  { key: "C", sym: "♣", red: false },
-];
-const SEAT_NAME: Record<Seat, string> = {
-  N: "North",
-  E: "East",
-  S: "South",
-  W: "West",
+const ROLE_LABEL: Record<BoardOutcome["role"], string> = {
+  declare: "Declared",
+  defend: "Defended",
+  passout: "Passed out",
 };
 
-function prettyHolding(cards: string): string {
-  if (!cards) return "—";
-  return Array.from(cards)
-    .map((c) => (c === "T" ? "10" : c))
-    .join(" ");
-}
-
-function prettyContract(c: string): string {
-  const t = c.trim();
-  if (!t || t.toUpperCase() === "PASS") return "Passed out";
-  const m = t.match(/^([1-7])\s*(NT|S|H|D|C)\s*(x{0,2})?/i);
-  if (!m) return t;
-  const strain = m[2].toUpperCase();
-  const sym = strain === "NT" ? "NT" : SUIT_META.find((s) => s.key === strain)!.sym;
-  const dbl = (m[3] ?? "").length === 2 ? "××" : m[3] ? "×" : "";
-  return `${m[1]}${sym}${dbl}`;
-}
-
-function prettyPar(par: string): string {
-  return par.replace(/([1-7])(NT|C|D|H|S)(X{0,2})/gi, (...m) => {
-    const lvl = m[1] as string;
-    const strain = (m[2] as string).toUpperCase();
-    const x = m[3] as string;
-    const sym = strain === "NT" ? "NT" : SUIT_META.find((s) => s.key === strain)!.sym;
-    return `${lvl}${sym}${x ? "×".repeat(x.length) : ""}`;
-  });
-}
-
-function Tag({ children, gold }: { children: React.ReactNode; gold?: boolean }) {
-  return (
-    <span
-      className="rounded px-1 py-px font-mono text-[8px] font-semibold uppercase tracking-wider"
-      style={
-        gold
-          ? { background: GOLD, color: ON_GOLD }
-          : { background: thin(FELT, 12), color: FELT }
-      }
-    >
-      {children}
-    </span>
-  );
-}
-
-function HandBox({
-  seat,
-  holdings,
-  isPair,
-  isDealer,
-  isDeclarer,
-  vul,
+/** Every board in one table, narrowed by a row of filters. */
+function BoardTable({
+  report,
+  onOpen,
 }: {
-  seat: Seat;
-  holdings: Hands["N"];
-  isPair: boolean;
-  isDealer: boolean;
-  isDeclarer: boolean;
-  vul: boolean;
+  report: PairReport;
+  onOpen: (board: number) => void;
 }) {
-  return (
-    <div
-      className="rounded-lg px-3 py-2"
-      style={{
-        background: isPair ? thin(GOLD, 14) : "var(--raise)",
-        border: `1px solid ${isPair ? thin("var(--amber-line)", 45) : thin(FELT, 15)}`,
-      }}
-    >
-      <div className="mb-1 flex flex-wrap items-center gap-1">
-        <span
-          className="font-mono text-[11px] font-semibold uppercase tracking-wider"
-          style={{ color: vul ? RED : FELT }}
-        >
-          {SEAT_NAME[seat]}
-        </span>
-        {isDealer && <Tag>Dealer</Tag>}
-        {isDeclarer && <Tag gold>Declarer</Tag>}
-      </div>
-      {SUIT_META.map((s) => (
-        <div key={s.key} className="flex items-baseline gap-2 font-mono text-sm leading-snug">
-          <span className="w-3 shrink-0" style={{ color: s.red ? RED : INK }}>
-            {s.sym}
-          </span>
-          <span className="tracking-[0.08em]" style={{ color: INK }}>
-            {prettyHolding(holdings[s.key])}
-          </span>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function DdGrid({ dd }: { dd: Board["dd"] }) {
-  const cols: { strain: Strain; sym: string; red: boolean }[] = [
-    { strain: "C", sym: "♣", red: false },
-    { strain: "D", sym: "♦", red: true },
-    { strain: "H", sym: "♥", red: true },
-    { strain: "S", sym: "♠", red: false },
-    { strain: "NT", sym: "NT", red: false },
+  const [filter, setFilter] = React.useState("all");
+  const all = report.allBoards;
+  const filters = [
+    { id: "all", label: "All", boards: all },
+    { id: "declared", label: "Declared", boards: all.filter((o) => o.role === "declare") },
+    { id: "defended", label: "Defended", boards: all.filter((o) => o.role === "defend") },
+    { id: "down", label: "Went down", boards: report.setContracts },
+    {
+      id: "below",
+      label: "Below estimate",
+      help: "Boards where your side took fewer tricks than the best-play estimate.",
+      boards: [...report.misplays, ...report.defenseSlips].sort((a, b) => a.board - b.board),
+    },
+    {
+      id: "game",
+      label: "Game makeable",
+      help: "Partscores where the best-play estimate suggests game was makeable.",
+      boards: report.missedGames,
+    },
   ];
-  const seats: Seat[] = ["N", "E", "S", "W"];
+  const shown = filters.find((f) => f.id === filter) ?? filters[0];
+
   return (
-    <div>
-      <p className="mb-1.5 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
-        <TermHelp
-          label="Makeable Tricks"
-          help="The number of tricks each seat could take in each suit or notrump if both sides played the cards as well as possible."
-        />
-      </p>
-      <table className="w-full border-collapse font-mono text-xs">
-        <thead>
-          <tr>
-            <th className="w-8" />
-            {cols.map((c) => (
-              <th
-                key={c.strain}
-                className="py-1 text-center font-semibold"
-                style={{ color: c.red ? RED : INK }}
-              >
-                {c.sym}
+    <section
+      className="cr-rise overflow-hidden rounded-xl border bg-[var(--raise)]"
+      style={{ borderColor: thin(FELT, 18) }}
+    >
+      <h3 className="px-4 pt-4 font-display text-lg font-medium" style={{ color: INK }}>
+        All boards
+      </h3>
+      <div className="cr-no-print flex flex-wrap gap-1.5 px-4 pt-3">
+        {filters.map((f) => (
+          <button
+            key={f.id}
+            type="button"
+            title={f.help}
+            aria-pressed={f === shown}
+            disabled={f.boards.length === 0}
+            onClick={() => setFilter(f.id)}
+            className="rounded-full border px-3 py-1.5 text-xs transition-colors disabled:opacity-40"
+            style={
+              f === shown
+                ? { background: FILL, color: ON_FILL, borderColor: FILL }
+                : { borderColor: thin(FELT, 20), color: FELT }
+            }
+          >
+            {f.label} <span className="tabular-nums">{f.boards.length}</span>
+          </button>
+        ))}
+      </div>
+      <div className="mt-2 overflow-x-auto">
+        <table className="w-full font-mono text-sm">
+          <thead>
+            <tr className="text-left text-[10px] uppercase tracking-wider text-muted-foreground">
+              <th className="px-2 py-2 font-medium sm:px-4">Board</th>
+              <th className="px-2 py-2 font-medium sm:px-4">Contract</th>
+              <th className="px-2 py-2 font-medium sm:px-4">Result</th>
+              <th className="hidden px-4 py-2 font-medium sm:table-cell">Role</th>
+              <th className="px-2 py-2 text-right font-medium sm:px-4">
+                <TermHelp
+                  label="Tricks +/-"
+                  help="Declarer’s tricks above or below the best-play estimate for the contract."
+                  align="end"
+                />
               </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {seats.map((seat) => (
-            <tr key={seat}>
-              <td className="py-0.5 text-center font-semibold" style={{ color: FELT }}>
-                {seat}
-              </td>
-              {cols.map((c) => {
-                const tricks = dd[seat]?.[c.strain] ?? 0;
-                return (
-                  <td key={c.strain} className="p-0.5">
-                    <div
-                      className="rounded py-1 text-center tabular-nums"
-                      style={{
-                        background: thin(FELT, (tricks / 13) * 42),
-                        color: INK,
-                      }}
-                    >
-                      {tricks}
-                    </div>
-                  </td>
-                );
-              })}
+              <th className="px-2 py-2 text-right font-medium sm:px-4">
+                <TermHelp
+                  label="Board %"
+                  help="Your percentage score on this board compared with the rest of the field."
+                  align="end"
+                />
+              </th>
             </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
-function BoardDealDialog({
-  open,
-  onClose,
-  board,
-  outcome,
-  row,
-  pairSide,
-}: {
-  open: boolean;
-  onClose: () => void;
-  board: Board | null;
-  outcome: BoardOutcome | null;
-  row: ScoredResult | undefined;
-  pairSide: Side;
-}) {
-  const hands = board ? parseDeal(board.deal) : null;
-  const pairSeats: Seat[] = pairSide === "NS" ? ["N", "S"] : ["E", "W"];
-  const vulNS = board ? isVulnerable(board.vul, "NS") : false;
-  const vulEW = board ? isVulnerable(board.vul, "EW") : false;
-  const seatVul = (seat: Seat) => (seat === "N" || seat === "S" ? vulNS : vulEW);
-  const roleSentence: Record<BoardOutcome["role"], string> = {
-    declare: "declared",
-    defend: "defended",
-    passout: "passed it out",
-  };
-
-  const handBox = (seat: Seat) =>
-    hands ? (
-      <HandBox
-        seat={seat}
-        holdings={hands[seat]}
-        isPair={pairSeats.includes(seat)}
-        isDealer={board?.dealer === seat}
-        isDeclarer={row?.declarer === seat}
-        vul={seatVul(seat)}
-      />
-    ) : null;
-
-  return (
-    <Dialog open={open} onOpenChange={(o) => (!o ? onClose() : undefined)}>
-      <DialogContent
-        className="max-h-[90vh] overflow-y-auto border-border bg-card shadow-table sm:w-[min(calc(100vw-2rem),44rem)]"
-        style={{ color: INK }}
-      >
-        {board && (
-          <div className="space-y-4">
-            <div>
-              <DialogTitle className="font-display text-2xl font-medium" style={{ color: INK }}>
-                Board {board.number}
-              </DialogTitle>
-              <p className="mt-0.5 font-mono text-[11px] uppercase tracking-wider" style={{ color: FELT }}>
-                Dealer {board.dealer ? SEAT_NAME[board.dealer] : "—"} ·{" "}
-                <span style={{ color: vulNS || vulEW ? RED : FELT }}>
-                  {board.vul === "None" ? "Love all" : board.vul === "All" || board.vul === "Both" ? "Game all" : `${board.vul} vul`}
-                </span>
-              </p>
-            </div>
-
-            {hands ? (
-              <div className="grid grid-cols-3 items-stretch gap-2 sm:gap-3">
-                <div />
-                {handBox("N")}
-                <div />
-                {handBox("W")}
-                <div className="flex flex-col items-center justify-center rounded-lg p-2 text-center" style={{ background: FILL, color: ON_FILL }}>
-                  <span className="font-mono text-[9px] uppercase tracking-[0.2em] opacity-70">Board</span>
-                  <span className="font-display text-3xl font-medium leading-none">{board.number}</span>
-                  <span className="mt-1 font-mono text-[9px] uppercase tracking-wider opacity-80">
-                    {board.vul === "None" ? "NV" : board.vul}
-                  </span>
-                </div>
-                {handBox("E")}
-                <div />
-                {handBox("S")}
-                <div />
-              </div>
-            ) : (
-              <p className="text-sm text-muted-foreground">No hand record for this board.</p>
-            )}
-
-            {outcome && (
-              <div className="rounded-lg border px-4 py-3" style={{ borderColor: thin(GOLD, 50), background: thin(GOLD, 10) }}>
-                <p className="font-mono text-[10px] uppercase tracking-wider" style={{ color: SOFT }}>
-                  At your table
-                </p>
-                <div className="mt-1 flex flex-wrap items-baseline justify-between gap-2">
-                  <span className="font-display text-lg" style={{ color: INK }}>
-                    {prettyContract(outcome.contract)}
-                    {!outcome.contract || outcome.contract.toUpperCase() === "PASS" ? "" : ` ${outcome.result}`}
-                    {row?.declarer ? (
-                      <span className="font-sans text-sm text-muted-foreground"> by {SEAT_NAME[row.declarer]}</span>
-                    ) : null}
-                  </span>
-                  <span
-                    className="rounded px-2 py-0.5 font-mono text-sm font-semibold tabular-nums"
-                    style={{ background: heat(outcome.pct), color: heatText(outcome.pct) }}
+          </thead>
+          <tbody>
+            {shown.boards.map((o) => (
+              <tr
+                key={o.board}
+                onClick={() => onOpen(o.board)}
+                className="cursor-pointer border-t transition-colors hover:bg-accent/[0.05]"
+                style={{ borderColor: thin(FELT, 10), color: INK }}
+              >
+                <td className="px-2 py-1 sm:px-4">
+                  <button
+                    type="button"
+                    aria-label={`Open board ${o.board}`}
+                    className="min-w-8 rounded py-1 text-left tabular-nums underline decoration-dotted underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-accent"
                   >
-                    {outcome.pct.toFixed(0)}%
+                    {o.board}
+                  </button>
+                </td>
+                <td className="whitespace-nowrap px-2 py-1 sm:px-4">
+                  {prettyContract(o.contract)}
+                  {o.declarer && <span className="text-muted-foreground"> {o.declarer}</span>}
+                </td>
+                <td className="px-2 py-1 tabular-nums sm:px-4">{o.result || "—"}</td>
+                <td className="hidden px-4 py-1 text-muted-foreground sm:table-cell">
+                  {ROLE_LABEL[o.role]}
+                </td>
+                <td className="px-2 py-1 text-right tabular-nums sm:px-4">
+                  {o.delta === null ? "—" : `${o.delta > 0 ? "+" : ""}${o.delta}`}
+                </td>
+                <td className="px-2 py-1 text-right sm:px-4">
+                  <span
+                    className="inline-block min-w-[2.75rem] rounded px-1.5 py-0.5 text-center text-xs font-semibold tabular-nums"
+                    style={{ background: heat(o.pct), color: heatText(o.pct) }}
+                  >
+                    {o.pct.toFixed(0)}%
                   </span>
-                </div>
-                <p className="mt-1 font-mono text-[11px] text-muted-foreground">
-                  You {roleSentence[outcome.role]}
-                  {outcome.delta !== null ? ` · ${outcome.delta >= 0 ? "+" : ""}${outcome.delta} tricks vs. best-play estimate` : ""}
-                </p>
-              </div>
-            )}
-
-            <div className="grid gap-4 sm:grid-cols-[1fr_auto] sm:items-start">
-              {board.parContract && (
-                <div>
-                  <p className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
-                    <TermHelp
-                      label="Best Theoretical Result"
-                      help="The contract and score if both sides bid and play with all four hands visible."
-                    />
-                  </p>
-                  <p className="mt-0.5 font-display text-base" style={{ color: INK }}>
-                    {prettyPar(board.parContract)}
-                    {board.optimumScoreNS !== null && (
-                      <span className="font-mono text-sm text-muted-foreground">
-                        {"  "}({board.optimumScoreNS >= 0 ? "NS +" : "NS "}
-                        {board.optimumScoreNS})
-                      </span>
-                    )}
-                  </p>
-                </div>
-              )}
-              <DdGrid dd={board.dd} />
-            </div>
-          </div>
-        )}
-      </DialogContent>
-    </Dialog>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
   );
 }

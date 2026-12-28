@@ -4,11 +4,20 @@
 
 import { Buffer } from "buffer";
 import MDBReader from "mdb-reader";
-import { type PairId, type RawResult, type Seat, type Side } from "./types";
+import {
+  type PairId,
+  type RawResult,
+  type Seat,
+  type SessionInfo,
+  type SessionWarning,
+  type Side,
+} from "./types";
 
 export interface PairDirectory {
   /** "NS:3" / "EW:12" -> "Alice & Bob". */
   names: Map<string, string>;
+  /** Names by seat, with the same keys. Links made before this lack it. */
+  players?: Map<string, Partial<Record<Seat, string>>>;
 }
 
 export interface BwsData {
@@ -16,6 +25,7 @@ export interface BwsData {
   directory: PairDirectory;
   /** Distinct pairs that have at least one result. */
   pairs: PairId[];
+  info: SessionInfo;
 }
 
 export function pairKey(pair: PairId): string {
@@ -34,6 +44,7 @@ export function readBws(bytes: ArrayBuffer | Uint8Array): BwsData {
 
   const received = reader.getTable("ReceivedData").getData() as Record<string, unknown>[];
   const results: RawResult[] = [];
+  const seats: SeatedPairs[] = [];
   for (const row of received) {
     if (row.Erased === true) continue;
     const board = Number(row.Board);
@@ -46,11 +57,60 @@ export function readBws(bytes: ArrayBuffer | Uint8Array): BwsData {
       contract: String(row.Contract ?? "").trim(),
       result: String(row.Result ?? "").trim(),
     });
+    seats.push({
+      section: Number(row.Section),
+      round: Number(row.Round),
+      pairNS: Number(row.PairNS),
+      pairEW: Number(row.PairEW),
+    });
   }
 
   const directory = buildDirectory(reader);
   const pairs = distinctPairs(results);
-  return { results, directory, pairs };
+  const info = { date: sessionDate(reader), warnings: eventWarnings(seats) };
+  return { results, directory, pairs, info };
+}
+
+interface SeatedPairs {
+  section: number;
+  round: number;
+  pairNS: number;
+  pairEW: number;
+}
+
+/**
+ * Events whose pair numbers don't mean what the analysis takes them to mean.
+ * In a Mitchell with shared numbers, N-S 1 and E-W 1 both play in a round, so
+ * they are two pairs. In a Howell a number is one pair that changes direction,
+ * so it never sits both ways in the same round.
+ */
+export function eventWarnings(rows: SeatedPairs[]): SessionWarning[] {
+  if (new Set(rows.map((r) => r.section)).size > 1) return ["sections"];
+
+  const rounds = new Map<number, { ns: Set<number>; ew: Set<number> }>();
+  for (const r of rows) {
+    if (!Number.isFinite(r.round)) return [];
+    const round = rounds.get(r.round) ?? { ns: new Set(), ew: new Set() };
+    round.ns.add(r.pairNS);
+    round.ew.add(r.pairEW);
+    rounds.set(r.round, round);
+  }
+  const allEW = new Set(rows.map((r) => r.pairEW));
+  const changesDirection = rows.some((r) => allEW.has(r.pairNS));
+  const sharedInRound = [...rounds.values()].some(({ ns, ew }) =>
+    [...ns].some((n) => ew.has(n)),
+  );
+  return changesDirection && !sharedInRound ? ["howell"] : [];
+}
+
+function sessionDate(reader: MDBReader): string | null {
+  try {
+    const [row] = reader.getTable("Session").getData() as Record<string, unknown>[];
+    const date = row?.Date instanceof Date ? row.Date : new Date(String(row?.Date ?? ""));
+    return Number.isNaN(date.getTime()) ? null : date.toISOString().slice(0, 10);
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -61,11 +121,12 @@ export function readBws(bytes: ArrayBuffer | Uint8Array): BwsData {
  */
 function buildDirectory(reader: MDBReader): PairDirectory {
   const names = new Map<string, string>();
+  const players: NonNullable<PairDirectory["players"]> = new Map();
   let seating: Record<string, unknown>[] = [];
   try {
     seating = reader.getTable("PlayerNumbers").getData() as Record<string, unknown>[];
   } catch {
-    return { names };
+    return { names, players };
   }
 
   // table -> seat -> name, taking the earliest (Round 0) seating.
@@ -82,12 +143,31 @@ function buildDirectory(reader: MDBReader): PairDirectory {
   }
 
   for (const [table, seats] of byTable) {
-    const ns = [seats.N, seats.S].filter(Boolean).join(" & ");
-    const ew = [seats.E, seats.W].filter(Boolean).join(" & ");
-    if (ns) names.set(`NS:${table}`, ns);
-    if (ew) names.set(`EW:${table}`, ew);
+    for (const side of ["NS", "EW"] as const) {
+      const [a, b] = side === "NS" ? (["N", "S"] as const) : (["E", "W"] as const);
+      const key = pairKey({ side, number: table });
+      if (!seats[a] && !seats[b]) continue;
+      names.set(key, `${seats[a] ?? "Unnamed"} & ${seats[b] ?? "Unnamed"}`);
+      players.set(key, {
+        ...(seats[a] ? { [a]: seats[a] } : {}),
+        ...(seats[b] ? { [b]: seats[b] } : {}),
+      });
+    }
   }
-  return { names };
+  return { names, players };
+}
+
+/** Each partner's name by starting seat, where the file has one. */
+export function playerNames(
+  directory: PairDirectory,
+  pair: PairId,
+): Partial<Record<Seat, string>> {
+  const known = directory.players?.get(pairKey(pair));
+  if (known) return known;
+  // Older links only have "Alice & Bob", in N & S or E & W order.
+  const both = directory.names.get(pairKey(pair))?.split(" & ") ?? [];
+  if (both.length !== 2) return {};
+  return pair.side === "NS" ? { N: both[0], S: both[1] } : { E: both[0], W: both[1] };
 }
 
 export function distinctPairs(results: RawResult[]): PairId[] {

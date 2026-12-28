@@ -12,7 +12,13 @@ export const DECLARERS: Seat[] = ["N", "S", "E", "W"];
 export const MINORS: ReadonlySet<Strain> = new Set<Strain>(["C", "D"]);
 export const MAJORS: ReadonlySet<Strain> = new Set<Strain>(["H", "S"]);
 
+/** Tricks by declarer and strain. Empty when the hand record has no analysis. */
 export type DoubleDummy = Record<Seat, Record<Strain, number>>;
+
+/** True when there is a best-play estimate to compare with. */
+export function hasDoubleDummy(dd: DoubleDummy): boolean {
+  return DECLARERS.some((seat) => STRAINS.some((strain) => dd[seat]?.[strain] !== undefined));
+}
 
 /** A single hand's holdings, by suit (PBN rank strings, e.g. "KJT9"). */
 export type SuitHoldings = { S: string; H: string; D: string; C: string };
@@ -68,6 +74,8 @@ export interface ScoredResult extends RawResult {
   mpTop: number;
   /** NS matchpoint percentage (0..100). */
   pctNS: number;
+  /** What the contract usually scores for NS, or null if it can't be judged. */
+  expectedPctNS: number | null;
 }
 
 export interface PairId {
@@ -77,25 +85,52 @@ export interface PairId {
 
 export type BoardRole = "declare" | "defend" | "passout";
 
-export type RecCategory =
+/** The four parts of a pair's score. */
+export type Area =
+  /** Contracts this pair declared (and passouts). */
+  | "bidding"
+  /** Contracts the opponents were allowed to play. */
+  | "competing"
   | "declarer"
-  | "defense"
-  | "overbidding"
-  | "underbidding";
+  | "defense";
 
-/** A prioritized, quantified coaching recommendation for one pair. */
-export interface Recommendation {
-  category: RecCategory;
-  /** Short heading, e.g. "Declarer play". */
-  title: string;
-  /** Actionable guidance. */
+export interface AreaScore {
+  area: Area;
+  /** Boards that counted toward it. */
+  boards: number;
+  /** Points added to (or taken off) the session average. */
+  net: number;
+}
+
+export type NoteKind = "low" | "high" | "strain" | "compete" | "double" | "play" | "normal";
+
+/** Why a board cost points. "normal" means there was little to be done. */
+export interface BoardNote {
+  kind: NoteKind;
+  text: string;
+}
+
+/** An area to work on, with the boards that show why. */
+export interface Priority {
+  area: Area;
+  net: number;
   advice: string;
-  /** Below-average boards attributed to this cause, worst-first. */
-  boards: BoardOutcome[];
-  /** Board-% lost to the field on those boards (sum of 50 − pct). */
-  mpCost: number;
-  /** Drag on the session average, in percentage points (mpCost / nBoards). */
-  sessionImpact: number;
+  /** Costliest first. */
+  boards: { outcome: BoardOutcome; points: number; note: BoardNote }[];
+}
+
+/** One partner's results as declarer. */
+export interface PlayerReport {
+  seat: Seat;
+  /** Null when the scoring file has no name for the seat. */
+  name: string | null;
+  declared: number;
+  /** Average tricks compared with best play. */
+  deltaAvg: number | null;
+  /** Average board score when declaring. */
+  pct: number | null;
+  /** The declaring board where the play cost most, if any was costly. */
+  costliest: BoardOutcome | null;
 }
 
 /** One board from a single pair's point of view. */
@@ -103,6 +138,7 @@ export interface BoardOutcome {
   board: number;
   /** Which direction the pair sat this board. */
   seatSide: Side;
+  declarer: Seat | null;
   contract: string;
   result: string;
   /** This pair's matchpoint % on the board (0..100). */
@@ -112,6 +148,13 @@ export interface BoardOutcome {
   delta: number | null;
   /** True when a game/slam was available double-dummy for this pair's side. */
   gameMakeable: boolean;
+  /** Points above or below 50 that the contract was worth; null if unknown. */
+  contractPts: number | null;
+  /** Points the play gained or lost after that; null if unknown or passed out. */
+  playPts: number | null;
+  /** Set when that part cost enough to explain. */
+  contractNote: BoardNote | null;
+  playNote: BoardNote | null;
 }
 
 export interface PairReport {
@@ -119,14 +162,8 @@ export interface PairReport {
   names: string;
   nBoards: number;
   avgPct: number;
-  /** Average (tricks - double-dummy) on boards this pair declared. */
-  declarerDeltaAvg: number | null;
-  boardsDeclared: number;
-  boardsDefended: number;
-  /** Matchpoint average on boards this pair declared (0..100), or null. */
-  declaringPct: number | null;
-  /** Matchpoint average on boards this pair defended (0..100), or null. */
-  defendingPct: number | null;
+  /** How far one session's average can swing by chance (one standard error). */
+  margin: number;
   /** Boards declared and underperformed double-dummy by >= 1 trick. */
   misplays: BoardOutcome[];
   /** Boards defended where declarer beat double-dummy. */
@@ -135,20 +172,16 @@ export interface PairReport {
   setContracts: BoardOutcome[];
   /** Partscores where a game was makeable double-dummy. */
   missedGames: BoardOutcome[];
-  /** Slam-level contracts bid. */
-  slams: BoardOutcome[];
-  /** Best results (highest matchpoint %). */
-  topBoards: BoardOutcome[];
-  /** Worst results (lowest matchpoint %). */
-  bottomBoards: BoardOutcome[];
   /** Every board, in board order. */
   allBoards: BoardOutcome[];
-  /** Human-readable strengths. */
-  strengths: string[];
-  /** Human-readable areas to improve. */
-  improvements: string[];
-  /** Leaks ranked by how many matchpoints they cost, biggest first. */
-  recommendations: Recommendation[];
+  /** Adds up, with `unsplit`, to avgPct - 50. */
+  areas: AreaScore[];
+  /** Points from boards that couldn't be split into contract and play. */
+  unsplit: number;
+  /** What to work on, biggest cost first. */
+  priorities: Priority[];
+  /** The two partners, N then S or E then W. */
+  players: PlayerReport[];
 }
 
 export interface LeaderboardRow {
@@ -156,4 +189,19 @@ export interface LeaderboardRow {
   names: string;
   avgPct: number;
   nBoards: number;
+  /** Place among the pairs sitting the same direction; equal scores share one. */
+  rank: number;
+  /** True when another pair has the same rank. */
+  tied: boolean;
+  /** Pairs sitting this direction. */
+  sideTotal: number;
+}
+
+/** An event the analysis does not fully support. */
+export type SessionWarning = "howell" | "sections";
+
+export interface SessionInfo {
+  /** Date of play, as YYYY-MM-DD. */
+  date: string | null;
+  warnings: SessionWarning[];
 }

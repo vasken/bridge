@@ -11,9 +11,11 @@ import {
   type DoubleDummy,
   type RawResult,
   type Seat,
+  type SessionInfo,
   type Strain,
   DECLARERS,
   STRAINS,
+  hasDoubleDummy,
 } from "./types";
 import type { PairDirectory } from "./bws";
 
@@ -24,6 +26,7 @@ export interface ShareableSession {
   boards: Map<number, Board>;
   results: RawResult[];
   directory: PairDirectory;
+  info: SessionInfo;
 }
 
 // Tuple encodings keep the payload small (no repeated JSON keys).
@@ -32,7 +35,7 @@ type SerBoard = [
   Seat | null, // dealer
   string, // vul tag
   string, // PBN deal string
-  string, // 20 hex digits of double-dummy tricks (declarer × strain)
+  string, // 20 hex digits of double-dummy tricks (declarer × strain), or "" for none
   string, // par contract
   number | null, // optimum NS score
 ];
@@ -43,10 +46,18 @@ interface Payload {
   b: SerBoard[];
   r: SerResult[];
   n: [string, string][];
+  // Added later, so absent from older links.
+  /** Date of play. */
+  t?: string;
+  /** Warnings about the event. */
+  w?: SessionInfo["warnings"];
+  /** Player names by seat. */
+  s?: [string, Partial<Record<Seat, string>>][];
 }
 
 /** Pack double-dummy tricks into 20 hex digits, declarer (N,S,E,W) × strain (NT,S,H,D,C). */
 function packDd(dd: DoubleDummy): string {
+  if (!hasDoubleDummy(dd)) return "";
   let out = "";
   for (const seat of DECLARERS) {
     for (const strain of STRAINS) {
@@ -58,9 +69,11 @@ function packDd(dd: DoubleDummy): string {
 
 function unpackDd(hex: string): DoubleDummy {
   const dd = {} as DoubleDummy;
+  for (const seat of DECLARERS) dd[seat] = {} as Record<Strain, number>;
+  // Older links wrote a missing analysis as all zeros, which no deal can have.
+  if (/^0*$/.test(hex)) return dd;
   let i = 0;
   for (const seat of DECLARERS) {
-    dd[seat] = {} as Record<Strain, number>;
     for (const strain of STRAINS) {
       const v = parseInt(hex[i++] ?? "0", 16);
       dd[seat][strain] = Number.isNaN(v) ? 0 : v;
@@ -143,6 +156,9 @@ export async function encodeSession(session: ShareableSession): Promise<string> 
       r.result,
     ]),
     n: [...session.directory.names.entries()],
+    ...(session.info.date ? { t: session.info.date } : {}),
+    ...(session.info.warnings.length ? { w: session.info.warnings } : {}),
+    ...(session.directory.players ? { s: [...session.directory.players.entries()] } : {}),
   };
   const json = new TextEncoder().encode(JSON.stringify(payload));
   return toBase64Url(await gzip(json));
@@ -180,5 +196,10 @@ export async function decodeSession(blob: string): Promise<ShareableSession> {
     }),
   );
 
-  return { boards, results, directory: { names: new Map(payload.n) } };
+  return {
+    boards,
+    results,
+    directory: { names: new Map(payload.n), ...(payload.s ? { players: new Map(payload.s) } : {}) },
+    info: { date: payload.t ?? null, warnings: payload.w ?? [] },
+  };
 }
