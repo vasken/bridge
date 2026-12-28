@@ -2,9 +2,9 @@
  *  --tray in each mode, for the browser's own bar, which can't read a stylesheet. */
 export const THEMES = [
   { id: "linen", name: "Linen", bar: { light: "#cbbaa2", dark: "#423f39" } },
-  { id: "apricot", name: "Apricot", bar: { light: "#dbb089", dark: "#4e3528" } },
-  { id: "sage", name: "Sage", bar: { light: "#9da07b", dark: "#3a3d2c" } },
-  { id: "mushroom", name: "Mushroom", bar: { light: "#584a42", dark: "#473738" } },
+  { id: "apricot", name: "Apricot", bar: { light: "#dbb089", dark: "#3c3e3e" } },
+  { id: "sage", name: "Sage", bar: { light: "#9da07b", dark: "#3b3f3b" } },
+  { id: "mushroom", name: "Mushroom", bar: { light: "#584a42", dark: "#3b3938" } },
 ] as const;
 
 export type Theme = (typeof THEMES)[number]["id"];

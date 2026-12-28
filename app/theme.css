@@ -129,7 +129,10 @@
 }
 
 /* Dark mode. Cards stay pale, only dimmer, as they would be under a low lamp; sheets
-   turn dark, since a page of pale paper would glare. Print keeps the light colours. */
+   turn dark, since a page of pale paper would glare. Print keeps the light colours.
+
+   The cloth, trays and sheets fill the page, so in every theme they stay close to a
+   neutral charcoal. A theme's own colour shows only on the card backs and in --strong. */
 @media screen {
   [data-mode="dark"] {
     color-scheme: dark;
@@ -168,67 +171,67 @@
 
   [data-mode="dark"][data-theme="apricot"],
   [data-mode="dark"] [data-theme="apricot"] {
-    --cloth: #3b271d;
-    --tray: #4e3528;
-    --fg: #f3e2d0;
-    --on-cloth: #d8bda5;
-    --stock: #e0cdb6;
-    --ink: #3a2116;
-    --ink-soft: #634837;
-    --back: #4d6f69;
-    --sheet: #452f24;
-    --text: #efddca;
-    --text-soft: #c9ab93;
-    --strong: #9dc4bb;
-    --sheet-red: #ee9a8a;
-    --pip-red: #942d2b;
-    --amber: #e9c06c;
-    --pass: #4a6c4f;
-    --redouble: #546791;
-    --shade: 20 9 3;
+    --cloth: #2d2e2e;
+    --tray: #3c3e3e;
+    --fg: #ece7e1;
+    --on-cloth: #beb9b3;
+    --stock: #e3dbd0;
+    --ink: #2b2623;
+    --ink-soft: #5f554e;
+    --back: #a07058;
+    --sheet: #353737;
+    --text: #e8e3dd;
+    --text-soft: #b5b0aa;
+    --strong: #e6b89d;
+    --sheet-red: #ec988d;
+    --pip-red: #9e312c;
+    --amber: #e6bd6c;
+    --pass: #48704f;
+    --redouble: #50678f;
+    --shade: 12 12 12;
   }
 
   [data-mode="dark"][data-theme="sage"],
   [data-mode="dark"] [data-theme="sage"] {
-    --cloth: #2b2d20;
-    --tray: #3a3d2c;
-    --fg: #e6e6d2;
-    --on-cloth: #bfc1a4;
-    --stock: #d6d2bd;
-    --ink: #2a291a;
-    --ink-soft: #545240;
-    --back: #6a5746;
-    --sheet: #343727;
-    --text: #e2e2cd;
-    --text-soft: #b0b296;
-    --strong: #c0c78f;
-    --sheet-red: #e59284;
-    --pip-red: #8f302b;
-    --amber: #dcb565;
-    --pass: #456849;
-    --redouble: #4e6490;
-    --shade: 10 11 5;
+    --cloth: #2c2f2c;
+    --tray: #3b3f3b;
+    --fg: #e8eae4;
+    --on-cloth: #b9beb6;
+    --stock: #dfdfd5;
+    --ink: #272a26;
+    --ink-soft: #555a51;
+    --back: #76836a;
+    --sheet: #343834;
+    --text: #e4e6e0;
+    --text-soft: #b0b5ad;
+    --strong: #bdcaa8;
+    --sheet-red: #ea978c;
+    --pip-red: #9b312c;
+    --amber: #e2b968;
+    --pass: #48704f;
+    --redouble: #50678f;
+    --shade: 11 13 11;
   }
 
   [data-mode="dark"][data-theme="mushroom"],
   [data-mode="dark"] [data-theme="mushroom"] {
-    --cloth: #37292a;
-    --tray: #473738;
-    --fg: #f0e4de;
-    --on-cloth: #cdb9b2;
-    --stock: #d8c9bd;
-    --ink: #33272a;
-    --ink-soft: #5e4e4b;
-    --back: #586b62;
-    --sheet: #403132;
-    --text: #ebded7;
-    --text-soft: #bfaaa4;
-    --strong: #d3b9b0;
-    --sheet-red: #ea968c;
-    --pip-red: #95332e;
-    --amber: #d8a75f;
-    --pass: #4a6b4f;
-    --redouble: #526890;
-    --shade: 16 9 9;
+    --cloth: #2b2a29;
+    --tray: #3b3938;
+    --fg: #ebe7e4;
+    --on-cloth: #bdb7b3;
+    --stock: #dfd9d4;
+    --ink: #2a2725;
+    --ink-soft: #5b5451;
+    --back: #85776d;
+    --sheet: #343231;
+    --text: #e6e2df;
+    --text-soft: #b3ada9;
+    --strong: #d5c3b7;
+    --sheet-red: #ea978d;
+    --pip-red: #9b312d;
+    --amber: #dfb164;
+    --pass: #48704f;
+    --redouble: #50678f;
+    --shade: 12 11 11;
   }
 }
